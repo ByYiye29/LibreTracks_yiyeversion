@@ -1,8 +1,11 @@
 name: Runner check
 
 # Diagnóstico (fork ByYiye29): qué máquinas de GitHub consigue este
-# repositorio. Solo a mano; no compila nada.
+# repositorio. No compila nada: cada máquina solo dice quién es.
 on:
+  push:
+    branches:
+      - 'xYiye'
   workflow_dispatch:
 
 permissions:
