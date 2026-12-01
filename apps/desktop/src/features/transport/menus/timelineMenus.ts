@@ -26,6 +26,7 @@ import { songSettingsSubmenus } from "../songs/songSubmenus";
 import { lyricsSongMenuItems } from "../../lyrics/lyricsSongMenu";
 import { chartSourceSongMenuItems } from "../../chartSources/chartSourceSongMenu";
 import { createAutomationMenus } from "./automationMenus";
+import { createTempoLaneMenus } from "./tempoLaneMenus";
 import { songStepReorderIndex } from "../timeline/songDropReorder";
 import {
   parseBpmDraft,
@@ -400,6 +401,18 @@ export function createTimelineMenus(getDeps: () => TimelineMenuDeps) {
           label: t("transport.menu.createTimeSignatureMarker"),
           disabled: !song,
           onSelect: () => createTimeSignatureMarkerAt(positionSeconds),
+        },
+        {
+          // La envolvente de tempo (como en Ableton): puntos que cambian la
+          // velocidad del audio. Ver tempo/TempoLaneOverlay.
+          label: useTimelineUIStore.getState().tempoLaneVisible
+            ? t("transport.tempoLane.hide")
+            : t("transport.tempoLane.show"),
+          disabled: !song,
+          onSelect: () => {
+            const ui = useTimelineUIStore.getState();
+            ui.setTempoLaneVisible(!ui.tempoLaneVisible);
+          },
         },
       ]),
       {
@@ -958,6 +971,7 @@ export function createTimelineMenus(getDeps: () => TimelineMenuDeps) {
     setAutomationTrackOn,
     openMixScenes,
   } = createAutomationMenus(getDeps);
+  const tempoLaneMenus = createTempoLaneMenus(getDeps, createTimeSignatureMarkerAt);
   const {
     moveMidiClip,
     openMidiRouteEditor,
@@ -1388,6 +1402,7 @@ export function createTimelineMenus(getDeps: () => TimelineMenuDeps) {
     songRegionContextMenu,
     tempoMarkerContextMenu,
     timeSignatureMarkerContextMenu,
+    ...tempoLaneMenus,
     sectionContextMenu,
     automationTrackContextMenu,
     moveAutomationCue,

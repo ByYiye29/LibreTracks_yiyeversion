@@ -52,7 +52,7 @@ pub use warp::{
     semitones_to_pitch_scale, source_seconds_at_view, warp_timeline_duration_seconds,
     warp_timeline_seconds_at,
 };
-pub use warp_map::{region_has_tempo_automation, song_has_tempo_automation, WarpMap, WarpSegment};
+pub use warp_map::{clip_warp_pieces, region_has_tempo_automation, song_has_tempo_automation, ClipWarpPiece, WarpMap, WarpSegment};
 
 #[cfg(test)]
 mod tests {

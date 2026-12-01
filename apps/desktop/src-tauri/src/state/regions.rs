@@ -917,7 +917,11 @@ impl DesktopSession {
             .current_settings()
             .map(|settings| settings.auto_warp)
             .unwrap_or(true);
-        let warp_enabled = !(auto_warp && region.transpose_semitones == 0 && bpm == source_bpm);
+        // Con puntos de velocidad dentro, la canción necesita el warp aunque su
+        // arranque vuelva al tempo original.
+        let has_speed_points = libretracks_core::region_has_tempo_automation(&song, region);
+        let warp_enabled = has_speed_points
+            || !(auto_warp && region.transpose_semitones == 0 && bpm == source_bpm);
         scale_region_tempo(&mut song, region_id, bpm)?;
         if let Some(region) = song
             .regions
@@ -978,7 +982,8 @@ impl DesktopSession {
         let disable_warp = auto_warp
             && region_before.warp_enabled
             && transpose_semitones == 0
-            && region_before.warp_source_bpm == Some(source_bpm);
+            && region_before.warp_source_bpm == Some(source_bpm)
+            && !libretracks_core::region_has_tempo_automation(&song, region_before);
         if enable_warp
             && !(libretracks_core::MIN_WARP_SOURCE_BPM..=libretracks_core::MAX_WARP_SOURCE_BPM)
                 .contains(&source_bpm)
@@ -1810,7 +1815,15 @@ impl DesktopSession {
         let previous_song = song.clone();
         let clamped_start_seconds = source_seconds_at_view(&song, start_seconds).max(0.0);
 
-        if clamped_start_seconds <= 0.0001 {
+        let existing_speed_marker = song.tempo_markers.iter().any(|marker| {
+            (marker.start_seconds - clamped_start_seconds).abs() < 0.0001
+                && marker.source_bpm.is_some()
+        });
+        if existing_speed_marker {
+            // Un punto de velocidad: cambiar su BPM cambia la velocidad del
+            // audio y recoloca las marcas que describen la grabación.
+            super::tempo_automation::set_speed_marker_bpm_in(&mut song, clamped_start_seconds, bpm)?;
+        } else if clamped_start_seconds <= 0.0001 {
             song.bpm = bpm;
         } else if let Some(existing_marker) = song
             .tempo_markers
@@ -1861,7 +1874,11 @@ impl DesktopSession {
             .iter()
             .position(|marker| marker.id == marker_id)
             .ok_or_else(|| DesktopError::AudioCommand("tempo marker not found".into()))?;
-        song.tempo_markers.remove(marker_index);
+        if song.tempo_markers[marker_index].source_bpm.is_some() {
+            super::tempo_automation::delete_speed_marker_in(&mut song, marker_id)?;
+        } else {
+            song.tempo_markers.remove(marker_index);
+        }
         realign_regions_after_warp_tempo_change(&previous_song, &mut song);
 
         let impact = if song_has_active_warp(&song) {

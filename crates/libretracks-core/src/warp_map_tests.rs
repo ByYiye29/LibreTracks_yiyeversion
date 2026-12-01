@@ -260,3 +260,49 @@ fn the_click_follows_the_map_at_every_marker() {
     .quarters_between(v10, v30);
     assert!(close(clicked, 40.0));
 }
+
+#[test]
+fn a_clip_across_a_speed_change_is_drawn_in_pieces() {
+    let song = song(
+        120.0,
+        vec![speed(30.0, 60.0, 120.0, false)],
+        vec![region("r", 0.0, 60.0, Some(120.0))],
+    );
+    // Un clip de 20 a 40: 10 s a ritmo 1 y 10 s a la mitad (20 s en vista).
+    let pieces = clip_warp_pieces(&song, 20.0, 20.0).expect("trozos");
+    assert_eq!(pieces.len(), 2);
+    assert!(close(pieces[0].view_length, 10.0));
+    assert!(close(pieces[1].view_offset, 10.0));
+    assert!(close(pieces[1].view_length, 20.0));
+    assert!(close(pieces[1].source_offset, 10.0));
+    // Sin automatización, el dibujo de siempre.
+    let plain = song_without_markers();
+    assert!(clip_warp_pieces(&plain, 0.0, 10.0).is_none());
+}
+
+#[test]
+fn a_ramp_inside_a_clip_is_drawn_in_several_straight_pieces() {
+    let song = song(
+        120.0,
+        vec![speed(10.0, 120.0, 120.0, true), speed(20.0, 60.0, 120.0, false)],
+        vec![region("r", 0.0, 60.0, Some(120.0))],
+    );
+    let pieces = clip_warp_pieces(&song, 0.0, 30.0).expect("trozos");
+    assert!(pieces.len() >= 8);
+    // Contiguos y cubriendo el clip entero.
+    let mut view = 0.0;
+    let mut source = 0.0;
+    for piece in &pieces {
+        assert!(close(piece.view_offset, view));
+        assert!(close(piece.source_offset, source));
+        view += piece.view_length;
+        source += piece.source_length;
+    }
+    assert!(close(source, 30.0));
+    let map = WarpMap::build(&song);
+    assert!(close(view, map.view_at_source(30.0)));
+}
+
+fn song_without_markers() -> Song {
+    song(120.0, vec![], vec![region("r", 0.0, 60.0, Some(100.0))])
+}

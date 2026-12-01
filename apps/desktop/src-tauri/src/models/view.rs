@@ -532,6 +532,11 @@ pub struct TempoMarkerSummary {
     pub source_start_seconds: f64,
     pub bpm: f64,
     pub ramp: bool,
+    /// Tempo de la grabación desde esta marca cuando es un punto de velocidad
+    /// (cambia la velocidad del audio). Ausente en las marcas que solo
+    /// describen la grabación.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_bpm: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -669,6 +674,21 @@ pub struct ClipSummary {
     /// Modo de canal de su pista: la onda pinta solo el canal que suena.
     #[serde(skip_serializing_if = "libretracks_core::ChannelMode::is_stereo")]
     pub channel_mode: libretracks_core::ChannelMode,
+    /// Automatización de tempo dentro del clip: trozos de estiramiento
+    /// uniforme para que la forma de onda se dibuje donde suena. Ausente
+    /// cuando el clip se estira igual de principio a fin.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warp_pieces: Option<Vec<ClipWarpPieceSummary>>,
+}
+
+/// Ver `libretracks_core::ClipWarpPiece` (segundos, relativos al clip).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipWarpPieceSummary {
+    pub view_offset_seconds: f64,
+    pub view_length_seconds: f64,
+    pub source_offset_seconds: f64,
+    pub source_length_seconds: f64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1198,6 +1218,22 @@ pub(crate) fn clip_to_summary(
         fade_in_curve: clip.fade_in_curve,
         fade_out_curve: clip.fade_out_curve,
         channel_mode: track.map(|t| t.channel_mode).unwrap_or_default(),
+        warp_pieces: libretracks_core::clip_warp_pieces(
+            song,
+            clip.timeline_start_seconds,
+            clip.duration_seconds,
+        )
+        .map(|pieces| {
+            pieces
+                .into_iter()
+                .map(|piece| ClipWarpPieceSummary {
+                    view_offset_seconds: piece.view_offset,
+                    view_length_seconds: piece.view_length,
+                    source_offset_seconds: piece.source_offset,
+                    source_length_seconds: piece.source_length,
+                })
+                .collect()
+        }),
     }
 }
 
@@ -1497,6 +1533,7 @@ fn tempo_marker_to_warped_summary(song: &Song, marker: &TempoMarker) -> TempoMar
         source_start_seconds: marker.start_seconds,
         bpm: marker.bpm,
         ramp: marker.ramp,
+        source_bpm: marker.source_bpm,
     }
 }
 

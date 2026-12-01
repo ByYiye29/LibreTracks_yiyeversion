@@ -87,6 +87,7 @@ mod session;
 pub use external_import::parse_external_project;
 pub use session::ExistingProjectDir;
 pub use ruler_markers::{RulerMarkerKind, RulerMarkerPlacement, RulerMarkerRef};
+pub use tempo_automation::SpeedPointRef;
 mod song_analysis;
 pub use song_analysis::AnalysedSection;
 mod song_edit;
@@ -97,6 +98,9 @@ pub(crate) use template_catalog::import_template_into_catalog;
 mod song_reorder;
 mod song_structure;
 mod structure_guard;
+mod tempo_automation;
+#[cfg(test)]
+mod tempo_automation_tests;
 mod timeline_math;
 mod missing_media;
 pub(crate) use missing_media::MissingMediaEntry;

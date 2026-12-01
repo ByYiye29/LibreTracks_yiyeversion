@@ -6,6 +6,7 @@ import { buildVisibleTracks } from "../helpers";
 import {
   toAutomationTrack,
   toPendingTrack,
+  toTempoTrack,
   type PendingAudioImport,
   type TimelineTrackSummary,
 } from "../library/pendingAudioImports";
@@ -15,6 +16,9 @@ export type UseVisibleTracksOptions = {
   pendingAudioImports: PendingAudioImport[];
   /** Localised name for the synthetic automation lane. */
   automationTrackName: string;
+  /** Carril de automatización de tempo: arriba del todo cuando está visible. */
+  tempoLaneVisible?: boolean;
+  tempoTrackName?: string;
 };
 
 /** Folder ids the song says are collapsed, in a set the caller can diff. */
@@ -61,6 +65,8 @@ export function useVisibleTracks({
   song,
   pendingAudioImports,
   automationTrackName,
+  tempoLaneVisible = false,
+  tempoTrackName = "Tempo",
 }: UseVisibleTracksOptions) {
   const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(
     new Set(),
@@ -110,13 +116,20 @@ export function useVisibleTracks({
       }
     }
 
+    // El carril de tempo va siempre el primero, como en Ableton (pertenece a
+    // la sesión entera, no a una pista). Solo con canciones: fuera de ellas el
+    // audio no se estira.
+    if (tempoLaneVisible && song && (song.regions ?? []).length > 0) {
+      realTracks.unshift(toTempoTrack(tempoTrackName));
+    }
+
     return [
       ...realTracks,
       ...pendingAudioImports
         .filter((pendingImport) => pendingImport.showInTimeline)
         .map(toPendingTrack),
     ];
-  }, [automationTrackName, collapsedFolders, pendingAudioImports, song]);
+  }, [automationTrackName, collapsedFolders, pendingAudioImports, song, tempoLaneVisible, tempoTrackName]);
 
   return { collapsedFolders, setCollapsedFolders, visibleTracks };
 }

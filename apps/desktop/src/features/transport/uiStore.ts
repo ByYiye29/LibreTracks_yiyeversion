@@ -131,6 +131,11 @@ function storeTrackHeight(trackHeight: number): void {
   }
 }
 
+function readTempoLaneVisible(): boolean {
+  try { return window.localStorage.getItem("lt-tempo-lane-visible") === "true"; }
+  catch { return false; }
+}
+
 function readNavigationCollapsed(): boolean {
   try { return window.localStorage.getItem("lt-navigation-collapsed") === "true"; }
   catch { return false; }
@@ -144,6 +149,10 @@ function stepViewMode(current: ViewMode, step: 1 | -1): ViewMode {
 
 type TimelineUIState = {
   navigationCollapsed: boolean;
+  /** Carril de automatización de tempo (como la envolvente de Ableton) en la
+   * vista principal. Preferencia de este equipo. */
+  tempoLaneVisible: boolean;
+  setTempoLaneVisible: (visible: boolean) => void;
   toggleNavigation: () => void;
   cameraX: number;
   zoomLevel: number;
@@ -255,6 +264,12 @@ type TimelineUIState = {
 export const useTimelineUIStore = create<TimelineUIState>()(
   subscribeWithSelector((set, get) => ({
     navigationCollapsed: readNavigationCollapsed(),
+    tempoLaneVisible: readTempoLaneVisible(),
+    setTempoLaneVisible: (tempoLaneVisible) => {
+      set({ tempoLaneVisible });
+      try { window.localStorage.setItem("lt-tempo-lane-visible", String(tempoLaneVisible)); }
+      catch {}
+    },
     toggleNavigation: () => {
       const navigationCollapsed = !get().navigationCollapsed;
       set({ navigationCollapsed });

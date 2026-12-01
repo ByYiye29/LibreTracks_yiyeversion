@@ -1197,6 +1197,77 @@ pub fn set_song_tempo_marker_ramp(
         .map_err(|error| error.to_string())
 }
 
+/// Añade un punto de velocidad (automatización de tempo que cambia la
+/// velocidad del audio) en `start_seconds` (vista), opcionalmente ya con tempo.
+#[tauri::command(async)]
+pub fn insert_song_speed_point(
+    start_seconds: f64,
+    bpm: Option<f64>,
+    state: State<'_, DesktopState>,
+) -> Result<TransportSnapshot, String> {
+    let mut session = state
+        .session
+        .lock()
+        .map_err(|_| DesktopError::StatePoisoned.to_string())?;
+
+    session
+        .insert_song_speed_point(start_seconds, bpm, &state.audio)
+        .map_err(|error| error.to_string())
+}
+
+/// El tempo que suena desde un punto de velocidad o el arranque de una canción.
+#[tauri::command(async)]
+pub fn set_song_speed_bpm(
+    point: crate::state::SpeedPointRef,
+    bpm: f64,
+    state: State<'_, DesktopState>,
+) -> Result<TransportSnapshot, String> {
+    let mut session = state
+        .session
+        .lock()
+        .map_err(|_| DesktopError::StatePoisoned.to_string())?;
+
+    session
+        .set_song_speed_bpm(&point, bpm, &state.audio)
+        .map_err(|error| error.to_string())
+}
+
+/// Convierte una marca de tempo en punto de velocidad o la devuelve a
+/// describir la grabación.
+#[tauri::command(async)]
+pub fn set_song_tempo_marker_speed(
+    marker_id: String,
+    changes_speed: bool,
+    state: State<'_, DesktopState>,
+) -> Result<TransportSnapshot, String> {
+    let mut session = state
+        .session
+        .lock()
+        .map_err(|_| DesktopError::StatePoisoned.to_string())?;
+
+    session
+        .set_song_tempo_marker_speed(&marker_id, changes_speed, &state.audio)
+        .map_err(|error| error.to_string())
+}
+
+/// Mueve un punto de velocidad a `start_seconds` (vista) dentro de su canción.
+#[tauri::command(async)]
+pub fn move_song_speed_point(
+    marker_id: String,
+    start_seconds: f64,
+    bpm: Option<f64>,
+    state: State<'_, DesktopState>,
+) -> Result<TransportSnapshot, String> {
+    let mut session = state
+        .session
+        .lock()
+        .map_err(|_| DesktopError::StatePoisoned.to_string())?;
+
+    session
+        .move_song_speed_point(&marker_id, start_seconds, bpm, &state.audio)
+        .map_err(|error| error.to_string())
+}
+
 #[tauri::command(async)]
 pub fn delete_song_tempo_marker(
     marker_id: String,

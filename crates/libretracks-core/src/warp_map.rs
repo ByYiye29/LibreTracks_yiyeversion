@@ -217,6 +217,79 @@ impl WarpMap {
     }
 }
 
+/// Un trozo de un clip con un estiramiento uniforme: los segundos de grabación
+/// `[source_offset, +source_length)` desde el arranque del clip suenan en
+/// `[view_offset, +view_length)` desde su arranque en la línea de tiempo.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ClipWarpPiece {
+    pub view_offset: f64,
+    pub view_length: f64,
+    pub source_offset: f64,
+    pub source_length: f64,
+}
+
+/// Rampas: en cuántos trozos rectos se dibuja cada tramo curvo de un clip.
+const RAMP_PIECES: usize = 8;
+
+/// Cómo dibujar la forma de onda de un clip cuya canción tiene automatización
+/// de tempo: en trozos de estiramiento uniforme (las rampas, en varios), para
+/// que lo que se ve caiga donde suena. `None` cuando el clip se estira igual
+/// de principio a fin (todo lo de siempre).
+pub fn clip_warp_pieces(
+    song: &Song,
+    source_start: f64,
+    source_length: f64,
+) -> Option<Vec<ClipWarpPiece>> {
+    if !(source_length > 0.0) || !song_has_tempo_automation(song) {
+        return None;
+    }
+    let map = WarpMap::build(song);
+    let source_end = source_start + source_length;
+    let touched: Vec<&WarpSegment> = map
+        .segments
+        .iter()
+        .filter(|segment| !segment.uniform)
+        .filter(|segment| segment.source_end > source_start && segment.source_start < source_end)
+        .collect();
+    if touched.is_empty() {
+        return None;
+    }
+    let mut cuts = vec![source_start, source_end];
+    for segment in &map.segments {
+        let curved = segment.affine_ratio().is_none();
+        let from = segment.source_start.max(source_start);
+        let to = segment.source_end.min(source_end);
+        if to <= from {
+            continue;
+        }
+        cuts.push(from);
+        cuts.push(to);
+        if curved {
+            for step in 1..RAMP_PIECES {
+                cuts.push(from + (to - from) * step as f64 / RAMP_PIECES as f64);
+            }
+        }
+    }
+    cuts.sort_by(f64::total_cmp);
+    cuts.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+    let view_start = map.view_at_source(source_start);
+    let pieces = cuts
+        .windows(2)
+        .map(|pair| {
+            let view_from = map.view_at_source(pair[0]);
+            let view_to = map.view_at_source(pair[1]);
+            ClipWarpPiece {
+                view_offset: view_from - view_start,
+                view_length: (view_to - view_from).max(0.0),
+                source_offset: pair[0] - source_start,
+                source_length: pair[1] - pair[0],
+            }
+        })
+        .filter(|piece| piece.source_length > 0.0)
+        .collect();
+    Some(pieces)
+}
+
 /// Si alguna región con warp tiene marcas de velocidad dentro. Sin ninguna,
 /// los cálculos de siempre (`warp`) se usan tal cual.
 pub fn song_has_tempo_automation(song: &Song) -> bool {

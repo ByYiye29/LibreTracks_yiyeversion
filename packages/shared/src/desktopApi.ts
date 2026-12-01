@@ -1174,6 +1174,58 @@ export async function setSongTempoMarkerRamp(
   return invokeCommand<TransportSnapshot>("set_song_tempo_marker_ramp", { markerId, ramp });
 }
 
+/** Dónde se edita la velocidad: un punto (marca de velocidad) o el arranque
+ * de una canción (región). */
+export type SpeedPointRef = { markerId: string } | { regionId: string };
+
+/** Añade un punto de velocidad en `startSeconds` (vista) sin cambiar lo que
+ * suena; con `bpm`, ya con ese tempo (un solo paso de deshacer). Si ya hay una
+ * marca ahí, la convierte. */
+export async function insertSongSpeedPoint(
+  startSeconds: number,
+  bpm?: number,
+): Promise<TransportSnapshot> {
+  return invokeCommand<TransportSnapshot>("insert_song_speed_point", {
+    startSeconds,
+    bpm: bpm ?? null,
+  });
+}
+
+/** El tempo que suena desde un punto de velocidad o el arranque de una
+ * canción: el audio cambia de velocidad hasta el siguiente punto. */
+export async function setSongSpeedBpm(
+  point: SpeedPointRef,
+  bpm: number,
+): Promise<TransportSnapshot> {
+  return invokeCommand<TransportSnapshot>("set_song_speed_bpm", { point, bpm });
+}
+
+/** Convierte una marca de tempo en punto de velocidad, o la devuelve a solo
+ * describir la grabación (el audio vuelve al ritmo anterior). */
+export async function setSongTempoMarkerSpeed(
+  markerId: string,
+  changesSpeed: boolean,
+): Promise<TransportSnapshot> {
+  return invokeCommand<TransportSnapshot>("set_song_tempo_marker_speed", {
+    markerId,
+    changesSpeed,
+  });
+}
+
+/** Mueve un punto de velocidad a `startSeconds` (vista) dentro de su canción
+ * y, con `bpm`, le pone ese tempo: un solo paso de deshacer. */
+export async function moveSongSpeedPoint(
+  markerId: string,
+  startSeconds: number,
+  bpm?: number | null,
+): Promise<TransportSnapshot> {
+  return invokeCommand<TransportSnapshot>("move_song_speed_point", {
+    markerId,
+    startSeconds,
+    bpm: bpm ?? null,
+  });
+}
+
 export async function deleteSongTempoMarker(markerId: string): Promise<TransportSnapshot> {
   return invokeCommand<TransportSnapshot>("delete_song_tempo_marker", { markerId });
 }

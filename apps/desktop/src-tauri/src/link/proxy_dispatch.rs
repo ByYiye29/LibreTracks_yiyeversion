@@ -133,6 +133,10 @@ pub fn access(command: &str) -> Option<ProxyAccess> {
         | "set_song_region_key_changes"
         | "set_song_region_tempo"
         | "set_song_tempo_marker_ramp"
+        | "insert_song_speed_point"
+        | "set_song_speed_bpm"
+        | "set_song_tempo_marker_speed"
+        | "move_song_speed_point"
         | "set_voice_guide_config_realtime"
         | "set_voice_guide_volume_realtime"
         | "split_clip"
@@ -311,6 +315,10 @@ pub const PROXIED_COMMANDS: &[&str] = &[
     "set_song_region_key_changes",
     "set_song_region_tempo",
     "set_song_tempo_marker_ramp",
+    "insert_song_speed_point",
+    "set_song_speed_bpm",
+    "set_song_tempo_marker_speed",
+    "move_song_speed_point",
     "set_voice_guide_config_realtime",
     "set_voice_guide_volume_realtime",
     "split_clip",
@@ -1231,6 +1239,38 @@ pub async fn dispatch(app: &AppHandle, command: &str, args: Value) -> Result<Val
             let app = app.clone();
             tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
                 into_value_result(crate::commands::timeline::set_song_tempo_marker_ramp(arg(&args, "markerId")?, arg(&args, "ramp")?, app.state()))
+            })
+            .await
+            .map_err(|error| error.to_string())?
+        }
+        "insert_song_speed_point" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
+                into_value_result(crate::commands::timeline::insert_song_speed_point(arg(&args, "startSeconds")?, arg(&args, "bpm")?, app.state()))
+            })
+            .await
+            .map_err(|error| error.to_string())?
+        }
+        "set_song_speed_bpm" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
+                into_value_result(crate::commands::timeline::set_song_speed_bpm(arg(&args, "point")?, arg(&args, "bpm")?, app.state()))
+            })
+            .await
+            .map_err(|error| error.to_string())?
+        }
+        "set_song_tempo_marker_speed" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
+                into_value_result(crate::commands::timeline::set_song_tempo_marker_speed(arg(&args, "markerId")?, arg(&args, "changesSpeed")?, app.state()))
+            })
+            .await
+            .map_err(|error| error.to_string())?
+        }
+        "move_song_speed_point" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
+                into_value_result(crate::commands::timeline::move_song_speed_point(arg(&args, "markerId")?, arg(&args, "startSeconds")?, arg(&args, "bpm")?, app.state()))
             })
             .await
             .map_err(|error| error.to_string())?

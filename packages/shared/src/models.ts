@@ -524,6 +524,11 @@ export type TempoMarkerSummary = {
   /** The tempo glides from `bpm` to the next tempo marker's, reached there
    * (a ramp, as a sloped segment of Ableton's tempo automation). */
   ramp?: boolean;
+  /** Punto de velocidad (automatización de tempo): el tempo de la grabación
+   * desde aquí, a velocidad original. Con él, `bpm` es el tempo que SUENA y el
+   * audio se estira (`bpm / sourceBpm`). Ausente: la marca solo describe la
+   * grabación y no cambia la velocidad del audio. */
+  sourceBpm?: number;
 };
 
 export type TimeSignatureMarkerSummary = {
@@ -912,6 +917,13 @@ export function formatBpm(bpm: number): string {
 /** Punto de control de la curva de un fade; (0.5, 0.5) es la recta. */
 export type FadeCurve = { x: number; y: number };
 
+export type ClipWarpPiece = {
+  viewOffsetSeconds: number;
+  viewLengthSeconds: number;
+  sourceOffsetSeconds: number;
+  sourceLengthSeconds: number;
+};
+
 export type ClipSummary = {
   id: string;
   trackId: string;
@@ -938,6 +950,10 @@ export type ClipSummary = {
   /** Modo de canal de su pista (ausente = estéreo): la onda pinta solo el
    * canal que suena. */
   channelMode?: TrackChannelMode;
+  /** Automatización de tempo dentro del clip: trozos de estiramiento
+   * uniforme (relativos al clip) para dibujar la forma de onda donde suena.
+   * Ausente cuando el clip se estira igual de principio a fin. */
+  warpPieces?: ClipWarpPiece[];
 };
 
 /** Mirrors Rust `MidiEventKind` (serde camelCase, internally tagged on `type`). */

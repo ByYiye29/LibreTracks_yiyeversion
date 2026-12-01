@@ -222,6 +222,19 @@ You can change the time signature on the timeline:
 
 Changing a song's pitch or tempo automatically enables warp to keep pitch and speed independent. An unchanged song does not enable warp; restoring both the original pitch and tempo turns it off again. Turn off `Automatic warp` in Settings to show the manual warp control and use varispeed when changing pitch. Changing this preference does not modify existing songs.
 
+### Tempo lane (tempo automation)
+
+Like Ableton's tempo envelope: raise or lower the tempo anywhere in a song and the audio changes speed from there, without changing its pitch.
+
+1. Right-click the ruler and choose `Show tempo lane`. A `Tempo` track appears at the top.
+2. **Add a point:** double-click the curve, or right-click > `Add tempo point here`.
+3. **Change the tempo:** drag the point up or down (hold `Shift` for fine control). While dragging you see the BPM and the percentage of the recorded speed. On release, the audio, the click, the voice guide and the timeline follow the new tempo.
+4. **Move it:** drag it sideways, within its song.
+5. **Ramp:** right-click the point > `Ramp to the next point`. The tempo glides up or down to the next point.
+6. **Time signature change:** right-click the lane > `Time signature change here…`. Time signature changes show at the bottom of the lane.
+
+The square at the start of each song is its starting tempo. Filled points change the audio speed. Hollow ones are markers that only describe the recorded tempo (for example, the song analysis ones) and do not change it; dragging one turns it into a speed point. `Go back to the previous speed` turns the point back into a describing marker and the audio returns to its previous pace. There is no curve outside songs: audio is only stretched inside them. Every change undoes in one step.
+
 ### `Jump` modes
 
 Configure global jump behavior from `Jump`:

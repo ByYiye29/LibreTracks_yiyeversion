@@ -224,6 +224,19 @@ Puedes cambiar el tipo de compas en el timeline para ello:
 
 Al cambiar el tono o el tempo de una canción, LibreTracks activa warp automáticamente para mantener el tono y la velocidad independientes. Una canción sin cambios no activa warp; al devolver el tono y el tempo a sus valores originales, warp se desactiva de nuevo. Puedes desactivar `Warp automático` en Ajustes para mostrar el control manual de warp y usar varispeed al cambiar el tono. Cambiar esta preferencia no modifica las canciones existentes.
 
+### Carril de tempo (automatización de tempo)
+
+Como la envolvente de tempo de Ableton: sube o baja el tempo en cualquier punto de una canción y el audio cambia de velocidad desde ahí, sin cambiar el tono.
+
+1. Haz clic derecho en la regla y elige `Mostrar carril de tempo`. Aparece la pista `Tempo` arriba del todo.
+2. **Añadir un punto:** doble clic sobre la curva, o clic derecho > `Añadir punto de tempo aquí`.
+3. **Cambiar el tempo:** arrastra el punto hacia arriba o hacia abajo (con `Mayúsculas`, ajuste fino). Mientras lo arrastras ves el BPM y el porcentaje de la velocidad grabada. Al soltarlo, el audio, el clic, la voz guía y la línea de tiempo siguen el tempo nuevo.
+4. **Moverlo:** arrástralo a los lados, dentro de su canción.
+5. **Rampa:** clic derecho en el punto > `Rampa hasta el siguiente punto`. El tempo sube o baja de forma gradual hasta el punto siguiente.
+6. **Cambio de compás:** clic derecho en el carril > `Cambio de compás aquí…`. Los cambios de compás aparecen en la parte baja del carril.
+
+El cuadrado al principio de cada canción es su tempo de arranque. Los puntos rellenos cambian la velocidad del audio. Los huecos son marcas que solo describen el tempo grabado (por ejemplo, las del análisis de la canción) y no la cambian; si arrastras uno, pasa a cambiar la velocidad. `Volver a la velocidad anterior` deja el punto como marca descriptiva y el audio recupera el ritmo que traía. Fuera de las canciones no hay curva: el audio solo se estira dentro de ellas. Cada cambio se deshace en un solo paso.
+
 ### Modos de `Salto`
 
 Configura el comportamiento global desde `Salto`:

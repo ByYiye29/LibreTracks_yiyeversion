@@ -102,6 +102,7 @@ import {
   externalDropGuideColors,
 } from "./externalDropLook";
 import { TIMELINE_RULER_HEIGHT } from "../constants";
+import { TempoLaneOverlay, type TempoLaneActions } from "../tempo/TempoLaneOverlay";
 import { MidiLearnBadge } from "../midi/MidiMappable";
 
 // Must stay in sync with the lane layout in Renderer/drawBackground.ts and
@@ -221,6 +222,8 @@ type TimelineCanvasPaneProps = {
    * cursor X to timeline seconds and offers "create automation cue here".
    */
   onAutomationLaneContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => void;
+  /** Carril de automatización de tempo: arrastrar puntos, añadir, menús. */
+  tempoLaneActions?: TempoLaneActions;
   /**
    * Commit a region resize. Called once on pointer-up with the final
    * start/end seconds after snap + clamp have already been applied. The
@@ -394,6 +397,7 @@ export function TimelineCanvasPane({
   onAutomationCueContextMenu,
   onAutomationCueEdit,
   onAutomationLaneContextMenu,
+  tempoLaneActions,
   onRegionResizeCommit,
   onRegionMoveCommit,
   onRegionReorderCommit,
@@ -1265,6 +1269,35 @@ export function TimelineCanvasPane({
               // The lane has to match the row the canvas painted underneath it,
               // which is the track's own height when it carries an offset.
               const rowHeight = trackLayout.heightOf(track.id);
+
+              if (track.isTempo) {
+                return (
+                  <div
+                    key={track.id}
+                    className="lt-track-lane-row"
+                    data-track-id={track.id}
+                    style={{ height: rowHeight }}
+                  >
+                    <div
+                      className="lt-track-lane is-tempo"
+                      style={{ height: rowHeight, position: "relative" }}
+                    >
+                      {song && tempoLaneActions ? (
+                        <TempoLaneOverlay
+                          song={song}
+                          laneHeight={rowHeight}
+                          getCameraX={() => cameraXRef.current}
+                          getPixelsPerSecond={() =>
+                            livePixelsPerSecondRef.current ?? pixelsPerSecond
+                          }
+                          actions={tempoLaneActions}
+                          onEmptyMouseDown={(event) => onTrackLaneMouseDown(event, track, [])}
+                        />
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              }
 
               if (isAutomationTrack) {
                 return (
