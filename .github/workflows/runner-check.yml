@@ -1,0 +1,20 @@
+name: Runner check
+
+# Diagnóstico (fork ByYiye29): qué máquinas de GitHub consigue este
+# repositorio. Solo a mano; no compila nada.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15-intel, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - run: uname -a
