@@ -6,6 +6,9 @@ on:
       - 'v*'
     branches:
       - 'test/macos-audio-dropout'
+      # Versión propia (fork ByYiye29): cada push compila el DMG de macOS
+      # como artefacto de la ejecución, sin publicar nada.
+      - 'xYiye'
   # Manual runs are private macOS test builds. Android lives in
   # android-release.yml, like iOS, so the desktop release never waits for (or
   # fails on) the Android toolchain or a Play credential.
