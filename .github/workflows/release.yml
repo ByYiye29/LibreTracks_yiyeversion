@@ -50,7 +50,9 @@ jobs:
   test:
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(startsWith(github.ref, 'refs/tags/v') && '{"os":["windows-latest","macos-latest","ubuntu-latest"]}' || '{"os":["macos-latest"]}') }}
+      # xYiye (fork ByYiye29): los Mac Apple Silicon de GitHub nunca llegan a
+      # este repositorio («not acquired»); el Intel sí. Ver build-release-assets.
+      matrix: ${{ fromJSON(startsWith(github.ref, 'refs/tags/v') && '{"os":["windows-latest","macos-latest","ubuntu-latest"]}' || github.ref == 'refs/heads/xYiye' && '{"os":["macos-15-intel"]}' || '{"os":["macos-latest"]}') }}
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -313,7 +315,7 @@ jobs:
       # slices step 4c already checks) and never launched it, yet the draft
       # waited ~27 extra minutes for it on every tag. Run it by hand when a
       # change could break building on an Intel host.
-      matrix: ${{ fromJSON(startsWith(github.ref, 'refs/tags/v') && '{"include":[{"os":"windows-latest","platform":"windows","publish":true},{"os":"macos-latest","platform":"macos","publish":true},{"os":"ubuntu-22.04","platform":"linux","publish":true}]}' || inputs.macos_intel && '{"include":[{"os":"macos-15-intel","platform":"macos","publish":false}]}' || '{"include":[{"os":"macos-latest","platform":"macos","publish":true}]}') }}
+      matrix: ${{ fromJSON(startsWith(github.ref, 'refs/tags/v') && '{"include":[{"os":"windows-latest","platform":"windows","publish":true},{"os":"macos-latest","platform":"macos","publish":true},{"os":"ubuntu-22.04","platform":"linux","publish":true}]}' || (inputs.macos_intel || github.ref == 'refs/heads/xYiye') && '{"include":[{"os":"macos-15-intel","platform":"macos","publish":false}]}' || '{"include":[{"os":"macos-latest","platform":"macos","publish":true}]}') }}
     runs-on: ${{ matrix.os }}
     continue-on-error: ${{ matrix.publish == false }}
 
@@ -1242,7 +1244,8 @@ jobs:
           rm -f "${APPLE_API_KEY_PATH:-}" || true
 
       - name: Upload release assets
-        if: matrix.publish
+        # xYiye: el DMG Intel (sin firmar) también se guarda para descargarlo.
+        if: matrix.publish || github.ref == 'refs/heads/xYiye'
         uses: actions/upload-artifact@v4
         with:
           name: ${{ startsWith(github.ref, 'refs/tags/v') && format('libretracks-{0}-assets', matrix.platform) || format('libretracks-macos-test-{0}', github.sha) }}
