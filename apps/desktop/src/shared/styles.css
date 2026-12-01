@@ -15752,3 +15752,48 @@ html.lt-mobile .lt-setlist-mixer.is-short > .lt-setlist-mixer-header > .lt-setli
   display: flex;
   gap: 6px;
 }
+
+/* «Desde aquí» (tempo/ChangesFromHere): tempo y tono audibles desde el cabezal. */
+.lt-changes-from-here-hint {
+  margin: 0;
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+.lt-changes-from-here-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lt-changes-from-here-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+/* «Datos de la canción» (songInfo/SongInfoPrompt). */
+.lt-song-info-fields {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.lt-song-info-field {
+  display: grid;
+  gap: 4px;
+}
+
+.lt-song-info-field small {
+  opacity: 0.7;
+}
+
+.lt-song-info-never {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  margin-bottom: 8px;
+}

@@ -282,6 +282,7 @@ mod tests {
             cover_image: None,
             voice_guide_count_style: None,
             structure: None,
+            pitch_changes: Vec::new(),
         }
     }
 
@@ -443,6 +444,7 @@ mod tests {
             cover_image: None,
             voice_guide_count_style: None,
             structure: None,
+            pitch_changes: Vec::new(),
         };
         s.regions.push(r.clone());
         let ratio = region_warp_ratio_in_song(&r, &s);
@@ -473,6 +475,7 @@ mod tests {
             cover_image: None,
             voice_guide_count_style: None,
             structure: None,
+            pitch_changes: Vec::new(),
         });
 
         assert!((warp_timeline_seconds_at(&s, 10.0) - 10.0).abs() < 1e-9);
@@ -504,6 +507,7 @@ mod tests {
             cover_image: None,
             voice_guide_count_style: None,
             structure: None,
+            pitch_changes: Vec::new(),
         });
         s
     }
@@ -577,6 +581,7 @@ mod tests {
             cover_image: None,
             voice_guide_count_style: None,
             structure: None,
+            pitch_changes: Vec::new(),
         });
 
         // Before the region: identity.
@@ -612,6 +617,7 @@ mod tests {
             cover_image: None,
             voice_guide_count_style: None,
             structure: None,
+            pitch_changes: Vec::new(),
         });
 
         // Mid-region: view 12.5 = local view 2.5 → source = 10 + 2.5 * 2 = 15.
@@ -645,6 +651,7 @@ mod tests {
             cover_image: None,
             voice_guide_count_style: None,
             structure: None,
+            pitch_changes: Vec::new(),
         });
         assert!((warp_timeline_seconds_at(&s, 10.0) - 10.0).abs() < 1e-9);
         assert!((warp_timeline_seconds_at(&s, 20.0) - 15.0).abs() < 1e-9);
@@ -672,6 +679,7 @@ mod tests {
             cover_image: None,
             voice_guide_count_style: None,
             structure: None,
+            pitch_changes: Vec::new(),
         });
 
         let duration = warp_timeline_duration_seconds(&s, 0.0, 12.0);

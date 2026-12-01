@@ -345,6 +345,28 @@ export type KeyChangeSummary = {
   key: string;
 };
 
+/** Un cambio de tono audible (ver `SongRegionSummary.pitchChanges`). */
+export type PitchChangeSummary = {
+  id: string;
+  startSeconds: number;
+  /** Transposición total desde aquí (no relativa al cambio anterior). */
+  semitones: number;
+};
+
+/** La transposición que suena en `seconds` dentro de una canción: la del
+ * último cambio de tono en o antes de él, o la de la canción. */
+export function regionTransposeAt(
+  region: Pick<SongRegionSummary, "transposeSemitones" | "pitchChanges">,
+  seconds: number,
+): number {
+  let semitones = region.transposeSemitones;
+  for (const change of [...(region.pitchChanges ?? [])].sort((a, b) => a.startSeconds - b.startSeconds)) {
+    if (change.startSeconds > seconds + 1e-6) break;
+    semitones = change.semitones;
+  }
+  return semitones;
+}
+
 export type SongRegionSummary = {
   id: string;
   coverImage?: string | null;
@@ -361,6 +383,9 @@ export type SongRegionSummary = {
    * view seconds, like every other position here) until the next. Absent from
    * hosts that predate the feature. See `regionKeyAt`. */
   keyChanges?: KeyChangeSummary[];
+  /** Cambios de tono AUDIBLES dentro de la canción (segundos de vista): desde
+   * cada uno suena con esa transposición total, sin cambiar la velocidad. */
+  pitchChanges?: PitchChangeSummary[];
   /** Loop de batería propio de la canción (plan drum-loops). Ausente si no
    * tiene o si el host es anterior. */
   loop?: RegionLoop | null;

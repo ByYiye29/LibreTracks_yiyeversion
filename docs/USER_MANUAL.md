@@ -246,6 +246,26 @@ Like Ableton's tempo envelope: raise or lower the tempo anywhere in a song and t
 
 The square at the start of each song is its starting tempo. Filled points change the audio speed. Hollow ones are markers that only describe the recorded tempo (for example, the song analysis ones) and do not change it; dragging one turns it into a speed point. `Go back to the previous speed` turns the point back into a describing marker and the audio returns to its previous pace. There is no curve outside songs: audio is only stretched inside them. Every change undoes in one step.
 
+### Change tempo or key from any point (“From here”)
+
+A separate option; the topbar BPM and the song transpose keep working as before.
+
+1. Put the playhead where the change should start, inside a song.
+2. In the topbar, next to `TAP`, press **`From here`**. It is in every view: DAW, Setlist, Compact and Live.
+3. Type the **tempo** and press `Apply tempo`: the audio speeds up or slows down from there without changing its key.
+4. Or pick the **key** in semitones (the resulting key shows in brackets when the song has one) and press `Apply key`: the audio goes up or down from there without changing its speed.
+5. `Apply tempo and key` does both.
+
+Tempo changes show and can be edited in the tempo lane. Key changes show in that lane as a purple tag (`♯ +2`) and are removed from the panel's own list. Every change undoes in one step.
+
+### Song details (tempo, time signature and key)
+
+When a new song without a key is loaded, LibreTracks asks for its **tempo**, **time signature** and **key** (12 major and 12 minor). The key tells where transposing starts from. You can `Save`, `Analyze automatically` (the “Analyze song” tool) or choose `Not now`, and tick “Don't ask again”. To open it any time: right-click the song → `Song details…`.
+
+### Cutting tracks in the DAW view
+
+To remove an extra bit or align a track: select the clip (or several), put the playhead where you want to cut and press **`S`** (or right-click → `Split At Cursor`). Select the leftover piece, delete it, and drag the rest into place. With `Snap` on, the playhead and clips align to the grid; turn it off to cut anywhere.
+
 ### `Jump` modes
 
 Configure global jump behavior from `Jump`:

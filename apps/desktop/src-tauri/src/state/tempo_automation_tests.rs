@@ -110,3 +110,51 @@ fn a_custom_announcement_marker_keeps_its_file_name() {
     assert_eq!(marker.kind, MarkerKind::Build);
     assert!(marker.cue_name.is_none());
 }
+
+/// «Desde aquí»: tempo y tono a la vez, un solo paso de deshacer.
+#[test]
+fn changes_from_here_apply_tempo_and_pitch_in_one_step() {
+    let mut session = session_with(base_song(), vec![]);
+    let audio = AudioController::default();
+    let before = song_of(&session);
+    let base_bpm = libretracks_core::effective_bpm_at(&before, 24.0);
+
+    session
+        .apply_song_changes_at(24.0, Some(base_bpm / 2.0), Some(3), &audio)
+        .expect("apply");
+    let song = song_of(&session);
+    let region = song.regions.iter().find(|r| r.id == "r2").unwrap();
+    assert_eq!(region.transpose_at(24.0 - region.start_seconds), 3);
+    assert_eq!(region.transpose_at(10.0 - region.start_seconds), 0);
+    close(warp_timeline_seconds_at(&song, 32.0), 40.0, "a la mitad");
+
+    let change_id = region.pitch_changes[0].id.clone();
+    session.delete_song_pitch_change(&change_id, &audio).expect("delete");
+    assert!(song_of(&session).regions.iter().all(|r| r.pitch_changes.is_empty()));
+
+    session.undo_action(&audio).expect("undo delete");
+    session.undo_action(&audio).expect("undo apply");
+    assert_eq!(song_of(&session), before, "cada acción es un solo deshacer");
+}
+
+/// «Datos de la canción»: tempo, compás y escala de una canción que no
+/// arranca en 0, en un solo paso.
+#[test]
+fn song_info_sets_tempo_signature_and_key_of_a_song() {
+    let mut session = session_with(base_song(), vec![]);
+    let audio = AudioController::default();
+    let before = song_of(&session);
+    session
+        .set_song_region_info("r2", Some(90.0), Some("6/8".into()), Some(Some("Am".into())), &audio)
+        .expect("info");
+    let song = song_of(&session);
+    let start = song.regions.iter().find(|r| r.id == "r2").unwrap().start_seconds;
+    close(libretracks_core::effective_bpm_at(&song, start + 0.5), 90.0, "tempo");
+    assert!(song
+        .time_signature_markers
+        .iter()
+        .any(|marker| (marker.start_seconds - start).abs() < 1e-3 && marker.signature == "6/8"));
+    assert_eq!(song.regions.iter().find(|r| r.id == "r2").unwrap().key.as_deref(), Some("Am"));
+    session.undo_action(&audio).expect("undo");
+    assert_eq!(song_of(&session), before);
+}

@@ -22,6 +22,7 @@ fn speed_error(error: SpeedEditError) -> DesktopError {
             SpeedEditError::OutsideSong => "tempo automation only works inside a song",
             SpeedEditError::BpmOutOfRange => "song bpm must be between 20.0 and 300.0",
             SpeedEditError::MarkerNotFound => "tempo marker not found",
+            SpeedEditError::SemitonesOutOfRange => "transpose semitones must be between -12 and 12",
         }
         .into(),
     )
@@ -142,6 +143,44 @@ impl DesktopSession {
         } else {
             tempo_automation::clear_speed_marker(&mut song, marker_id).map_err(speed_error)?;
         }
+        self.commit_speed_edit(&previous_song, song, audio)
+    }
+
+    /// «Desde aquí»: el tempo (`bpm`, cambia la velocidad del audio) y/o el
+    /// tono (`semitones`, transposición total, sin cambiar la velocidad) que
+    /// suenan desde `view_seconds`. Un solo paso de deshacer.
+    pub fn apply_song_changes_at(
+        &mut self,
+        view_seconds: f64,
+        bpm: Option<f64>,
+        semitones: Option<i32>,
+        audio: &AudioController,
+    ) -> Result<TransportSnapshot, DesktopError> {
+        let mut song = self.engine.song().cloned().ok_or(DesktopError::NoSongLoaded)?;
+        let previous_song = song.clone();
+        let source = source_seconds_at_view(&song, view_seconds).max(0.0);
+        if let Some(bpm) = bpm {
+            tempo_automation::insert_speed_marker(&mut song, source, &new_marker_id)
+                .map_err(speed_error)?;
+            tempo_automation::set_speed_bpm(&mut song, source, bpm, &new_marker_id)
+                .map_err(speed_error)?;
+        }
+        if let Some(semitones) = semitones {
+            tempo_automation::set_pitch_change(&mut song, source, semitones, &new_marker_id)
+                .map_err(speed_error)?;
+        }
+        self.commit_speed_edit(&previous_song, song, audio)
+    }
+
+    /// Borra un cambio de tono: desde ahí vuelve el tono anterior.
+    pub fn delete_song_pitch_change(
+        &mut self,
+        change_id: &str,
+        audio: &AudioController,
+    ) -> Result<TransportSnapshot, DesktopError> {
+        let mut song = self.engine.song().cloned().ok_or(DesktopError::NoSongLoaded)?;
+        let previous_song = song.clone();
+        tempo_automation::delete_pitch_change(&mut song, change_id).map_err(speed_error)?;
         self.commit_speed_edit(&previous_song, song, audio)
     }
 

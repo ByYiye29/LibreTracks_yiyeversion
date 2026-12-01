@@ -13,7 +13,7 @@
 
 use std::collections::HashMap;
 
-use crate::model::{Song, SongRegion, TempoMarker};
+use crate::model::{PitchChange, Song, SongRegion, TempoMarker};
 use crate::warp::effective_bpm_at;
 use crate::warp_map::WarpMap;
 
@@ -29,6 +29,8 @@ pub enum SpeedEditError {
     /// El tempo pedido (o uno que habría que recolocar) sale de 20–300 BPM.
     BpmOutOfRange,
     MarkerNotFound,
+    /// Los semitonos pedidos salen del rango que admite el motor.
+    SemitonesOutOfRange,
 }
 
 /// La canción (región) que contiene ese segundo de fuente.
@@ -323,6 +325,60 @@ pub fn move_speed_marker(
     });
     sort_markers(song);
     retarget_describing_markers(song, &region.id, &recorded)
+}
+
+/// Pone un cambio de tono audible en ese punto: desde ahí la canción suena a
+/// `semitones` (transposición total), sin cambiar de velocidad. En el
+/// arranque de la canción cambia su transposición entera. Activa el warp si
+/// hacía falta. Devuelve el id del cambio (`None` en el arranque).
+pub fn set_pitch_change(
+    song: &mut Song,
+    source_seconds: f64,
+    semitones: i32,
+    new_id: &dyn Fn(&str) -> String,
+) -> Result<Option<String>, SpeedEditError> {
+    if !(crate::validation::MIN_TRANSPOSE_SEMITONES..=crate::validation::MAX_TRANSPOSE_SEMITONES)
+        .contains(&semitones)
+    {
+        return Err(SpeedEditError::SemitonesOutOfRange);
+    }
+    let index = region_index_at(song, source_seconds).ok_or(SpeedEditError::OutsideSong)?;
+    ensure_region_warp(song, index);
+    let region = &mut song.regions[index];
+    let offset = source_seconds - region.start_seconds;
+    if offset <= EPS {
+        region.transpose_semitones = semitones;
+        return Ok(None);
+    }
+    if let Some(existing) = region
+        .pitch_changes
+        .iter_mut()
+        .find(|change| (change.offset_seconds - offset).abs() < EPS)
+    {
+        existing.semitones = semitones;
+        return Ok(Some(existing.id.clone()));
+    }
+    let id = new_id("pitch");
+    region.pitch_changes.push(PitchChange {
+        id: id.clone(),
+        offset_seconds: offset,
+        semitones,
+    });
+    region
+        .pitch_changes
+        .sort_by(|a, b| a.offset_seconds.total_cmp(&b.offset_seconds));
+    Ok(Some(id))
+}
+
+/// Borra un cambio de tono: desde ahí vuelve a sonar el tono anterior.
+pub fn delete_pitch_change(song: &mut Song, change_id: &str) -> Result<(), SpeedEditError> {
+    for region in &mut song.regions {
+        if let Some(position) = region.pitch_changes.iter().position(|c| c.id == change_id) {
+            region.pitch_changes.remove(position);
+            return Ok(());
+        }
+    }
+    Err(SpeedEditError::MarkerNotFound)
 }
 
 #[cfg(test)]

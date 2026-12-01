@@ -86,6 +86,69 @@ pub struct TempoMarker {
     pub source_bpm: Option<f64>,
 }
 
+/// Un cambio de tono audible dentro de una canción (ver
+/// `SongRegion::pitch_changes`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PitchChange {
+    pub id: String,
+    /// Segundos de fuente desde el inicio de la región.
+    pub offset_seconds: f64,
+    /// Transposición total desde aquí (no relativa al cambio anterior).
+    pub semitones: i32,
+}
+
+impl SongRegion {
+    /// Transposición que suena en `offset` (segundos de fuente desde el
+    /// inicio): la del último cambio de tono en o antes de él, o la de la
+    /// canción.
+    pub fn transpose_at(&self, offset: f64) -> i32 {
+        self.pitch_changes
+            .iter()
+            .filter(|change| change.offset_seconds <= offset + 1e-6)
+            .max_by(|a, b| a.offset_seconds.total_cmp(&b.offset_seconds))
+            .map_or(self.transpose_semitones, |change| change.semitones)
+    }
+
+    /// El tramo `[start, end)` (segundos de TIMELINE de fuente) de los cambios
+    /// de tono: la transposición con la que arranca y los cambios de dentro,
+    /// con posiciones desde `start`. Para partir o recortar una canción sin
+    /// que cambie lo que suena.
+    pub fn pitch_between(&self, start: f64, end: f64) -> (i32, Vec<PitchChange>) {
+        let from = start - self.start_seconds;
+        let to = end - self.start_seconds;
+        let initial = self.transpose_at(from);
+        let changes = self
+            .pitch_changes
+            .iter()
+            .filter(|change| change.offset_seconds > from + 1e-6 && change.offset_seconds < to - 1e-6)
+            .map(|change| PitchChange {
+                offset_seconds: change.offset_seconds - from,
+                ..change.clone()
+            })
+            .collect();
+        (initial, changes)
+    }
+
+    /// Tras cambiar `start_seconds`/`end_seconds` en sitio: los cambios de
+    /// tono vuelven a su instante (como `rebase_key_changes`). Si el inicio
+    /// avanzó por encima de alguno, la canción arranca con el tono que regía.
+    pub fn rebase_pitch_changes(&mut self, previous_start: f64) {
+        if self.pitch_changes.is_empty() {
+            return;
+        }
+        let current_start = self.start_seconds;
+        let current_end = self.end_seconds;
+        self.start_seconds = previous_start;
+        let (initial, changes) = self.pitch_between(current_start, current_end);
+        self.start_seconds = current_start;
+        if current_start > previous_start {
+            self.transpose_semitones = initial;
+        }
+        self.pitch_changes = changes;
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct SongRegion {
@@ -149,6 +212,14 @@ pub struct SongRegion {
     /// Se omite si está vacío: una versión vieja ve la nota inicial.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub key_changes: Vec<KeyChange>,
+    /// Cambios de TONO audibles dentro de la canción: desde cada uno, el audio
+    /// suena transpuesto `semitones` (en lugar de `transpose_semitones`), sin
+    /// cambiar la velocidad (necesita warp). Ordenados; posiciones relativas al
+    /// inicio de la región y en tiempo de fuente, como `key_changes`. A
+    /// diferencia de estos (que solo rotulan la nota), estos se oyen. Se omite
+    /// si está vacío: las sesiones de antes no cambian.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pitch_changes: Vec<PitchChange>,
     /// Loop de batería asignado a esta canción (copia incrustada del patrón,
     /// plan `drum-loops`). `None` —y lo que deserializan las sesiones de
     /// antes— es una canción sin loop propio. Se omite al guardar, así que una

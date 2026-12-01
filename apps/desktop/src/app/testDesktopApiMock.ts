@@ -1415,6 +1415,9 @@ export const testDesktopApiMock = {
     });
     return clone(buildSnapshot());
   },
+  applySongChangesAt: async () => clone(buildSnapshot()),
+  setSongRegionInfo: async () => clone(buildSnapshot()),
+  deleteSongPitchChange: async () => clone(buildSnapshot()),
   listCustomVoiceCues: async () => [] as Array<{ name: string; label: string }>,
   openCustomCuesFolder: async () => "/tmp/custom-cues",
   insertSongSpeedPoint: async (startSeconds: number, bpm?: number) => {

@@ -1213,6 +1213,41 @@ export async function setSongTempoMarkerSpeed(
   });
 }
 
+/** «Desde aquí»: el tempo (cambia la velocidad del audio) y/o el tono
+ * (transposición total en semitonos, sin cambiar la velocidad) que suenan
+ * desde `startSeconds` (vista). Un solo paso de deshacer. */
+export async function applySongChangesAt(
+  startSeconds: number,
+  changes: { bpm?: number | null; semitones?: number | null },
+): Promise<TransportSnapshot> {
+  return invokeCommand<TransportSnapshot>("apply_song_changes_at", {
+    startSeconds,
+    bpm: changes.bpm ?? null,
+    semitones: changes.semitones ?? null,
+  });
+}
+
+/** Tempo, compás y escala de la GRABACIÓN de una canción (diálogo «Datos de
+ * la canción»), en un solo paso de deshacer. Un campo ausente no se toca;
+ * `key: null` deja la canción sin escala. */
+export async function setSongRegionInfo(
+  regionId: string,
+  info: { bpm?: number | null; signature?: string | null; key?: string | null },
+): Promise<TransportSnapshot> {
+  return invokeCommand<TransportSnapshot>("set_song_region_info", {
+    regionId,
+    bpm: info.bpm ?? null,
+    signature: info.signature ?? null,
+    key: info.key ?? null,
+    setKey: "key" in info,
+  });
+}
+
+/** Borra un cambio de tono audible. */
+export async function deleteSongPitchChange(changeId: string): Promise<TransportSnapshot> {
+  return invokeCommand<TransportSnapshot>("delete_song_pitch_change", { changeId });
+}
+
 /** Mueve un punto de velocidad a `startSeconds` (vista) dentro de su canción
  * y, con `bpm`, le pone ese tempo: un solo paso de deshacer. */
 export async function moveSongSpeedPoint(

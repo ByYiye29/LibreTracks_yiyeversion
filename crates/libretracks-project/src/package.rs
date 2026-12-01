@@ -1494,6 +1494,7 @@ pub fn merge_extracted_song_package(
                 remap_structure_ids(structure, &target_track_id_by_manifest_id, &clip_id_by_manifest_id)
             })
             .transpose()?,
+            pitch_changes: Vec::new(),
     });
     next_song.regions.sort_by(|left, right| {
         left.start_seconds
@@ -1720,6 +1721,7 @@ mod tests {
             cover_image: None,
             voice_guide_count_style: None,
             structure: None,
+            pitch_changes: Vec::new(),
         }
     }
 

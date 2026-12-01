@@ -48,6 +48,7 @@ fn region(id: &str, start: f64, end: f64, lyrics: Option<RegionLyrics>) -> SongR
         cover_image: None,
         voice_guide_count_style: None,
         structure: None,
+        pitch_changes: Vec::new(),
     }
 }
 

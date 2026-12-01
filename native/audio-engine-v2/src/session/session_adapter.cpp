@@ -384,6 +384,20 @@ Result<Session> session_from_project_json(const std::string& project_json,
                     region.transpose_semitones = value_any<Semitones>(jr, "transpose_semitones", "transposeSemitones", 0);
                     region.warp_enabled = value_any<bool>(jr, "warp_enabled", "warpEnabled", false);
                     region.warp_source_bpm = value_any<double>(jr, "warp_source_bpm", "warpSourceBpm", 0.0);
+                    // Cambios de tono audibles: Rust los añade en segundos de la
+                    // línea de tiempo (pitchChangesView).
+                    if (auto pc = jr.find("pitchChangesView"); pc != jr.end() && pc->is_array()) {
+                        for (const auto& jc : *pc) {
+                            PitchChangePoint change;
+                            change.frame = seconds_to_frames(jc.value("seconds", 0.0), engine_sample_rate);
+                            change.semitones = jc.value("semitones", static_cast<Semitones>(0));
+                            region.pitch_changes.push_back(change);
+                        }
+                        std::sort(region.pitch_changes.begin(), region.pitch_changes.end(),
+                                  [](const PitchChangePoint& a, const PitchChangePoint& b) {
+                                      return a.frame < b.frame;
+                                  });
+                    }
                     // Automatización de tempo (session/warp_map.h): Rust la
                     // añade en segundos; aquí pasa a fotogramas del motor.
                     for (const char* key : {"warpSegments", "warp_segments"}) {

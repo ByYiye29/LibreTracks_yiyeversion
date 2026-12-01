@@ -12,6 +12,7 @@
 #include <lt_engine/core/result.h>
 #include <lt_engine/render/channel_mode.h>
 #include <lt_engine/session/warp_map.h>
+#include <lt_engine/session/pitch_change.h>
 #include <cstdint>
 #include <optional>
 
@@ -278,6 +279,10 @@ struct Region {
     // tiempo. Vacío = un solo ritmo para toda la región, como siempre. Ver
     // session/warp_map.h; lo calcula Rust (libretracks_core::warp_map).
     std::vector<WarpSegment> warp_segments;
+    // Cambios de tono audibles dentro de la región: desde `frame` (línea de
+    // tiempo) suena transpuesta `semitones` en lugar de transpose_semitones.
+    // Ordenados por frame. Vacío = una sola transposición, como siempre.
+    std::vector<PitchChangePoint> pitch_changes;
 
     // Per-song master fader. The mixer multiplies the post-mix bus by this
     // value while the playhead lies inside the region. Defaults to unity.

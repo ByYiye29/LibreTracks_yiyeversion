@@ -232,6 +232,7 @@ import { useRegionMeters } from "./hooks/useRegionMeters";
 import { useLibraryActions } from "./hooks/useLibraryActions";
 import { useSettingsState } from "./hooks/useSettingsState";
 import { GuideTrackMissingPrompt } from "./voiceGuide/GuideTrackMissingPrompt";
+import { SongInfoPrompt } from "./songInfo/SongInfoPrompt";
 import { useMidiCapabilities } from "./hooks/useMidiCapabilities";
 import {
   UI_ZOOM_STATUS_EVENT,
@@ -386,6 +387,8 @@ import { useSongWaveforms } from "./hooks/useSongWaveforms";
 import { useWaveformProgress } from "./hooks/useWaveformProgress";
 import { useVisibleTracks } from "./hooks/useVisibleTracks";
 import type { TempoLaneActions } from "./tempo/TempoLaneOverlay";
+import { ChangesFromHere, type ChangesFromHereActions } from "./tempo/ChangesFromHere";
+import { NetworkControls } from "../network/NetworkControls";
 import { formatTempoBpm } from "./tempo/tempoEnvelope";
 import { useMidiRawMessages } from "./hooks/useMidiRawMessages";
 import { useMidiControllerSync } from "./hooks/useMidiControllerSync";
@@ -4905,6 +4908,13 @@ export function TransportPanelContent() {
     handleTrackHeaderContextMenu,
     clipContextMenu,
   } = timelineMenus;
+  const changesFromHereActions = useMemo<ChangesFromHereActions>(
+    () => ({
+      apply: timelineMenus.applyChangesAtCursor,
+      deletePitchChange: timelineMenus.deletePitchChange,
+    }),
+    [timelineMenus],
+  );
   // Carril de automatización de tempo: sus acciones son las de los menús (un
   // paso de deshacer cada una), estables entre renders.
   const tempoLaneActions = useMemo<TempoLaneActions>(
@@ -6626,6 +6636,15 @@ export function TransportPanelContent() {
             tempoDraftFocusedRef.current = true;
           }}
           onTapTempo={handleTapTempo}
+          changesFromHere={
+            <NetworkControls permission="edit">
+              <ChangesFromHere
+                song={song}
+                getCursorSeconds={() => displayPositionSecondsRef.current}
+                actions={changesFromHereActions}
+              />
+            </NetworkControls>
+          }
           onTempoCommit={() => {
             tempoDraftFocusedRef.current = false;
             tempoDraftDirtyRef.current = false;
@@ -6714,6 +6733,7 @@ export function TransportPanelContent() {
           onCommitVolume={commitVoiceGuideVolumeDraft}
         />
         <GuideTrackMissingPrompt settings={appSettings} />
+        <SongInfoPrompt />
 
         <PadsPopover
           open={isPadsPopoverOpen}

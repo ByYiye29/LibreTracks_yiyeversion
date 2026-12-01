@@ -40,6 +40,7 @@ fn session() -> DesktopSession {
             cover_image: None,
             voice_guide_count_style: None,
             structure: None,
+            pitch_changes: Vec::new(),
         }],
         tracks: vec![],
         clips: vec![],

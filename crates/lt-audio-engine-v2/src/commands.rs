@@ -449,6 +449,10 @@ pub struct RegionUpdate {
     /// `session/warp_map.h`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warp_segments: Vec<WarpSegmentUpdate>,
+    /// Cambios de tono audibles dentro de la región, en fotogramas del motor
+    /// (línea de tiempo). Vacío = una sola transposición.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pitch_changes: Vec<PitchChangeUpdate>,
     /// Per-song master fader gain. Defaults to unity if absent for back-compat
     /// with engine snapshots that predate the master fader.
     #[serde(default = "default_region_master_gain")]
@@ -462,6 +466,13 @@ pub struct RegionUpdate {
     /// -1 to follow the global `SetVoiceGuideConfig::count_style`.
     #[serde(default = "default_region_voice_guide_count_style")]
     pub voice_guide_count_style: i32,
+}
+
+/// Un cambio de tono audible: desde `frame`, la región suena a `semitones`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PitchChangeUpdate {
+    pub frame: i64,
+    pub semitones: i32,
 }
 
 /// Un tramo del mapa de warp en fotogramas del motor: la grabación de

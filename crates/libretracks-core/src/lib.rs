@@ -37,7 +37,7 @@ pub use automation::{
 pub use model::{
     default_audio_to, LyricsLink, LyricsSoftware, LyricsStep, OverrideTarget, RegionLyrics, SectionLead, SectionOverride, SectionTiming, SlideSelection, SlideTiming, StartTarget, StepMode, implicit_start_section_id, Arrangement, ArrangementBlock, BlockContent, ChannelMode, OriginalSection,
     OriginalSnapshot, SongStructure, SongChart, ChartLink, ChartSource, ChartFollow, FollowFocus, chart_link_marker_id, parse_audio_output_route, Clip, FadeCurve, Marker, MarkerCategory, MarkerKind, MidiClip,
-    KeyChange, KeyMap, MidiEvent, MidiEventKind, Project, Song, SongMaster, SongRegion, TempoMarker, TempoMetadata,
+    KeyChange, KeyMap, PitchChange, MidiEvent, MidiEventKind, Project, Song, SongMaster, SongRegion, TempoMarker, TempoMetadata,
     is_video_file_path, TempoSource, TimeSignatureMarker, Track, TrackKind, VideoAssetInfo, VideoClip,
     VideoFit, VoiceGuideCountStyle, MAX_MIDI_CHANNEL, MAX_MIDI_DATA_VALUE, MIN_MIDI_CHANNEL,
     SLOW_SEEK_KEYFRAME_INTERVAL_SECONDS, VIDEO_FILE_EXTENSIONS,
@@ -91,6 +91,7 @@ mod tests {
                 cover_image: None,
                 voice_guide_count_style: None,
                 structure: None,
+                pitch_changes: Vec::new(),
             }],
             tracks: vec![
                 Track {
@@ -199,6 +200,7 @@ mod tests {
             cover_image: None,
             voice_guide_count_style: None,
             structure: None,
+            pitch_changes: Vec::new(),
         });
 
         assert!(validate_song(&song).is_ok());
@@ -260,6 +262,7 @@ mod tests {
             cover_image: None,
             voice_guide_count_style: None,
             structure: None,
+            pitch_changes: Vec::new(),
         });
         // Clip starts inside region_intro [0, 240) but extends past 240.
         song.clips[0].timeline_start_seconds = 230.0;
@@ -294,6 +297,7 @@ mod tests {
             cover_image: None,
             voice_guide_count_style: None,
             structure: None,
+            pitch_changes: Vec::new(),
         });
         song.clips[0].timeline_start_seconds = 0.0;
         song.clips[0].duration_seconds = 10.0000005;

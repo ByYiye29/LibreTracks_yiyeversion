@@ -42,6 +42,7 @@ fn region(id: &str, start: f64, end: f64, warp_source_bpm: Option<f64>) -> SongR
         cover_image: None,
         voice_guide_count_style: None,
         structure: None,
+        pitch_changes: Vec::new(),
     }
 }
 
@@ -197,4 +198,44 @@ fn a_tempo_out_of_range_is_refused() {
         Err(SpeedEditError::MarkerNotFound),
         "sin punto en el 20 no hay nada que mover"
     );
+}
+
+#[test]
+fn a_pitch_change_transposes_from_there_without_touching_the_speed() {
+    let mut song = song(120.0, vec![], vec![region("a", 0.0, 60.0, None)]);
+    let id = set_pitch_change(&mut song, 30.0, 2, &ids).unwrap().unwrap();
+    let region = &song.regions[0];
+    assert!(region.warp_enabled, "el tono sin cambiar la velocidad necesita warp");
+    assert_eq!(region.transpose_at(10.0), 0);
+    assert_eq!(region.transpose_at(30.0), 2);
+    assert_eq!(region.transpose_at(50.0), 2);
+    // El audio dura lo mismo.
+    assert!(close(warp_timeline_seconds_at(&song, 50.0), 50.0));
+    // Otro en el mismo sitio lo cambia; en el arranque, la canción entera.
+    set_pitch_change(&mut song, 30.0, -3, &ids).unwrap();
+    assert_eq!(song.regions[0].pitch_changes.len(), 1);
+    assert_eq!(song.regions[0].transpose_at(40.0), -3);
+    assert_eq!(set_pitch_change(&mut song, 0.0, 1, &ids), Ok(None));
+    assert_eq!(song.regions[0].transpose_at(10.0), 1);
+    delete_pitch_change(&mut song, &id).unwrap();
+    assert_eq!(song.regions[0].transpose_at(40.0), 1);
+    assert_eq!(set_pitch_change(&mut song, 30.0, 40, &ids), Err(SpeedEditError::SemitonesOutOfRange));
+    assert_eq!(set_pitch_change(&mut song, 90.0, 1, &ids), Err(SpeedEditError::OutsideSong));
+}
+
+#[test]
+fn splitting_the_pitch_map_keeps_what_sounds() {
+    let mut song = song(120.0, vec![], vec![region("a", 0.0, 60.0, None)]);
+    set_pitch_change(&mut song, 20.0, 2, &ids).unwrap();
+    set_pitch_change(&mut song, 40.0, 5, &ids).unwrap();
+    let (initial, changes) = song.regions[0].pitch_between(30.0, 60.0);
+    assert_eq!(initial, 2);
+    assert_eq!(changes.len(), 1);
+    assert!(close(changes[0].offset_seconds, 10.0));
+    // Mover el inicio a 30 deja la canción arrancando en +2.
+    let mut moved = song.regions[0].clone();
+    moved.start_seconds = 30.0;
+    moved.rebase_pitch_changes(0.0);
+    assert_eq!(moved.transpose_semitones, 2);
+    assert_eq!(moved.transpose_at(15.0), 5);
 }

@@ -20,7 +20,7 @@ use lt_audio_engine_v2::{
     ClipUpdate, DeviceInfo, Engine, EngineCommand, EngineError, EngineSnapshot, JumpTarget,
     PlaybackState,
     JumpTargetKind, JumpTrigger, MarkerUpdate, RegionUpdate, SourceRef, TempoMarkerUpdate,
-    WarpSegmentUpdate,
+    WarpSegmentUpdate, PitchChangeUpdate,
     TimeSignatureMarkerUpdate, TrackClipUpdate, TrackUpsert,
 };
 use serde::{Deserialize, Serialize};
@@ -1093,6 +1093,7 @@ impl AudioController {
                     warp_enabled: region.0.warp_enabled,
                     warp_source_bpm: region.0.warp_source_bpm.unwrap_or(0.0),
                     warp_segments: engine_warp_segments(song, region.0, frame_rate),
+                    pitch_changes: engine_pitch_changes(song, region.0, frame_rate),
                     master_gain: region.0.master.gain as f32,
                     fade_in_frames: region_fade_frames(
                         frame_rate,
@@ -1229,6 +1230,7 @@ impl AudioController {
                     warp_enabled: region.0.warp_enabled,
                     warp_source_bpm: region.0.warp_source_bpm.unwrap_or(0.0),
                     warp_segments: engine_warp_segments(song, region.0, frame_rate),
+                    pitch_changes: engine_pitch_changes(song, region.0, frame_rate),
                     master_gain: region.0.master.gain as f32,
                     fade_in_frames: region_fade_frames(
                         frame_rate,
@@ -1420,6 +1422,7 @@ impl AudioController {
                     warp_enabled: region.0.warp_enabled,
                     warp_source_bpm: region.0.warp_source_bpm.unwrap_or(0.0),
                     warp_segments: engine_warp_segments(song, region.0, frame_rate),
+                    pitch_changes: engine_pitch_changes(song, region.0, frame_rate),
                     master_gain: region.0.master.gain as f32,
                     fade_in_frames: region_fade_frames(
                         frame_rate,
@@ -4256,6 +4259,32 @@ fn engine_warp_segments(
         .collect()
 }
 
+/// Cambios de tono audibles de una región para el motor: su posición en la
+/// línea de tiempo (vista) en fotogramas.
+fn engine_pitch_changes(
+    song: &Song,
+    region: &libretracks_core::SongRegion,
+    frame_rate: f64,
+) -> Vec<PitchChangeUpdate> {
+    let mut changes: Vec<PitchChangeUpdate> = region
+        .pitch_changes
+        .iter()
+        .filter(|change| {
+            change.offset_seconds >= 0.0
+                && change.offset_seconds < region.end_seconds - region.start_seconds
+        })
+        .map(|change| PitchChangeUpdate {
+            frame: seconds_to_frames(
+                frame_rate,
+                warp_timeline_seconds_at(song, region.start_seconds + change.offset_seconds),
+            ),
+            semitones: change.semitones,
+        })
+        .collect();
+    changes.sort_by_key(|change| change.frame);
+    changes
+}
+
 /// La carga completa (`LoadSession`) lee las regiones del JSON del modelo, que
 /// no guarda los tramos: se añaden como `warpSegments`, en segundos (el motor
 /// los pasa a fotogramas con su frecuencia, como el resto de ese JSON).
@@ -4267,11 +4296,28 @@ fn mark_warp_segments_in_session_json(project_value: &mut serde_json::Value, son
         return;
     };
     for (value, region) in regions.iter_mut().zip(&song.regions) {
+        let Some(object) = value.as_object_mut() else {
+            continue;
+        };
+        // Cambios de tono en segundos de vista (el motor los pasa a fotogramas).
+        let pitch: Vec<serde_json::Value> = region
+            .pitch_changes
+            .iter()
+            .map(|change| {
+                serde_json::json!({
+                    "seconds": warp_timeline_seconds_at(song, region.start_seconds + change.offset_seconds),
+                    "semitones": change.semitones,
+                })
+            })
+            .collect();
+        if !pitch.is_empty() {
+            object.insert("pitchChangesView".to_string(), serde_json::Value::Array(pitch));
+        }
         let segments = engine_warp_segments(song, region, 1.0);
         if segments.is_empty() {
             continue;
         }
-        if let (Ok(json), Some(object)) = (serde_json::to_value(&segments), value.as_object_mut()) {
+        if let Ok(json) = serde_json::to_value(&segments) {
             object.insert("warpSegments".to_string(), json);
         }
     }

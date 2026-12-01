@@ -46,6 +46,21 @@ namespace {
 
 // Tramos de automatización de tempo de una región (ver session/warp_map.h).
 // Ausentes en sesiones y llamantes de antes: región con un solo ritmo.
+std::vector<PitchChangePoint> parse_pitch_changes(const json& item) {
+    std::vector<PitchChangePoint> changes;
+    auto it = item.find("pitch_changes");
+    if (it == item.end() || !it->is_array()) return changes;
+    for (const auto& jc : *it) {
+        PitchChangePoint change;
+        change.frame = jc.value("frame", static_cast<Frame>(0));
+        change.semitones = jc.value("semitones", static_cast<Semitones>(0));
+        changes.push_back(change);
+    }
+    std::sort(changes.begin(), changes.end(),
+              [](const PitchChangePoint& a, const PitchChangePoint& b) { return a.frame < b.frame; });
+    return changes;
+}
+
 std::vector<WarpSegment> parse_warp_segments(const json& item) {
     std::vector<WarpSegment> segments;
     auto it = item.find("warp_segments");
@@ -369,6 +384,7 @@ EngineCommand command_from_json(const std::string& raw) {
             region.warp_enabled = item.value("warp_enabled", false);
             region.warp_source_bpm = item.value("warp_source_bpm", 0.0);
             region.warp_segments = parse_warp_segments(item);
+            region.pitch_changes = parse_pitch_changes(item);
             region.master_gain = item.value("master_gain", 1.0f);
             region.fade_in_frames = item.value("fade_in_frames", static_cast<Frame>(0));
             region.fade_out_frames = item.value("fade_out_frames", static_cast<Frame>(0));
@@ -482,6 +498,7 @@ EngineCommand command_from_json(const std::string& raw) {
             region.warp_enabled = item.value("warp_enabled", false);
             region.warp_source_bpm = item.value("warp_source_bpm", 0.0);
             region.warp_segments = parse_warp_segments(item);
+            region.pitch_changes = parse_pitch_changes(item);
             region.master_gain = item.value("master_gain", 1.0f);
             region.fade_in_frames = item.value("fade_in_frames", static_cast<Frame>(0));
             region.fade_out_frames = item.value("fade_out_frames", static_cast<Frame>(0));
@@ -585,6 +602,7 @@ EngineCommand command_from_json(const std::string& raw) {
                 region.warp_enabled = item.value("warp_enabled", false);
                 region.warp_source_bpm = item.value("warp_source_bpm", 0.0);
             region.warp_segments = parse_warp_segments(item);
+            region.pitch_changes = parse_pitch_changes(item);
                 region.master_gain = item.value("master_gain", 1.0f);
                 region.fade_in_frames = item.value("fade_in_frames", static_cast<Frame>(0));
                 region.fade_out_frames = item.value("fade_out_frames", static_cast<Frame>(0));

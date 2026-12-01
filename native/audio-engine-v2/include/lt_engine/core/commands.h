@@ -12,6 +12,7 @@
 #include <lt_engine/render/track_eq_params.h>
 #include <lt_engine/session/warp_map.h>
 #include <lt_engine/session/custom_cue.h>
+#include <lt_engine/session/pitch_change.h>
 #include <optional>
 #include <string>
 #include <variant>
@@ -285,6 +286,8 @@ struct CmdSetSongRegions {
         double      warp_source_bpm = 0.0;
         // Automatización de tempo (ver session/warp_map.h). Vacío = ritmo único.
         std::vector<WarpSegment> warp_segments;
+        // Cambios de tono audibles (Region::pitch_changes), en fotogramas.
+        std::vector<PitchChangePoint> pitch_changes;
         float       master_gain = 1.0f;
         Frame       fade_in_frames = 0;
         Frame       fade_out_frames = 0;

@@ -107,6 +107,24 @@ export function drawTempoLane(
     drawTempoPoint(context, point, x(point.seconds), y(point.bpm), view.width);
   }
 
+  // Cambios de tono audibles: una etiqueta lila arriba, con los semitonos.
+  context.font = '700 9px "Space Grotesk", sans-serif';
+  context.textBaseline = "top";
+  for (const region of view.song.regions ?? []) {
+    for (const change of region.pitchChanges ?? []) {
+      const changeX = Math.round(x(change.startSeconds)) + 0.5;
+      if (changeX < -40 || changeX > view.width + 10) continue;
+      const label = `♯ ${change.semitones > 0 ? "+" : ""}${change.semitones}`;
+      context.strokeStyle = "rgba(178, 140, 255, 0.9)";
+      context.beginPath();
+      context.moveTo(changeX, trackTop + 2);
+      context.lineTo(changeX, trackTop + rowHeight - 2);
+      context.stroke();
+      context.fillStyle = "rgba(178, 140, 255, 1)";
+      context.fillText(label, changeX + 3, trackTop + 2);
+    }
+  }
+
   // Cambios de compás de cada canción, abajo.
   context.font = '700 9px "Space Grotesk", sans-serif';
   context.textBaseline = "alphabetic";

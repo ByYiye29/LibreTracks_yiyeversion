@@ -1,6 +1,8 @@
 import { promptDialog } from "../../../shared/dialog/dialogService";
 import type { TransportSnapshot } from "@libretracks/shared/models";
 import {
+  applySongChangesAt,
+  deleteSongPitchChange,
   deleteSongTempoMarker,
   insertSongSpeedPoint,
   moveSongSpeedPoint,
@@ -139,11 +141,33 @@ export function createTempoLaneMenus(
     ];
   }
 
+  /** «Desde aquí» (barra superior): tempo y/o tono que suenan desde el
+   * cabezal. Un solo paso de deshacer. */
+  async function applyChangesAtCursor(changes: { bpm?: number | null; semitones?: number | null }) {
+    const d = getDeps();
+    const at = d.displayPositionSecondsRef.current;
+    await applyTempoLaneEdit(() => applySongChangesAt(at, changes), changes.bpm ?? null);
+    if (changes.semitones != null) {
+      d.setStatus(d.t("transport.changesFromHere.pitchApplied", { semitones: formatSemitones(changes.semitones) }));
+    }
+  }
+
+  async function deletePitchChange(changeId: string) {
+    await applyTempoLaneEdit(() => deleteSongPitchChange(changeId), null);
+  }
+
   return {
+    applyChangesAtCursor,
+    deletePitchChange,
     tempoLaneSetBpm,
     tempoLaneMovePoint,
     tempoLaneInsertPoint,
     tempoLanePointMenu,
     tempoLaneEmptyMenu,
   };
+}
+
+/** «+2», «-3», «0». */
+export function formatSemitones(semitones: number): string {
+  return semitones > 0 ? `+${semitones}` : String(semitones);
 }

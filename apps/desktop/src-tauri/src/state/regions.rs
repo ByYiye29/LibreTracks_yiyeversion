@@ -265,6 +265,7 @@ impl DesktopSession {
             cover_image: None,
             voice_guide_count_style: None,
             structure: None,
+            pitch_changes: Vec::new(),
         };
 
         let region_id = region.id.clone();
@@ -367,6 +368,7 @@ impl DesktopSession {
             cover_image: None,
             voice_guide_count_style: None,
             structure: None,
+            pitch_changes: Vec::new(),
         };
 
         let region_id = region.id.clone();
@@ -466,10 +468,12 @@ impl DesktopSession {
             cover_image: existing_region.cover_image.clone(),
             voice_guide_count_style: existing_region.voice_guide_count_style,
             key_changes: existing_region.key_changes.clone(),
+            pitch_changes: existing_region.pitch_changes.clone(),
         };
         // Los cambios de nota son relativos al inicio: al redimensionar se
         // quedan donde suenan, como el resto del contenido.
         updated_region.rebase_key_changes(existing_region.start_seconds);
+        updated_region.rebase_pitch_changes(existing_region.start_seconds);
 
         // Resizing a region NEVER moves its contents — the region is
         // just the named span that contains the clips and markers, not
@@ -730,6 +734,7 @@ impl DesktopSession {
             voice_guide_count_style: existing_region.voice_guide_count_style,
             // Relativos al inicio: viajan con la canción sin tocarlos.
             key_changes: existing_region.key_changes.clone(),
+            pitch_changes: existing_region.pitch_changes.clone(),
         };
 
         // Same rebuild flow as update_song_region: drop the old copy
@@ -1516,6 +1521,7 @@ impl DesktopSession {
         split_clips_crossing_point(&mut song, split_seconds);
 
         let right_keys = region.key_map_between(split_seconds, region.end_seconds);
+        let (right_transpose, right_pitch) = region.pitch_between(split_seconds, region.end_seconds);
         let right = SongRegion {
             drum_loop: region.drum_loop.clone(),
             lyrics: region.lyrics.clone(),
@@ -1523,7 +1529,7 @@ impl DesktopSession {
             name: format!("{} (2)", region.name),
             start_seconds: split_seconds,
             end_seconds: region.end_seconds,
-            transpose_semitones: region.transpose_semitones,
+            transpose_semitones: right_transpose,
             key: right_keys.key,
             key_changes: right_keys.changes,
             warp_enabled: region.warp_enabled,
@@ -1539,11 +1545,13 @@ impl DesktopSession {
             // El original capturado describe la canción entera: ninguna de
             // las dos mitades lo hereda.
             structure: None,
+            pitch_changes: right_pitch,
         };
         // Left half: shrink the original region's end to the cut.
         song.regions[region_index].end_seconds = split_seconds;
         song.regions[region_index].structure = None;
         song.regions[region_index].rebase_key_changes(region.start_seconds);
+        song.regions[region_index].rebase_pitch_changes(region.start_seconds);
         let right_id = right.id.clone();
         song.regions.push(right);
         sort_song_regions(&mut song.regions);

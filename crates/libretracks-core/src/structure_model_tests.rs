@@ -156,6 +156,7 @@ fn region_with(structure: Option<SongStructure>) -> SongRegion {
         cover_image: None,
         voice_guide_count_style: None,
         structure,
+        pitch_changes: Vec::new(),
     }
 }
 

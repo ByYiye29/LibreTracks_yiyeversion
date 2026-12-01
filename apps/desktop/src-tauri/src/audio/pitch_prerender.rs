@@ -201,7 +201,9 @@ pub fn plan(
         }
         // Con automatización de tempo el ritmo cambia dentro de la canción: el
         // audio preparado hornea uno solo, así que esa canción suena en vivo.
-        if libretracks_core::region_has_tempo_automation(source_song, source_region) {
+        if libretracks_core::region_has_tempo_automation(source_song, source_region)
+            || !source_region.pitch_changes.is_empty()
+        {
             continue;
         }
         let target_bpm = effective_bpm_at(source_song, source_region.start_seconds);

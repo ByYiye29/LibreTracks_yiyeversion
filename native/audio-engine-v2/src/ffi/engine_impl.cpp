@@ -3325,6 +3325,7 @@ Result<void> EngineImpl::dispatch_command(const EngineCommand& cmd) {
                         region.warp_enabled = update.warp_enabled;
                         region.warp_source_bpm = update.warp_source_bpm;
                         region.warp_segments = update.warp_segments;
+                        region.pitch_changes = update.pitch_changes;
                         region.master_gain = update.master_gain;
                         region.fade_in_frames = update.fade_in_frames;
                         region.fade_out_frames = update.fade_out_frames;
@@ -3608,6 +3609,7 @@ Result<void> EngineImpl::dispatch_command(const EngineCommand& cmd) {
                         region.warp_enabled = update.warp_enabled;
                         region.warp_source_bpm = update.warp_source_bpm;
                         region.warp_segments = update.warp_segments;
+                        region.pitch_changes = update.pitch_changes;
                         region.master_gain = update.master_gain;
                         region.fade_in_frames = update.fade_in_frames;
                         region.fade_out_frames = update.fade_out_frames;
@@ -3782,6 +3784,7 @@ Result<void> EngineImpl::dispatch_command(const EngineCommand& cmd) {
                     region.warp_enabled = update.warp_enabled;
                     region.warp_source_bpm = update.warp_source_bpm;
                     region.warp_segments = update.warp_segments;
+                    region.pitch_changes = update.pitch_changes;
                     region.master_gain = update.master_gain;
                     region.fade_in_frames = update.fade_in_frames;
                     region.fade_out_frames = update.fade_out_frames;

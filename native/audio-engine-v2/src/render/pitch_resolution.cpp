@@ -38,8 +38,15 @@ Semitones clamp_supported_semitones(Semitones semitones) noexcept {
 
 Semitones resolve_region_transpose(const Song& song, Frame timeline_frame) noexcept {
     for (const auto& region : song.regions) {
-        if (timeline_frame >= region.start_frame && timeline_frame < region.end_frame)
-            return region.transpose_semitones;
+        if (timeline_frame >= region.start_frame && timeline_frame < region.end_frame) {
+            // Cambios de tono audibles: el último en o antes de este instante.
+            Semitones semitones = region.transpose_semitones;
+            for (const auto& change : region.pitch_changes) {
+                if (change.frame > timeline_frame) break;
+                semitones = change.semitones;
+            }
+            return semitones;
+        }
     }
     return song.transpose_semitones;
 }
@@ -148,6 +155,9 @@ bool is_neutral_warp(const Track& track,
     // aquí valga 1, el clip ha de ir siempre por Bungee (Direct leería la
     // fuente como si nunca hubiera cambiado de velocidad).
     if (!region->warp_segments.empty())
+        return false;
+    // Igual con cambios de tono: aunque aquí no transponga, más adelante sí.
+    if (!region->pitch_changes.empty())
         return false;
 
     const double ratio = resolve_warp_time_ratio(song, timeline_frame);

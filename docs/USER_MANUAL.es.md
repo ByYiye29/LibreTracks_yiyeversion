@@ -248,6 +248,26 @@ Como la envolvente de tempo de Ableton: sube o baja el tempo en cualquier punto 
 
 El cuadrado al principio de cada canción es su tempo de arranque. Los puntos rellenos cambian la velocidad del audio. Los huecos son marcas que solo describen el tempo grabado (por ejemplo, las del análisis de la canción) y no la cambian; si arrastras uno, pasa a cambiar la velocidad. `Volver a la velocidad anterior` deja el punto como marca descriptiva y el audio recupera el ritmo que traía. Fuera de las canciones no hay curva: el audio solo se estira dentro de ellas. Cada cambio se deshace en un solo paso.
 
+### Cambiar el tempo o el tono desde cualquier punto («Desde aquí»)
+
+Una opción aparte de las de siempre: el BPM de la barra superior y la transposición de la canción siguen funcionando igual.
+
+1. Pon el cabezal donde quieras que empiece el cambio, dentro de una canción.
+2. En la barra superior, junto a `TAP`, pulsa **`Desde aquí`**. Está en todas las vistas: DAW, Setlist, Compacta y Live.
+3. Escribe el **tempo** y pulsa `Aplicar tempo`: el audio acelera o frena desde ahí sin cambiar el tono.
+4. O elige el **tono** en semitonos (entre paréntesis ves la escala que sonará si la canción tiene escala) y pulsa `Aplicar tono`: el audio sube o baja desde ahí sin cambiar la velocidad.
+5. `Aplicar tempo y tono` hace las dos cosas a la vez.
+
+Los cambios de tempo se ven y se editan en el carril de tempo. Los de tono se ven en ese carril como una etiqueta lila (`♯ +2`) y se quitan desde la lista del propio panel. Cada cambio se deshace en un solo paso.
+
+### Datos de la canción (tempo, compás y escala)
+
+Al cargar una canción nueva sin escala, LibreTracks pregunta su **tempo**, su **compás** y su **escala** (las 12 mayores y las 12 menores). Con la escala se sabe desde dónde se transpone. Puedes `Guardar`, `Analizar automáticamente` (la herramienta «Analizar canción») o dejarlo para `Ahora no`, y marcar «No volver a preguntar». Para abrirlo cuando quieras: clic derecho en la canción → `Datos de la canción…`.
+
+### Cortar pistas en la vista DAW
+
+Para quitar un trozo que sobra o alinear una pista: selecciona el clip (o varios), pon el cabezal donde quieras cortar y pulsa **`S`** (o clic derecho → `Cortar en cursor`). Selecciona el trozo que sobra y bórralo con `Supr`, y arrastra el resto a su sitio. Con `Snap` encendido el cabezal y los clips se ajustan a la cuadrícula; apágalo para cortar en cualquier punto.
+
 ### Modos de `Salto`
 
 Configura el comportamiento global desde `Salto`:

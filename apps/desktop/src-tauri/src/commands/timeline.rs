@@ -1218,6 +1218,63 @@ pub fn insert_song_speed_point(
         .map_err(|error| error.to_string())
 }
 
+/// «Desde aquí»: tempo (cambia la velocidad del audio) y/o tono (semitonos,
+/// sin cambiar la velocidad) desde `start_seconds` (vista). Un paso de deshacer.
+#[tauri::command(async)]
+pub fn apply_song_changes_at(
+    start_seconds: f64,
+    bpm: Option<f64>,
+    semitones: Option<i32>,
+    state: State<'_, DesktopState>,
+) -> Result<TransportSnapshot, String> {
+    let mut session = state
+        .session
+        .lock()
+        .map_err(|_| DesktopError::StatePoisoned.to_string())?;
+
+    session
+        .apply_song_changes_at(start_seconds, bpm, semitones, &state.audio)
+        .map_err(|error| error.to_string())
+}
+
+/// Tempo, compás y escala de la grabación de una canción (diálogo «Datos de
+/// la canción»). `key`: ausente = no tocar; `null`/vacío = sin escala.
+#[tauri::command(async)]
+pub fn set_song_region_info(
+    region_id: String,
+    bpm: Option<f64>,
+    signature: Option<String>,
+    key: Option<String>,
+    set_key: Option<bool>,
+    state: State<'_, DesktopState>,
+) -> Result<TransportSnapshot, String> {
+    let mut session = state
+        .session
+        .lock()
+        .map_err(|_| DesktopError::StatePoisoned.to_string())?;
+
+    let key = set_key.unwrap_or(false).then_some(key);
+    session
+        .set_song_region_info(&region_id, bpm, signature, key, &state.audio)
+        .map_err(|error| error.to_string())
+}
+
+/// Borra un cambio de tono audible.
+#[tauri::command(async)]
+pub fn delete_song_pitch_change(
+    change_id: String,
+    state: State<'_, DesktopState>,
+) -> Result<TransportSnapshot, String> {
+    let mut session = state
+        .session
+        .lock()
+        .map_err(|_| DesktopError::StatePoisoned.to_string())?;
+
+    session
+        .delete_song_pitch_change(&change_id, &state.audio)
+        .map_err(|error| error.to_string())
+}
+
 /// El tempo que suena desde un punto de velocidad o el arranque de una canción.
 #[tauri::command(async)]
 pub fn set_song_speed_bpm(

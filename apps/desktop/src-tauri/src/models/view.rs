@@ -395,6 +395,10 @@ pub struct SongRegionSummary {
     pub has_guide_track: bool,
     /// Cambios de nota dentro de la canción, ordenados; `key` es la inicial.
     pub key_changes: Vec<KeyChangeSummary>,
+    /// Cambios de tono AUDIBLES dentro de la canción (segundos de vista). Se
+    /// omite si no hay.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pitch_changes: Vec<PitchChangeSummary>,
     /// Loop de batería propio de la canción (plan drum-loops); se omite si no
     /// tiene.
     #[serde(rename = "loop", skip_serializing_if = "Option::is_none")]
@@ -1430,6 +1434,15 @@ pub struct KeyChangeSummary {
     pub key: String,
 }
 
+/// Un cambio de tono audible (ver `SongRegion::pitch_changes`).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PitchChangeSummary {
+    pub id: String,
+    pub start_seconds: f64,
+    pub semitones: i32,
+}
+
 pub(crate) fn region_to_summary(song: &Song, region: &SongRegion) -> SongRegionSummary {
     SongRegionSummary {
         id: region.id.clone(),
@@ -1463,6 +1476,18 @@ pub(crate) fn region_to_summary(song: &Song, region: &SongRegion) -> SongRegionS
                     region.start_seconds + change.offset_seconds,
                 ),
                 key: change.key.clone(),
+            })
+            .collect(),
+        pitch_changes: region
+            .pitch_changes
+            .iter()
+            .map(|change| PitchChangeSummary {
+                id: change.id.clone(),
+                start_seconds: warp_timeline_seconds_at(
+                    song,
+                    region.start_seconds + change.offset_seconds,
+                ),
+                semitones: change.semitones,
             })
             .collect(),
         structure: region
@@ -1881,6 +1906,7 @@ mod tests {
             cover_image: None,
             voice_guide_count_style: None,
             structure: None,
+            pitch_changes: Vec::new(),
         }
     }
 

@@ -267,6 +267,7 @@ pub fn import_wav_song(
             cover_image: None,
             voice_guide_count_style: None,
             structure: None,
+            pitch_changes: Vec::new(),
         }],
         tracks: imported_files
             .iter()

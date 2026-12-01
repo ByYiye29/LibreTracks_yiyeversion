@@ -1160,6 +1160,7 @@ mod tests {
                 cover_image: None,
                 voice_guide_count_style: None,
                 structure: None,
+                pitch_changes: Vec::new(),
             }],
             tracks: vec![
                 Track {
@@ -1374,6 +1375,7 @@ mod tests {
                     cover_image: None,
                     voice_guide_count_style: None,
                     structure: None,
+                    pitch_changes: Vec::new(),
                 },
                 SongRegion {
                     drum_loop: None,
@@ -1393,6 +1395,7 @@ mod tests {
                     cover_image: None,
                     voice_guide_count_style: None,
                     structure: None,
+                    pitch_changes: Vec::new(),
                 },
                 SongRegion {
                     drum_loop: None,
@@ -1412,6 +1415,7 @@ mod tests {
                     cover_image: None,
                     voice_guide_count_style: None,
                     structure: None,
+                    pitch_changes: Vec::new(),
                 },
             ],
             tracks: vec![Track {

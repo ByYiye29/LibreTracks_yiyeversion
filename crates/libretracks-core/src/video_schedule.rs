@@ -734,6 +734,7 @@ mod tests {
                 cover_image: None,
                 voice_guide_count_style: None,
                 structure: None,
+                pitch_changes: Vec::new(),
             }],
             tracks: vec![track("top", mute_first, false), track("bottom", false, solo_second)],
             clips: vec![],

@@ -98,6 +98,7 @@ pub(crate) use template_catalog::import_template_into_catalog;
 mod song_reorder;
 mod song_structure;
 mod structure_guard;
+mod song_info;
 mod tempo_automation;
 #[cfg(test)]
 mod tempo_automation_tests;
