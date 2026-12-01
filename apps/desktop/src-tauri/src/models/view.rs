@@ -1885,6 +1885,7 @@ mod tests {
             start_seconds: 0.0,
             bpm: 120.0,
             ramp: false,
+            source_bpm: None,
         }];
         song.regions = vec![region("r1", 0.0, 10.0), region("r2", 10.0, 26.0)];
         // r2 grabada a 100 BPM y estirada a los 120 del timeline.
@@ -1919,6 +1920,7 @@ mod tests {
                     start_seconds: 18.0,
                     bpm: 150.0,
                     ramp: false,
+                    source_bpm: None,
                 }],
                 ..OriginalSnapshot::default()
             },

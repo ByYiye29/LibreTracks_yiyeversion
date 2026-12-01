@@ -1341,12 +1341,14 @@ mod tests {
                     start_seconds: 8.0,
                     bpm: 120.0,
                     ramp: false,
+                    source_bpm: None,
                 },
                 libretracks_core::TempoMarker {
                     id: "tempo_outro".into(),
                     start_seconds: 14.0,
                     bpm: 60.0,
                     ramp: false,
+                    source_bpm: None,
                 },
             ],
             time_signature_markers: vec![],
@@ -1832,6 +1834,7 @@ mod tests {
             start_seconds: 1.25,
             bpm: 60.0,
             ramp: false,
+            source_bpm: None,
         }];
         song.section_markers = vec![Marker {
             id: "section_target".into(),
@@ -1874,12 +1877,14 @@ mod tests {
                 start_seconds: 0.0,
                 bpm: 60.0,
                 ramp: true,
+                source_bpm: None,
             },
             libretracks_core::TempoMarker {
                 id: "fast".into(),
                 start_seconds: 10.0,
                 bpm: 120.0,
                 ramp: false,
+                source_bpm: None,
             },
         ];
         song.section_markers = vec![Marker {
@@ -2214,6 +2219,7 @@ mod tests {
             start_seconds: 12.0,
             bpm: 60.0,
             ramp: false,
+            source_bpm: None,
         }];
         song.section_markers = vec![Marker {
             id: "section_target".into(),

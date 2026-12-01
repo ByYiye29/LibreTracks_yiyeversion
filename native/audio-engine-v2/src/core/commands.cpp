@@ -44,6 +44,39 @@ static JumpTrigger trigger_from_json(const json& j) {
 // ---------------------------------------------------------------------------
 namespace {
 
+// Tramos de automatización de tempo de una región (ver session/warp_map.h).
+// Ausentes en sesiones y llamantes de antes: región con un solo ritmo.
+std::vector<WarpSegment> parse_warp_segments(const json& item) {
+    std::vector<WarpSegment> segments;
+    auto it = item.find("warp_segments");
+    if (it == item.end() || !it->is_array()) return segments;
+    segments.reserve(it->size());
+    for (const auto& js : *it) {
+        WarpSegment segment;
+        segment.view_start = js.value("view_start", 0.0);
+        segment.view_end = js.value("view_end", 0.0);
+        segment.source_start = js.value("source_start", 0.0);
+        segment.source_end = js.value("source_end", 0.0);
+        segment.target.start = segment.view_start;
+        segment.target.end = segment.view_end;
+        segment.target.start_bpm = js.value("target_start_bpm", 120.0);
+        segment.target.end_bpm = js.value("target_end_bpm", segment.target.start_bpm);
+        segment.source.start = segment.source_start;
+        segment.source.end = segment.source_end;
+        segment.source.start_bpm = js.value("source_start_bpm", segment.target.start_bpm);
+        segment.source.end_bpm = js.value("source_end_bpm", segment.source.start_bpm);
+        const bool valid = segment.view_end > segment.view_start
+            && segment.source_end > segment.source_start
+            && segment.target.start_bpm > 0.0 && segment.target.end_bpm > 0.0
+            && segment.source.start_bpm > 0.0 && segment.source.end_bpm > 0.0;
+        if (valid) segments.push_back(segment);
+    }
+    std::sort(segments.begin(), segments.end(),
+              [](const WarpSegment& a, const WarpSegment& b) { return a.view_start < b.view_start; });
+    return segments;
+}
+
+
 LoopPatternSpec loop_pattern_from_json(const nlohmann::json& j) {
     LoopPatternSpec p;
     if (!j.is_object()) return p;
@@ -327,6 +360,7 @@ EngineCommand command_from_json(const std::string& raw) {
                 item.value("transpose_semitones", static_cast<Semitones>(0));
             region.warp_enabled = item.value("warp_enabled", false);
             region.warp_source_bpm = item.value("warp_source_bpm", 0.0);
+            region.warp_segments = parse_warp_segments(item);
             region.master_gain = item.value("master_gain", 1.0f);
             region.fade_in_frames = item.value("fade_in_frames", static_cast<Frame>(0));
             region.fade_out_frames = item.value("fade_out_frames", static_cast<Frame>(0));
@@ -438,6 +472,7 @@ EngineCommand command_from_json(const std::string& raw) {
                 item.value("transpose_semitones", static_cast<Semitones>(0));
             region.warp_enabled = item.value("warp_enabled", false);
             region.warp_source_bpm = item.value("warp_source_bpm", 0.0);
+            region.warp_segments = parse_warp_segments(item);
             region.master_gain = item.value("master_gain", 1.0f);
             region.fade_in_frames = item.value("fade_in_frames", static_cast<Frame>(0));
             region.fade_out_frames = item.value("fade_out_frames", static_cast<Frame>(0));
@@ -539,6 +574,7 @@ EngineCommand command_from_json(const std::string& raw) {
                 region.transpose_semitones = item.value("transpose_semitones", static_cast<Semitones>(0));
                 region.warp_enabled = item.value("warp_enabled", false);
                 region.warp_source_bpm = item.value("warp_source_bpm", 0.0);
+            region.warp_segments = parse_warp_segments(item);
                 region.master_gain = item.value("master_gain", 1.0f);
                 region.fade_in_frames = item.value("fade_in_frames", static_cast<Frame>(0));
                 region.fade_out_frames = item.value("fade_out_frames", static_cast<Frame>(0));

@@ -285,6 +285,7 @@ fn song_lead_in_bars_seconds_and_across_a_tempo_change() {
         start_seconds: 24.0,
         bpm: 60.0,
         ramp: false,
+        source_bpm: None,
     });
     let mut runner = Runner::new(song);
     runner.run_to(70.0, None);

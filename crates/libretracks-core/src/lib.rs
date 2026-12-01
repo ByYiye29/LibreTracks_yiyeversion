@@ -20,12 +20,14 @@ pub mod redundancy;
 pub mod section_vocab;
 pub mod session_fingerprint;
 pub mod song_structure;
+pub mod tempo_automation;
 pub mod tempo_ramp;
 pub mod track_eq;
 pub mod track_matching;
 pub mod validation;
 pub mod video_schedule;
 pub mod warp;
+pub mod warp_map;
 
 pub use automation::{
     AutomationAction, AutomationCue, AutomationJumpTarget, AutomationTransition,
@@ -50,6 +52,7 @@ pub use warp::{
     semitones_to_pitch_scale, source_seconds_at_view, warp_timeline_duration_seconds,
     warp_timeline_seconds_at,
 };
+pub use warp_map::{region_has_tempo_automation, song_has_tempo_automation, WarpMap, WarpSegment};
 
 #[cfg(test)]
 mod tests {

@@ -804,6 +804,7 @@ pub fn build_arrangement(
                 start_seconds: origin + span.destination,
                 bpm: wanted,
                 ramp: false,
+                source_bpm: None,
             });
             generated_tempo.push(true);
         }
@@ -816,6 +817,7 @@ pub fn build_arrangement(
                     start_seconds: marker.start_seconds + span.shift(),
                     bpm: marker.bpm,
                     ramp: marker.ramp,
+                    source_bpm: None,
                 });
             }
         }

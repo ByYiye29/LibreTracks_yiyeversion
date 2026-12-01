@@ -71,6 +71,7 @@ fn full_structure() -> SongStructure {
                 start_seconds: 0.0,
                 bpm: 120.0,
                 ramp: false,
+                source_bpm: None,
             }],
             time_signature_markers: vec![TimeSignatureMarker {
                 id: "ts1".into(),

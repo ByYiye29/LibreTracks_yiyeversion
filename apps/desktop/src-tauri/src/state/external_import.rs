@@ -862,6 +862,7 @@ fn upsert_imported_tempo_marker(song: &mut Song, start_seconds: f64, bpm: f64) {
         start_seconds,
         bpm,
         ramp: false,
+        source_bpm: None,
     });
     song.tempo_markers.sort_by(|left, right| {
         left.start_seconds

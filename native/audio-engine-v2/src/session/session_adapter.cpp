@@ -383,6 +383,32 @@ Result<Session> session_from_project_json(const std::string& project_json,
                     region.transpose_semitones = value_any<Semitones>(jr, "transpose_semitones", "transposeSemitones", 0);
                     region.warp_enabled = value_any<bool>(jr, "warp_enabled", "warpEnabled", false);
                     region.warp_source_bpm = value_any<double>(jr, "warp_source_bpm", "warpSourceBpm", 0.0);
+                    // Automatización de tempo (session/warp_map.h): Rust la
+                    // añade en segundos; aquí pasa a fotogramas del motor.
+                    for (const char* key : {"warpSegments", "warp_segments"}) {
+                        auto seg_it = jr.find(key);
+                        if (seg_it == jr.end() || !seg_it->is_array()) continue;
+                        const double sr = static_cast<double>(engine_sample_rate);
+                        for (const auto& js : *seg_it) {
+                            WarpSegment segment;
+                            segment.view_start = js.value("view_start", 0.0) * sr;
+                            segment.view_end = js.value("view_end", 0.0) * sr;
+                            segment.source_start = js.value("source_start", 0.0) * sr;
+                            segment.source_end = js.value("source_end", 0.0) * sr;
+                            segment.target = {segment.view_start, segment.view_end,
+                                              js.value("target_start_bpm", 120.0),
+                                              js.value("target_end_bpm", 120.0)};
+                            segment.source = {segment.source_start, segment.source_end,
+                                              js.value("source_start_bpm", 120.0),
+                                              js.value("source_end_bpm", 120.0)};
+                            if (segment.view_end > segment.view_start
+                                && segment.source_end > segment.source_start
+                                && segment.target.start_bpm > 0.0 && segment.target.end_bpm > 0.0
+                                && segment.source.start_bpm > 0.0 && segment.source.end_bpm > 0.0)
+                                region.warp_segments.push_back(segment);
+                        }
+                        break;
+                    }
                     // Per-region master fader (nested SongMaster struct). Falls
                     // back to unity if the project predates the field.
                     if (jr.contains("master") && jr.at("master").is_object()) {

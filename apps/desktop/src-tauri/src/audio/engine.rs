@@ -20,6 +20,7 @@ use lt_audio_engine_v2::{
     ClipUpdate, DeviceInfo, Engine, EngineCommand, EngineError, EngineSnapshot, JumpTarget,
     PlaybackState,
     JumpTargetKind, JumpTrigger, MarkerUpdate, RegionUpdate, SourceRef, TempoMarkerUpdate,
+    WarpSegmentUpdate,
     TimeSignatureMarkerUpdate, TrackClipUpdate, TrackUpsert,
 };
 use serde::{Deserialize, Serialize};
@@ -1091,6 +1092,7 @@ impl AudioController {
                     transpose_semitones: region.0.transpose_semitones,
                     warp_enabled: region.0.warp_enabled,
                     warp_source_bpm: region.0.warp_source_bpm.unwrap_or(0.0),
+                    warp_segments: engine_warp_segments(song, region.0, frame_rate),
                     master_gain: region.0.master.gain as f32,
                     fade_in_frames: region_fade_frames(
                         frame_rate,
@@ -1225,6 +1227,7 @@ impl AudioController {
                     transpose_semitones: region.0.transpose_semitones,
                     warp_enabled: region.0.warp_enabled,
                     warp_source_bpm: region.0.warp_source_bpm.unwrap_or(0.0),
+                    warp_segments: engine_warp_segments(song, region.0, frame_rate),
                     master_gain: region.0.master.gain as f32,
                     fade_in_frames: region_fade_frames(
                         frame_rate,
@@ -1414,6 +1417,7 @@ impl AudioController {
                     transpose_semitones: region.0.transpose_semitones,
                     warp_enabled: region.0.warp_enabled,
                     warp_source_bpm: region.0.warp_source_bpm.unwrap_or(0.0),
+                    warp_segments: engine_warp_segments(song, region.0, frame_rate),
                     master_gain: region.0.master.gain as f32,
                     fade_in_frames: region_fade_frames(
                         frame_rate,
@@ -3749,6 +3753,7 @@ fn load_resolved_song(
         .map_err(|error| DesktopError::AudioCommand(error.to_string()))?;
     pitch_prerender::mark_prerendered_in_session_json(&mut project_value, &prerendered);
     mark_track_roles_in_session_json(&mut project_value, &runtime_song);
+    mark_warp_segments_in_session_json(&mut project_value, song);
     let project_json = project_value.to_string();
     if audio_debug_logging_enabled() {
         eprintln!(
@@ -4028,12 +4033,14 @@ fn add_varispeed_tempo_boundaries(source_song: &Song, runtime: &mut Song) {
             start_seconds: view_start,
             bpm: effective_bpm_at(source_song, region.start_seconds) * scale,
             ramp: in_ramp(region.start_seconds),
+            source_bpm: None,
         });
         synthetic_markers.push(TempoMarker {
             id: format!("{}_varispeed_end", region.id),
             start_seconds: view_end,
             bpm: effective_bpm_at(source_song, region.end_seconds),
             ramp: in_ramp(region.end_seconds),
+            source_bpm: None,
         });
     }
     runtime.tempo_markers.extend(synthetic_markers);
@@ -4210,6 +4217,54 @@ fn engine_frame_rate(engine: &Engine) -> f64 {
         .filter(|sample_rate| *sample_rate > 0)
         .map(f64::from)
         .unwrap_or(ENGINE_SAMPLE_RATE)
+}
+
+/// Tramos de automatización de tempo de una región para el motor, en sus
+/// fotogramas. Vacío cuando la región tiene un solo ritmo (el motor sigue con
+/// el cálculo de siempre). Ver `libretracks_core::warp_map`.
+fn engine_warp_segments(
+    song: &Song,
+    region: &libretracks_core::SongRegion,
+    frame_rate: f64,
+) -> Vec<WarpSegmentUpdate> {
+    if !libretracks_core::region_has_tempo_automation(song, region) {
+        return Vec::new();
+    }
+    libretracks_core::WarpMap::build(song)
+        .region_segments(region)
+        .into_iter()
+        .map(|segment| WarpSegmentUpdate {
+            view_start: segment.view_start * frame_rate,
+            view_end: segment.view_end * frame_rate,
+            source_start: segment.source_start * frame_rate,
+            source_end: segment.source_end * frame_rate,
+            target_start_bpm: segment.target.start_bpm,
+            target_end_bpm: segment.target.end_bpm,
+            source_start_bpm: segment.source.start_bpm,
+            source_end_bpm: segment.source.end_bpm,
+        })
+        .collect()
+}
+
+/// La carga completa (`LoadSession`) lee las regiones del JSON del modelo, que
+/// no guarda los tramos: se añaden como `warpSegments`, en segundos (el motor
+/// los pasa a fotogramas con su frecuencia, como el resto de ese JSON).
+fn mark_warp_segments_in_session_json(project_value: &mut serde_json::Value, song: &Song) {
+    let Some(regions) = project_value
+        .get_mut("regions")
+        .and_then(serde_json::Value::as_array_mut)
+    else {
+        return;
+    };
+    for (value, region) in regions.iter_mut().zip(&song.regions) {
+        let segments = engine_warp_segments(song, region, 1.0);
+        if segments.is_empty() {
+            continue;
+        }
+        if let (Ok(json), Some(object)) = (serde_json::to_value(&segments), value.as_object_mut()) {
+            object.insert("warpSegments".to_string(), json);
+        }
+    }
 }
 
 fn seconds_to_frames(frame_rate: f64, seconds: f64) -> i64 {

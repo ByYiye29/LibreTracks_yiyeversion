@@ -11,6 +11,7 @@
 #include <lt_engine/core/types.h>
 #include <lt_engine/core/result.h>
 #include <lt_engine/render/channel_mode.h>
+#include <lt_engine/session/warp_map.h>
 #include <cstdint>
 #include <optional>
 
@@ -267,6 +268,11 @@ struct Region {
     // regardless of `warp_enabled`, mirroring the Rust validation.
     bool   warp_enabled    = false;
     double warp_source_bpm = 0.0;
+    // Automatización de tempo dentro de la región (marcas que cambian la
+    // velocidad del audio): tramos ordenados en fotogramas de la línea de
+    // tiempo. Vacío = un solo ritmo para toda la región, como siempre. Ver
+    // session/warp_map.h; lo calcula Rust (libretracks_core::warp_map).
+    std::vector<WarpSegment> warp_segments;
 
     // Per-song master fader. The mixer multiplies the post-mix bus by this
     // value while the playhead lies inside the region. Defaults to unity.

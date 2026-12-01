@@ -10,6 +10,7 @@
 
 #include <lt_engine/core/types.h>
 #include <lt_engine/render/track_eq_params.h>
+#include <lt_engine/session/warp_map.h>
 #include <optional>
 #include <string>
 #include <variant>
@@ -278,6 +279,8 @@ struct CmdSetSongRegions {
         Semitones   transpose_semitones = 0;
         bool        warp_enabled = false;
         double      warp_source_bpm = 0.0;
+        // Automatización de tempo (ver session/warp_map.h). Vacío = ritmo único.
+        std::vector<WarpSegment> warp_segments;
         float       master_gain = 1.0f;
         Frame       fade_in_frames = 0;
         Frame       fade_out_frames = 0;

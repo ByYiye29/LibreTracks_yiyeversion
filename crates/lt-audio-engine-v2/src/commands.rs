@@ -438,6 +438,12 @@ pub struct RegionUpdate {
     /// warp is disabled and the user has not configured a source BPM yet.
     #[serde(default)]
     pub warp_source_bpm: f64,
+    /// Automatización de tempo dentro de la región (marcas que cambian la
+    /// velocidad del audio), en fotogramas del motor. Vacío = un solo ritmo
+    /// para toda la región. Ver `libretracks_core::warp_map` y
+    /// `session/warp_map.h`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warp_segments: Vec<WarpSegmentUpdate>,
     /// Per-song master fader gain. Defaults to unity if absent for back-compat
     /// with engine snapshots that predate the master fader.
     #[serde(default = "default_region_master_gain")]
@@ -451,6 +457,21 @@ pub struct RegionUpdate {
     /// -1 to follow the global `SetVoiceGuideConfig::count_style`.
     #[serde(default = "default_region_voice_guide_count_style")]
     pub voice_guide_count_style: i32,
+}
+
+/// Un tramo del mapa de warp en fotogramas del motor: la grabación de
+/// `[source_start, source_end)` suena en `[view_start, view_end)`, con el
+/// tempo que suena (lineal en vista) y el grabado (lineal en fuente).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct WarpSegmentUpdate {
+    pub view_start: f64,
+    pub view_end: f64,
+    pub source_start: f64,
+    pub source_end: f64,
+    pub target_start_bpm: f64,
+    pub target_end_bpm: f64,
+    pub source_start_bpm: f64,
+    pub source_end_bpm: f64,
 }
 
 fn default_region_voice_guide_count_style() -> i32 {

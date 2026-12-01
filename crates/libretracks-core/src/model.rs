@@ -70,6 +70,20 @@ pub struct TempoMarker {
     /// Older sessions have no field: a step, as before.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ramp: bool,
+    /// Tempo de la GRABACIÓN desde esta marca, a velocidad original (como el
+    /// `warp_source_bpm` de la región, pero a partir de aquí). Con él la marca
+    /// cambia la velocidad del audio, como la automatización de tempo de
+    /// Ableton: el audio suena a `bpm` donde fue grabado a `source_bpm`, y los
+    /// pulsos de la grabación se conservan (ver `warp_map`).
+    ///
+    /// `None` —y lo que deserializan las sesiones de antes— es una marca que
+    /// DESCRIBE la grabación: su tempo original se deduce del ritmo de warp de
+    /// su región (`bpm / ratio`), así que no cambia la velocidad del audio,
+    /// como siempre. Solo cuenta dentro de una región con warp; en la marca
+    /// del arranque de la región manda `warp_source_bpm`. Con `ramp`, el tempo
+    /// original también se desliza hasta el `source_bpm` de la marca siguiente.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_bpm: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

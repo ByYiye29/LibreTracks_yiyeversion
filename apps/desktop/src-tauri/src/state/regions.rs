@@ -386,6 +386,7 @@ impl DesktopSession {
                 start_seconds,
                 bpm: song.bpm,
                 ramp: false,
+                source_bpm: None,
             });
             song.tempo_markers.sort_by(|left, right| {
                 left.start_seconds
@@ -1823,6 +1824,7 @@ impl DesktopSession {
                 start_seconds: clamped_start_seconds,
                 bpm,
                 ramp: false,
+                source_bpm: None,
             });
             song.tempo_markers.sort_by(|left, right| {
                 left.start_seconds

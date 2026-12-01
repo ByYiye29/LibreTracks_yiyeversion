@@ -153,6 +153,7 @@ fn moving_the_last_song_first_carries_everything_inside_it() {
         start_seconds: 16.0,
         bpm: 120.0,
         ramp: false,
+        source_bpm: None,
     }];
     song.section_markers = vec![section("s2", 10.0), section("s3", 20.0)];
     song.midi_clips = vec![MidiClip {
@@ -200,6 +201,7 @@ fn the_first_song_keeps_the_base_tempo_when_it_moves_after_one_with_a_marker() {
         start_seconds: 8.0,
         bpm: 90.0,
         ramp: false,
+        source_bpm: None,
     }];
     song.time_signature_markers = vec![TimeSignatureMarker {
         id: "ts2".into(),

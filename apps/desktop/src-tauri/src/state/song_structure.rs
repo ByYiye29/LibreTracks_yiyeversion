@@ -324,6 +324,7 @@ pub(super) fn apply_structure(
                 start_seconds: next_start,
                 bpm,
                 ramp: false,
+                source_bpm: None,
             });
             tempo_flags.push(false);
         }

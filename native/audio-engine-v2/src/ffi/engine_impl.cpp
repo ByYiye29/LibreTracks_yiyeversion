@@ -206,6 +206,9 @@ Frame clip_source_frame_at_timeline(const Track& track,
     const auto decision = resolve_pitch_render_decision(
         track, clip, song, timeline_frame);
     const double ratio = source_per_timeline_ratio(decision);
+    if (decision.warp_active)
+        return clip.source_start_frame + static_cast<Frame>(clip_source_offset_frames(
+            song, clip, clip.timeline_start_frame + timeline_offset, ratio));
     return clip.source_start_frame
         + static_cast<Frame>(static_cast<double>(timeline_offset) * ratio);
 }
@@ -219,8 +222,12 @@ int clip_source_frames_for_timeline_span(const Track& track,
     const auto decision = resolve_pitch_render_decision(
         track, clip, song, timeline_frame);
     const double ratio = source_per_timeline_ratio(decision);
+    const double span = decision.warp_active
+        ? clip_source_offset_frames(song, clip, timeline_frame + timeline_frames, ratio)
+            - clip_source_offset_frames(song, clip, timeline_frame, ratio)
+        : static_cast<double>(timeline_frames) * ratio;
     return static_cast<int>(std::min<Frame>(
-        static_cast<Frame>(std::ceil(static_cast<double>(timeline_frames) * ratio)),
+        static_cast<Frame>(std::ceil(std::max(0.0, span))),
         static_cast<Frame>(std::numeric_limits<int>::max())));
 }
 
@@ -3315,6 +3322,7 @@ Result<void> EngineImpl::dispatch_command(const EngineCommand& cmd) {
                         region.transpose_semitones = update.transpose_semitones;
                         region.warp_enabled = update.warp_enabled;
                         region.warp_source_bpm = update.warp_source_bpm;
+                        region.warp_segments = update.warp_segments;
                         region.master_gain = update.master_gain;
                         region.fade_in_frames = update.fade_in_frames;
                         region.fade_out_frames = update.fade_out_frames;
@@ -3596,6 +3604,7 @@ Result<void> EngineImpl::dispatch_command(const EngineCommand& cmd) {
                         region.transpose_semitones = update.transpose_semitones;
                         region.warp_enabled = update.warp_enabled;
                         region.warp_source_bpm = update.warp_source_bpm;
+                        region.warp_segments = update.warp_segments;
                         region.master_gain = update.master_gain;
                         region.fade_in_frames = update.fade_in_frames;
                         region.fade_out_frames = update.fade_out_frames;
@@ -3768,6 +3777,7 @@ Result<void> EngineImpl::dispatch_command(const EngineCommand& cmd) {
                     region.transpose_semitones = update.transpose_semitones;
                     region.warp_enabled = update.warp_enabled;
                     region.warp_source_bpm = update.warp_source_bpm;
+                    region.warp_segments = update.warp_segments;
                     region.master_gain = update.master_gain;
                     region.fade_in_frames = update.fade_in_frames;
                     region.fade_out_frames = update.fade_out_frames;

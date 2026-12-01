@@ -88,6 +88,7 @@ pub(super) fn apply_tempo_analysis_to_song(
                 start_seconds: marker.start_seconds.max(0.0),
                 bpm: marker.bpm,
                 ramp: marker.ramp,
+                source_bpm: None,
             });
         }
     }

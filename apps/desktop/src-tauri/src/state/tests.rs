@@ -319,6 +319,7 @@ fn musical_position_summary_uses_tempo_markers_beyond_song_duration() {
         start_seconds: 12.0,
         bpm: 60.0,
         ramp: false,
+        source_bpm: None,
     }];
 
     let summary = musical_position_summary(&song, 13.0);
@@ -350,6 +351,7 @@ fn musical_position_summary_restarts_the_bar_at_a_time_signature_marker_off_the_
         start_seconds: 5.0,
         bpm: 60.0,
         ramp: false,
+        source_bpm: None,
     }];
     assert_eq!(musical_position_summary(&song, 5.0).display, "3.3.00");
 }
@@ -4455,12 +4457,14 @@ fn changing_warped_region_tempo_keeps_following_song_on_downbeat() {
             start_seconds: 10.0,
             bpm: 130.0,
             ramp: false,
+            source_bpm: None,
         },
         TempoMarker {
             id: "tempo_following".into(),
             start_seconds: 17.384615384615387,
             bpm: 140.0,
             ramp: false,
+            source_bpm: None,
         },
     ];
     song.regions = vec![
@@ -6546,6 +6550,7 @@ fn setting_song_tempo_turns_warp_on_and_scales_every_marker_inside() {
         start_seconds: 6.0,
         bpm: 130.0,
         ramp: false,
+        source_bpm: None,
     }];
     let mut session = session_with_song_dir("region-tempo-scales-markers", song);
     let audio = crate::audio::engine::AudioController::default();
@@ -6575,6 +6580,7 @@ fn changing_a_tempo_marker_of_a_slowed_song_at_its_view_position_edits_it() {
         start_seconds: 6.0,
         bpm: 130.0,
         ramp: false,
+        source_bpm: None,
     }];
     let mut session = session_with_song_dir("tempo-marker-edit-slowed-song", song);
     let audio = crate::audio::engine::AudioController::default();
@@ -6646,6 +6652,7 @@ fn setting_song_tempo_out_of_range_changes_nothing() {
         start_seconds: 6.0,
         bpm: 250.0,
         ramp: false,
+        source_bpm: None,
     }];
     let mut session = session_with_song_dir("region-tempo-out-of-range", song);
     let audio = crate::audio::engine::AudioController::default();

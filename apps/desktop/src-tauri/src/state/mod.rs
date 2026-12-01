@@ -4483,6 +4483,7 @@ pub(super) fn set_song_tempo_at_source_position(song: &mut Song, start_seconds: 
             start_seconds,
             bpm,
             ramp: false,
+            source_bpm: None,
         });
         song.tempo_markers.sort_by(|left, right| {
             left.start_seconds
