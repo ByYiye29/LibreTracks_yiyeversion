@@ -82,7 +82,7 @@ impl DesktopSession {
         name: Option<String>,
         audio: &AudioController,
     ) -> Result<TransportSnapshot, DesktopError> {
-        self.create_section_marker_in_lane(start_seconds, kind, variant, name, None, audio)
+        self.create_section_marker_in_lane(start_seconds, kind, variant, name, None, None, audio)
     }
 
     /// `create_section_marker` with the lane chosen: `Some(Cue)` puts a
@@ -95,6 +95,7 @@ impl DesktopSession {
         variant: Option<u8>,
         name: Option<String>,
         category_override: Option<MarkerCategory>,
+        cue_name: Option<String>,
         audio: &AudioController,
     ) -> Result<TransportSnapshot, DesktopError> {
         let mut song = self
@@ -127,6 +128,11 @@ impl DesktopSession {
             // New markers start in the lane their kind implies (unless the
             // caller chose one); the user can drag them to the other row.
             category_override: category_override.filter(|lane| *lane != kind.category()),
+            // Solo un anuncio personalizado guarda el nombre de su WAV.
+            cue_name: cue_name
+                .filter(|_| kind == MarkerKind::CustomCue)
+                .map(|name| name.trim().to_string())
+                .filter(|name| !name.is_empty()),
         });
         song.section_markers.sort_by(|left, right| {
             left.start_seconds
@@ -1612,6 +1618,7 @@ impl DesktopSession {
         section_id: &str,
         kind: MarkerKind,
         variant: Option<u8>,
+        cue_name: Option<String>,
         audio: &AudioController,
     ) -> Result<TransportSnapshot, DesktopError> {
         let mut song = self
@@ -1627,6 +1634,14 @@ impl DesktopSession {
             .ok_or_else(|| DesktopError::SectionNotFound(section_id.to_string()))?;
         marker.kind = kind;
         marker.variant = variant;
+        // Solo un anuncio personalizado guarda el nombre de su WAV.
+        marker.cue_name = if kind == MarkerKind::CustomCue {
+            cue_name
+                .map(|name| name.trim().to_string())
+                .filter(|name| !name.is_empty())
+        } else {
+            None
+        };
         // A lane override is only meaningful while it disagrees with the kind.
         // Retyping a marker to a kind that natively belongs in the row it was
         // dragged to makes the override redundant, so drop it — otherwise the

@@ -210,6 +210,17 @@ LibreTracks puede mostrar marcas con prefijo numérico, por ejemplo `1. Intro`. 
 
 ![Crear una Marca](../screenshots/Create-Marker.gif)
 
+### Anuncios personalizados de la voz guía
+
+Además de las instrucciones de serie («Sube Intensidad», «Toda La Banda»…), puedes crear las tuyas con tu propia voz:
+
+1. Graba la instrucción en un WAV y ponle de nombre lo que dice, con guiones bajos: `subir_intensidad_fuerte.wav`.
+2. En el panel `Voz guía`, pulsa `Abrir carpeta de anuncios` y copia ahí el archivo. También vale la carpeta `cues` del paquete de voces: cualquier WAV con un nombre que no sea de serie cuenta.
+3. Pulsa `Actualizar lista`.
+4. Crea una marca (o cambia el tipo de una) y elige `Anuncios personalizados ▸` > `Subir intensidad fuerte`.
+
+El anuncio suena una vez en la marca, como cualquier aviso, y también sale en la exportación con la voz guía. La carpeta del usuario está dentro de los datos de la app y no se borra al actualizar LibreTracks. Si quitas el archivo, la marca se queda con su nombre pero calla.
+
 ### `Cambio de Tipo de Compas`
 
 Puedes cambiar el tipo de compas en el timeline para ello:

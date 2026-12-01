@@ -114,6 +114,10 @@ export type MarkerKind =
   | "loud"
   | "here_we_go"
   | "horns"
+  // Anuncio personalizado: un WAV de la carpeta de cues, por su nombre
+  // (`cueName` en la marca). No está en CUE_KINDS: el menú ofrece cada
+  // archivo, no un tipo genérico.
+  | "custom_cue"
   | "custom";
 
 /** Whether a marker behaves as a song section (Verse, Chorus — name + count-in)
@@ -157,7 +161,7 @@ export const CUE_KINDS: readonly MarkerKind[] = [
   "count",
 ] as const;
 
-const CUE_KIND_SET: ReadonlySet<MarkerKind> = new Set(CUE_KINDS);
+const CUE_KIND_SET: ReadonlySet<MarkerKind> = new Set<MarkerKind>([...CUE_KINDS, "custom_cue"]);
 
 /** Whether a kind is a dynamic cue or a song section (mirrors Rust
  * `MarkerKind::category`). `custom` and any unknown value count as a section. */
@@ -252,6 +256,7 @@ const MARKER_KIND_COLORS: Record<MarkerKind, string> = {
   here_we_go: "#e6bd6a",
   // Horns sits with the other instrument cues, a brassier shade of their tan.
   horns: "#d4a85a",
+  custom_cue: "#ff9f6e",
 };
 
 /** Resting-state colour for a kind. Falls back to the custom grey for unknown
@@ -287,6 +292,17 @@ export type SectionMarkerSummary = {
    * Absent — the default, and what every marker created before this feature has
    * — means "wherever my kind belongs". Read it via {@link markerCategory}. */
   categoryOverride?: MarkerCategory | null;
+  /** Anuncio personalizado (`kind === "custom_cue"`): el nombre de su WAV en
+   * la carpeta de cues (sin extensión). */
+  cueName?: string | null;
+};
+
+/** Un anuncio personalizado disponible (ver `listCustomVoiceCues`). */
+export type CustomVoiceCue = {
+  /** Nombre del WAV sin extensión: lo que guarda la marca en `cueName`. */
+  name: string;
+  /** «subir_intensidad_fuerte» → «Subir intensidad fuerte». */
+  label: string;
 };
 
 export type SongMasterSummary = {

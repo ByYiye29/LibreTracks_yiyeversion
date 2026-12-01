@@ -30,6 +30,7 @@ fn marker(id: &str, rel: f64, kind: MarkerKind) -> Marker {
         variant: None,
         color: None,
         category_override: None,
+        cue_name: None,
     }
 }
 
@@ -1298,6 +1299,7 @@ fn second_chorus_edits(mut content: BlockContent) -> BlockContent {
         variant: None,
         color: None,
         category_override: None,
+        cue_name: None,
     });
     content.automation_cues.push(AutomationCue {
         lead: None,

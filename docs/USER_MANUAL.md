@@ -208,6 +208,17 @@ LibreTracks can display markers with a numeric prefix such as `1. Intro`. In the
 
 ![Create a marker](../screenshots/Create-Marker.gif)
 
+### Custom voice guide announcements
+
+Besides the built-in instructions (“Build”, “All In”…), you can add your own, in your own voice:
+
+1. Record the instruction as a WAV named after what it says, with underscores: `build_up_strong.wav`.
+2. In the `Voice guide` panel, press `Open announcements folder` and copy the file there. The voice pack's `cues` folder works too: any WAV whose name is not a built-in one counts.
+3. Press `Refresh list`.
+4. Create a marker (or change a marker's type) and pick `Custom announcements ▸` > `Build up strong`.
+
+The announcement plays once at the marker, like any cue, and is also rendered in exports that include the voice guide. The user folder lives in the app data and survives LibreTracks updates. If you remove the file, the marker keeps its name but stays silent.
+
 ### `Time Signature Change`
 
 You can change the time signature on the timeline:

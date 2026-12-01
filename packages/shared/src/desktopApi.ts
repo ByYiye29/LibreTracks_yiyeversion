@@ -6,6 +6,7 @@ import type { PcoArrangement, PcoPlanItem } from "./charts/importedChart";
 
 export type { PcoArrangement, PcoPlanItem };
 import type {
+  CustomVoiceCue,
   DrumKit as RhythmDrumKit,
   LoopPattern as RhythmLoopPattern,
   LoopRowLiveState as RhythmLoopRowLiveState,
@@ -2896,6 +2897,8 @@ export async function createSectionMarker(
     name?: string;
     /** "cue" puts a section kind in the cue lane (the spot has a section). */
     categoryOverride?: MarkerCategory | null;
+    /** Anuncio personalizado (`kind: "custom_cue"`): el nombre de su WAV. */
+    cueName?: string | null;
   },
 ): Promise<TransportSnapshot> {
   return invokeCommand<TransportSnapshot>("create_section_marker", {
@@ -2904,6 +2907,7 @@ export async function createSectionMarker(
     variant: options?.variant ?? null,
     name: options?.name ?? null,
     categoryOverride: options?.categoryOverride ?? null,
+    cueName: options?.cueName ?? null,
   });
 }
 
@@ -2972,12 +2976,26 @@ export async function setSectionMarkerKind(
   sectionId: string,
   kind: MarkerKind,
   variant?: number | null,
+  cueName?: string | null,
 ): Promise<TransportSnapshot> {
   return invokeCommand<TransportSnapshot>("set_section_marker_kind", {
     sectionId,
     kind,
     variant: variant ?? null,
+    cueName: cueName ?? null,
   });
+}
+
+/** Los anuncios personalizados (WAV de la carpeta del usuario y los que no
+ * son de serie en la carpeta de cues del idioma). Recarga además el banco de
+ * la voz guía, para que un archivo recién añadido suene ya. */
+export async function listCustomVoiceCues(): Promise<CustomVoiceCue[]> {
+  return invokeCommand<CustomVoiceCue[]>("list_custom_voice_cues");
+}
+
+/** Abre la carpeta de anuncios personalizados; devuelve su ruta. */
+export async function openCustomCuesFolder(): Promise<string> {
+  return invokeCommand<string>("open_custom_cues_folder");
 }
 
 export async function setSectionMarkerColor(

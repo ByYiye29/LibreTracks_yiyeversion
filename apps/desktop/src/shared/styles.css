@@ -15735,3 +15735,20 @@ html.lt-mobile .lt-setlist-mixer.is-short > .lt-setlist-mixer-header > .lt-setli
   color: #000000;
   background: var(--lt-accent);
 }
+
+/* Anuncios personalizados en el panel de la voz guía (voiceGuide/customCuesStore). */
+.lt-voice-guide-custom-cues {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lt-voice-guide-custom-cues-hint {
+  flex-basis: 100%;
+  font-size: 11px;
+  opacity: 0.7;
+}
+
+.lt-voice-guide-custom-cues-actions {
+  display: flex;
+  gap: 6px;
+}

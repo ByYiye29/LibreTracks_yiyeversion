@@ -1395,7 +1395,8 @@ Result<OfflineRenderReport> render_offline(const OfflineRenderRequest& request,
         if (it == guide_banks.end()) {
             std::shared_ptr<VoiceGuideClipBank> bank;
             if (!request.voice_guide_dir.empty())
-                bank = load_voice_guide_bank(request.voice_guide_dir, lang, request.sample_rate);
+                bank = load_voice_guide_bank(request.voice_guide_dir, lang, request.sample_rate,
+                                             request.voice_guide_custom_cues);
             it = guide_banks.emplace(lang, std::move(bank)).first;
         }
         return it->second;
@@ -1664,6 +1665,15 @@ Result<OfflineRenderRequest> offline_render_request_from_json(const std::string&
             req.voice_guide.count_style = voice_guide_count_style_from_int(v.value("count_style", 0));
             req.voice_guide_dir = v.value("voices_dir", std::string());
             req.voice_guide_lang = v.value("lang", std::string());
+            if (auto cues = v.find("custom_cues"); cues != v.end() && cues->is_array()) {
+                for (const auto& item : *cues) {
+                    CustomCueSource cue;
+                    cue.name = item.value("name", std::string());
+                    cue.path = item.value("path", std::string());
+                    if (!cue.name.empty() && !cue.path.empty())
+                        req.voice_guide_custom_cues.push_back(std::move(cue));
+                }
+            }
         }
         if (j.contains("automation") && j["automation"].is_object()) {
             const auto& a = j["automation"];

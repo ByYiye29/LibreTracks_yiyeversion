@@ -169,6 +169,11 @@ pub enum EngineCommand {
     LoadVoiceGuideBank {
         voices_dir: String,
         lang: String,
+        /// Anuncios personalizados: los WAV de la carpeta de cues que una
+        /// marca `custom_cue` dice por su nombre. Ver
+        /// `libretracks_core::custom_cues`.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        custom_cues: Vec<CustomCueSource>,
     },
 
     /// Pause the transport by itself on the exact frame where a song (region)
@@ -625,6 +630,16 @@ pub struct MarkerUpdate {
     /// — without changing which clip plays.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub category_override: Option<String>,
+    /// Anuncio personalizado (kind `"custom_cue"`): el nombre de su WAV.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_cue: Option<String>,
+}
+
+/// Un anuncio personalizado para el banco de voces: su nombre y su archivo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CustomCueSource {
+    pub name: String,
+    pub path: String,
 }
 
 fn default_marker_kind() -> String {

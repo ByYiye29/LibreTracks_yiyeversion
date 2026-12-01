@@ -251,6 +251,7 @@ fn demo_song_with_section() -> Song {
         variant: None,
         color: None,
         category_override: None,
+        cue_name: None,
     });
     song
 }
@@ -367,6 +368,7 @@ pub(crate) fn demo_song_with_two_sections() -> Song {
         variant: None,
         color: None,
         category_override: None,
+        cue_name: None,
     });
     song
 }
@@ -382,6 +384,7 @@ fn demo_song_with_three_sections() -> Song {
         variant: None,
         color: None,
         category_override: None,
+        cue_name: None,
     });
     song
 }
@@ -464,6 +467,7 @@ pub(crate) fn demo_song_with_region_changes_and_sections() -> Song {
             variant: None,
             color: None,
             category_override: None,
+            cue_name: None,
         },
         Marker {
             id: "section_2".into(),
@@ -474,6 +478,7 @@ pub(crate) fn demo_song_with_region_changes_and_sections() -> Song {
             variant: None,
             color: None,
             category_override: None,
+            cue_name: None,
         },
     ];
     song
@@ -859,6 +864,7 @@ fn scheduled_jump_snapshot_reports_execute_time_in_view_seconds_for_varispeed_re
         variant: None,
         color: None,
         category_override: None,
+        cue_name: None,
     });
     let expected_execute_seconds = warp_timeline_seconds_at(&song, 18.0);
     let mut session = DesktopSession::default();
@@ -3370,6 +3376,7 @@ fn deleting_the_last_clip_shrinks_song_duration_even_if_markers_remain() {
         variant: None,
         color: None,
         category_override: None,
+        cue_name: None,
     });
     save_song(&song_dir, &song).expect("song should save");
 
@@ -4752,7 +4759,7 @@ fn set_section_marker_kind_updates_kind_without_session_rebuild() {
     let audio = crate::audio::engine::AudioController::default();
 
     session
-        .set_section_marker_kind("section_1", MarkerKind::Chorus, Some(2), &audio)
+        .set_section_marker_kind("section_1", MarkerKind::Chorus, Some(2), None, &audio)
         .expect("set kind should succeed");
 
     // Changing kind/variant is a live marker update for the voice guide, not
@@ -4773,7 +4780,7 @@ fn set_section_marker_kind_rejects_unknown_section() {
     let mut session = session_with_song_dir("section-kind-missing", demo_song_with_section());
     let audio = crate::audio::engine::AudioController::default();
 
-    let result = session.set_section_marker_kind("nope", MarkerKind::Verse, None, &audio);
+    let result = session.set_section_marker_kind("nope", MarkerKind::Verse, None, None, &audio);
     assert!(matches!(
         result,
         Err(crate::infra::error::DesktopError::SectionNotFound(_))
@@ -6285,6 +6292,7 @@ fn song_with_intro_chorus_bridge() -> Song {
             variant: None,
             color: None,
             category_override: None,
+            cue_name: None,
         });
     }
     song

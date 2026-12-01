@@ -1574,6 +1574,10 @@ pub enum MarkerKind {
     // Horns (ES "Metales"): an instrument cue like Drums or Keys, appended per
     // the ABI rule.
     Horns,
+    /// Anuncio personalizado: un WAV que el usuario metió en la carpeta de
+    /// cues, identificado por `Marker::cue_name` (el nombre del archivo). Un
+    /// cue como los demás (una vez, sin conteo). Añadido según la regla ABI.
+    CustomCue,
     /// User-defined section with no pre-recorded voice clip; the announcement
     /// falls back to silence (or TTS, if added later).
     #[default]
@@ -1650,6 +1654,7 @@ impl MarkerKind {
             MarkerKind::Loud => "loud",
             MarkerKind::HereWeGo => "here_we_go",
             MarkerKind::Horns => "horns",
+            MarkerKind::CustomCue => "custom_cue",
             MarkerKind::Custom => "custom",
         }
     }
@@ -1687,7 +1692,8 @@ impl MarkerKind {
             | MarkerKind::Silence
             | MarkerKind::Loud
             | MarkerKind::HereWeGo
-            | MarkerKind::Horns => MarkerCategory::Cue,
+            | MarkerKind::Horns
+            | MarkerKind::CustomCue => MarkerCategory::Cue,
             // NextSong falls through: it is announced with a count-in like a
             // section, not fired as a one-shot.
             _ => MarkerCategory::Section,
@@ -1726,6 +1732,11 @@ pub struct Marker {
     /// kind stays in one place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub category_override: Option<MarkerCategory>,
+    /// Anuncio personalizado (`MarkerKind::CustomCue`): el nombre del WAV
+    /// (sin extensión) de la carpeta de cues que dice. `None` en cualquier
+    /// otra marca, y lo que deserializan las sesiones de antes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cue_name: Option<String>,
 }
 
 impl Marker {
@@ -2012,6 +2023,7 @@ mod tests {
             variant: None,
             color: None,
             category_override: None,
+            cue_name: None,
         }
     }
 
@@ -2151,6 +2163,7 @@ mod tests {
             variant: None,
             color: None,
             category_override: None,
+            cue_name: None,
         };
         let json = serde_json::to_string(&marker).expect("serialize");
         // Enum serializes snake_case to match the camelCase session schema style.
@@ -2170,6 +2183,7 @@ mod tests {
             variant: None,
             color: None,
             category_override: None,
+            cue_name: None,
         };
         let json = serde_json::to_string(&marker).expect("serialize");
         assert!(json.contains("\"kind\":\"pre_chorus\""), "got: {json}");

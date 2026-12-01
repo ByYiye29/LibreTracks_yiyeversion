@@ -241,6 +241,7 @@ fn set_song_markers_round_trip() {
             kind: "verse".into(),
             variant: 0,
             category_override: None,
+            custom_cue: None,
         }],
     };
     let json = serde_json::to_string(&cmd).unwrap();
@@ -378,6 +379,7 @@ fn set_song_timeline_window_round_trip() {
             kind: "verse".into(),
             variant: 0,
             category_override: None,
+            custom_cue: None,
         }],
         bpm: 111.0,
         beats_per_bar: 4,

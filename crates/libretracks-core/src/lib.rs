@@ -1,5 +1,6 @@
 pub mod audio_clock;
 pub mod automation;
+pub mod custom_cues;
 pub mod drum_loop_resolve;
 pub mod drum_loops;
 pub mod guide_track;
@@ -166,6 +167,7 @@ mod tests {
                 variant: None,
                 color: None,
                 category_override: None,
+                cue_name: None,
             }],
         }
     }
@@ -463,6 +465,7 @@ mod tests {
             variant: None,
             color: None,
             category_override: None,
+            cue_name: None,
         });
 
         let error = validate_song(&song).expect_err("song should be invalid");
@@ -481,6 +484,7 @@ mod tests {
             variant: None,
             color: None,
             category_override: None,
+            cue_name: None,
         });
 
         assert!(validate_song(&song).is_ok());
@@ -499,6 +503,7 @@ mod tests {
                 variant: None,
                 color: None,
                 category_override: None,
+                cue_name: None,
             },
             Marker {
                 id: "section_outro".into(),
@@ -509,6 +514,7 @@ mod tests {
                 variant: None,
                 color: None,
                 category_override: None,
+                cue_name: None,
             },
         ];
 
@@ -534,6 +540,7 @@ mod tests {
                 variant: None,
                 color: None,
                 category_override: None,
+                cue_name: None,
             },
             Marker {
                 id: "section_outro".into(),
@@ -544,6 +551,7 @@ mod tests {
                 variant: None,
                 color: None,
                 category_override: None,
+                cue_name: None,
             },
         ];
 
@@ -567,6 +575,7 @@ mod tests {
             variant: None,
             color: None,
             category_override: None,
+            cue_name: None,
         });
 
         assert_eq!(song.next_marker_name(), "Marker 2");

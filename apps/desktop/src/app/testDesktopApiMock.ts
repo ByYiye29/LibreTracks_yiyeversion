@@ -1415,6 +1415,8 @@ export const testDesktopApiMock = {
     });
     return clone(buildSnapshot());
   },
+  listCustomVoiceCues: async () => [] as Array<{ name: string; label: string }>,
+  openCustomCuesFolder: async () => "/tmp/custom-cues",
   insertSongSpeedPoint: async (startSeconds: number, bpm?: number) => {
     // Simplificado: un punto de velocidad nuevo con el tempo pedido.
     replaceSong({

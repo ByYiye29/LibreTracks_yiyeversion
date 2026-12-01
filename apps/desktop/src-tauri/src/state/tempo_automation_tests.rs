@@ -73,3 +73,40 @@ fn outside_a_song_there_is_nothing_to_stretch() {
     let audio = AudioController::default();
     assert!(session.insert_song_speed_point(500.0, Some(90.0), &audio).is_err());
 }
+
+/// Un anuncio personalizado guarda el nombre de su WAV; cambiarle el tipo a
+/// uno de serie lo olvida.
+#[test]
+fn a_custom_announcement_marker_keeps_its_file_name() {
+    use libretracks_core::{MarkerCategory, MarkerKind};
+    let mut session = session_with(base_song(), vec![]);
+    let audio = AudioController::default();
+    session
+        .create_section_marker_in_lane(
+            12.0,
+            Some(MarkerKind::CustomCue),
+            None,
+            Some("Subir intensidad fuerte".into()),
+            None,
+            Some("subir_intensidad_fuerte".into()),
+            &audio,
+        )
+        .expect("create");
+    let song = song_of(&session);
+    let marker = song
+        .section_markers
+        .iter()
+        .find(|marker| marker.kind == MarkerKind::CustomCue)
+        .expect("anuncio");
+    assert_eq!(marker.cue_name.as_deref(), Some("subir_intensidad_fuerte"));
+    assert_eq!(marker.category(), MarkerCategory::Cue);
+    let id = marker.id.clone();
+
+    session
+        .set_section_marker_kind(&id, MarkerKind::Build, None, Some("ignorado".into()), &audio)
+        .expect("retype");
+    let song = song_of(&session);
+    let marker = song.section_markers.iter().find(|marker| marker.id == id).unwrap();
+    assert_eq!(marker.kind, MarkerKind::Build);
+    assert!(marker.cue_name.is_none());
+}

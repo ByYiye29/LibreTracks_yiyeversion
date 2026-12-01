@@ -62,6 +62,7 @@ fn section(id: &str, start: f64) -> Marker {
         variant: None,
         color: None,
         category_override: None,
+        cue_name: None,
     }
 }
 

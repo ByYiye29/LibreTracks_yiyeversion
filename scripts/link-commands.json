@@ -1,6 +1,7 @@
 {
   "$comment": "Network sessions, guest mirror mode (docs/plans/completed/network-sessions). Every command the desktop UI invokes is classified here, the single source for both sides: `npm run gen:link-proxy` writes packages/shared/src/guestCommandTable.ts (what the guest UI keeps local or sends to the host) and apps/desktop/src-tauri/src/link/proxy_dispatch.rs (what the host runs and which role it needs). local: about THIS device, never leaves it. view/control/edit: run on the host, minimum role. blocked: needs the host's files, dialogs or devices; refused in guest mode. custom: proxied, but the host runs a hand-written handler (see link/proxy.rs). events: app events about the SESSION that the host relays to guests; a guest UI listens to them under the link-mirror:// prefix.",
   "local": [
+    "open_custom_cues_folder",
     "allow_remote_through_firewall",
     "append_debug_log",
     "assign_pad_key",
@@ -116,6 +117,7 @@
     "video_test_pattern"
   ],
   "view": [
+    "list_custom_voice_cues",
     "get_missing_media",
     "get_pads_catalog",
     "get_project_load_progress_snapshot",

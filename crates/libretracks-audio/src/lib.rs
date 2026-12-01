@@ -1301,6 +1301,7 @@ mod tests {
                     variant: None,
                     color: None,
                     category_override: None,
+                    cue_name: None,
                 },
                 Marker {
                     id: "section_break".into(),
@@ -1311,6 +1312,7 @@ mod tests {
                     variant: None,
                     color: None,
                     category_override: None,
+                    cue_name: None,
                 },
                 Marker {
                     id: "section_outro".into(),
@@ -1321,6 +1323,7 @@ mod tests {
                     variant: None,
                     color: None,
                     category_override: None,
+                    cue_name: None,
                 },
             ],
         }
@@ -1494,6 +1497,7 @@ mod tests {
                     variant: None,
                     color: None,
                     category_override: None,
+                    cue_name: None,
                 },
                 Marker {
                     id: "section_outro".into(),
@@ -1504,6 +1508,7 @@ mod tests {
                     variant: None,
                     color: None,
                     category_override: None,
+                    cue_name: None,
                 },
             ],
         }
@@ -1845,6 +1850,7 @@ mod tests {
             variant: None,
             color: None,
             category_override: None,
+            cue_name: None,
         }];
 
         let mut engine = AudioEngine::new();
@@ -1896,6 +1902,7 @@ mod tests {
             variant: None,
             color: None,
             category_override: None,
+            cue_name: None,
         }];
 
         let mut engine = AudioEngine::new();
@@ -1939,6 +1946,7 @@ mod tests {
             variant: None,
             color: None,
             category_override: None,
+            cue_name: None,
         }];
 
         let mut engine = AudioEngine::new();
@@ -1981,6 +1989,7 @@ mod tests {
             variant: None,
             color: None,
             category_override: None,
+            cue_name: None,
         }];
 
         let mut engine = AudioEngine::new();
@@ -2230,6 +2239,7 @@ mod tests {
             variant: None,
             color: None,
             category_override: None,
+            cue_name: None,
         }];
 
         let mut engine = AudioEngine::new();

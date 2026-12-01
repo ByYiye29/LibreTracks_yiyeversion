@@ -190,7 +190,10 @@ enum class MarkerKind : int {
     HereWeGo = 51,
     // Horns (ES "Metales"): instrument cue like Drums or Keys.
     Horns = 52,
-    Custom = 53,
+    // Anuncio personalizado: un WAV de la carpeta de cues, por su nombre
+    // (Marker::custom_cue). Un cue más; el clip sale del banco por nombre.
+    CustomCue = 53,
+    Custom = 54,
 };
 
 // Map a serialized snake_case kind token (as sent by Rust/TS) to the enum.
@@ -222,6 +225,8 @@ struct Marker {
     // Numbered section variant (Verse 2, Chorus 3); 0 = unnumbered base.
     int         variant = 0;
     MarkerCategoryOverride category_override = MarkerCategoryOverride::Inherit;
+    // Solo con kind == CustomCue: el nombre del WAV (sin extensión) que dice.
+    std::string custom_cue;
 
     // Whether this marker behaves as a dynamic cue: the lane the user dragged it
     // into wins, falling back to what its kind implies. Every count-in /

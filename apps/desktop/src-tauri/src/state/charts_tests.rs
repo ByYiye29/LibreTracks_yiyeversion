@@ -54,6 +54,7 @@ fn session() -> DesktopSession {
             variant: None,
             color: None,
             category_override: None,
+            cue_name: None,
         }],
     };
     let root = tempdir().expect("temp dir").keep();

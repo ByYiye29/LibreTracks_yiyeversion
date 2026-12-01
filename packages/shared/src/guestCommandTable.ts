@@ -5,6 +5,7 @@
 export type GuestCommandRoute = "local" | "view" | "control" | "edit" | "custom" | "blocked";
 
 export const GUEST_COMMAND_ROUTES: Readonly<Record<string, GuestCommandRoute>> = {
+  open_custom_cues_folder: "local",
   allow_remote_through_firewall: "local",
   append_debug_log: "local",
   assign_pad_key: "local",
@@ -118,6 +119,7 @@ export const GUEST_COMMAND_ROUTES: Readonly<Record<string, GuestCommandRoute>> =
   video_identify_displays: "local",
   video_list_displays: "local",
   video_test_pattern: "local",
+  list_custom_voice_cues: "view",
   get_missing_media: "view",
   get_pads_catalog: "view",
   get_project_load_progress_snapshot: "view",
@@ -345,6 +347,7 @@ export const GUEST_MIRRORED_EVENTS: ReadonlySet<string> = new Set([
 
 /** Run on the guest's own device even in guest mode. */
 export const GUEST_LOCAL_COMMANDS: ReadonlySet<string> = new Set([
+  "open_custom_cues_folder",
   "allow_remote_through_firewall",
   "append_debug_log",
   "assign_pad_key",

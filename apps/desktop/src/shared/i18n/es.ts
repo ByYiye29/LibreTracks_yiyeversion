@@ -1429,6 +1429,7 @@ const es = {
       loud: "Fuerte",
       here_we_go: "Empezamos",
       horns: "Metales",
+      custom_cue: "Anuncio personalizado",
     },
     prompt: {
       timelineBpm: "Nuevo BPM del timeline",
@@ -2318,6 +2319,14 @@ const es = {
         "No hay dispositivos MIDI. Conecta un controlador o una interfaz por USB: con el adaptador de cámara o USB-C en iPhone y iPad, o con un cable OTG en Android.",
       testNoteSent: "Nota de prueba enviada",
       testNoteFailed: "No se pudo enviar la nota de prueba",
+    },
+    customCues: {
+      group: "Anuncios personalizados",
+      count: "Anuncios personalizados: {{count}}",
+      hint: "Mete un WAV en la carpeta y aparece como instrucción con su nombre (subir_intensidad.wav → «Subir intensidad»).",
+      openFolder: "Abrir carpeta de anuncios",
+      refresh: "Actualizar lista",
+      empty: "No hay anuncios: mete un WAV en la carpeta",
     },
     tempoLane: {
       trackName: "Tempo",

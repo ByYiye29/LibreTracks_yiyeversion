@@ -295,6 +295,7 @@ fn migrate_v2_song(document: LegacySongDocumentV2) -> Result<Song, ProjectError>
             // Legacy sessions predate draggable lanes too: no marker was ever
             // moved out of its kind's lane.
             category_override: None,
+            cue_name: None,
         })
         .collect::<Vec<_>>();
     section_markers.sort_by(|left, right| {

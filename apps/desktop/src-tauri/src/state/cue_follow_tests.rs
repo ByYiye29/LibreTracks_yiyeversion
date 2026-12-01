@@ -267,6 +267,7 @@ fn pushing_a_neighbour_moves_the_moved_song_s_content_once() {
             variant: None,
             color: None,
             category_override: None,
+            cue_name: None,
         },
         libretracks_core::Marker {
             id: "m3".into(),
@@ -277,6 +278,7 @@ fn pushing_a_neighbour_moves_the_moved_song_s_content_once() {
             variant: None,
             color: None,
             category_override: None,
+            cue_name: None,
         },
     ];
     let mut session = session_with(song, vec![]);

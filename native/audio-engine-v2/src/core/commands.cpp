@@ -302,6 +302,14 @@ EngineCommand command_from_json(const std::string& raw) {
         CmdLoadVoiceGuideBank c;
         c.voices_dir = j.value("voices_dir", std::string{});
         c.lang = j.value("lang", std::string{});
+        if (auto it = j.find("custom_cues"); it != j.end() && it->is_array()) {
+            for (const auto& item : *it) {
+                CustomCueSource cue;
+                cue.name = item.value("name", std::string{});
+                cue.path = item.value("path", std::string{});
+                if (!cue.name.empty() && !cue.path.empty()) c.custom_cues.push_back(std::move(cue));
+            }
+        }
         return c;
     }
 
@@ -405,6 +413,7 @@ EngineCommand command_from_json(const std::string& raw) {
             marker.frame = item.at("frame").get<Frame>();
             marker.kind = item.value("kind", std::string{});
             marker.variant = item.value("variant", 0);
+            marker.custom_cue = item.value("custom_cue", std::string{});
             marker.category_override = item.value("category_override", std::string{});
             cmd.markers.push_back(std::move(marker));
         }
@@ -486,6 +495,7 @@ EngineCommand command_from_json(const std::string& raw) {
             marker.frame = item.at("frame").get<Frame>();
             marker.kind = item.value("kind", std::string{});
             marker.variant = item.value("variant", 0);
+            marker.custom_cue = item.value("custom_cue", std::string{});
             marker.category_override = item.value("category_override", std::string{});
             cmd.markers.push_back(std::move(marker));
         }
@@ -590,6 +600,7 @@ EngineCommand command_from_json(const std::string& raw) {
                 marker.frame = item.at("frame").get<Frame>();
                 marker.kind = item.value("kind", std::string{});
                 marker.variant = item.value("variant", 0);
+                marker.custom_cue = item.value("custom_cue", std::string{});
                 // Must mirror the other two marker parsers above. Omitting this
                 // silently reset a dragged marker's lane: SetSongMarkers
                 // delivered the override, then the reload that follows every
@@ -816,6 +827,10 @@ std::string command_to_json(const EngineCommand& cmd) {
             j["type"] = "LoadVoiceGuideBank";
             j["voices_dir"] = c.voices_dir;
             j["lang"] = c.lang;
+            auto cues = nlohmann::json::array();
+            for (const auto& cue : c.custom_cues)
+                cues.push_back({{"name", cue.name}, {"path", cue.path}});
+            j["custom_cues"] = std::move(cues);
         }
         else if constexpr (std::is_same_v<T, CmdSetPadConfig>) {
             j["type"] = "SetPadConfig";

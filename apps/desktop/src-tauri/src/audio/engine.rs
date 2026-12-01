@@ -1142,6 +1142,7 @@ impl AudioController {
                     kind: marker.0.kind.as_token().to_string(),
                     variant: marker.0.variant.unwrap_or(0) as i32,
                     category_override: marker.0.category_override.map(marker_category_token),
+                    custom_cue: engine_custom_cue(marker.0),
                 })
                 .collect();
             engine.send_command(&EngineCommand::SetSongMarkers {
@@ -1255,6 +1256,7 @@ impl AudioController {
                     kind: marker.0.kind.as_token().to_string(),
                     variant: marker.0.variant.unwrap_or(0) as i32,
                     category_override: marker.0.category_override.map(marker_category_token),
+                    custom_cue: engine_custom_cue(marker.0),
                 })
                 .collect();
             let (beats_per_bar, beat_unit) = parse_engine_time_signature(&song.time_signature)?;
@@ -1445,6 +1447,7 @@ impl AudioController {
                     kind: marker.0.kind.as_token().to_string(),
                     variant: marker.0.variant.unwrap_or(0) as i32,
                     category_override: marker.0.category_override.map(marker_category_token),
+                    custom_cue: engine_custom_cue(marker.0),
                 })
                 .collect();
             let (beats_per_bar, beat_unit) = parse_engine_time_signature(&song.time_signature)?;
@@ -1855,10 +1858,17 @@ impl AudioController {
     /// is the bundled resources path (resolved by the command layer from the
     /// Tauri app handle). Decoding happens on the engine command thread.
     pub fn load_voice_guide_bank(&self, voices_dir: &str, lang: &str) -> Result<(), DesktopError> {
+        // Los anuncios personalizados se recorren en cada carga: un WAV nuevo
+        // en la carpeta se oye en cuanto se recarga el banco.
+        let user_dir = self.app_handle.lock().ok().and_then(|slot| {
+            slot.as_ref().and_then(crate::commands::settings::custom_cues_dir)
+        });
+        let custom_cues = engine_custom_cue_sources(user_dir.as_deref(), Some(voices_dir), lang);
         self.with_engine_state("load_voice_guide_bank", None, |engine, _state| {
             engine.send_command(&EngineCommand::LoadVoiceGuideBank {
                 voices_dir: voices_dir.to_string(),
                 lang: lang.to_string(),
+                custom_cues: custom_cues.clone(),
             })?;
             Ok(())
         })
@@ -4265,6 +4275,33 @@ fn mark_warp_segments_in_session_json(project_value: &mut serde_json::Value, son
             object.insert("warpSegments".to_string(), json);
         }
     }
+}
+
+/// El nombre del WAV que dice una marca de anuncio personalizado.
+fn engine_custom_cue(marker: &libretracks_core::Marker) -> Option<String> {
+    (marker.kind == libretracks_core::MarkerKind::CustomCue)
+        .then(|| marker.cue_name.clone())
+        .flatten()
+}
+
+/// Los anuncios personalizados para el banco de voces del motor (y de la
+/// exportación): la carpeta del usuario y los WAV desconocidos del idioma.
+pub(crate) fn engine_custom_cue_sources(
+    user_dir: Option<&std::path::Path>,
+    voices_dir: Option<&str>,
+    lang: &str,
+) -> Vec<lt_audio_engine_v2::CustomCueSource> {
+    libretracks_core::custom_cues::scan_custom_cues(
+        user_dir,
+        voices_dir.map(std::path::Path::new),
+        lang,
+    )
+    .into_iter()
+    .map(|cue| lt_audio_engine_v2::CustomCueSource {
+        name: cue.name,
+        path: cue.path.to_string_lossy().into_owned(),
+    })
+    .collect()
 }
 
 fn seconds_to_frames(frame_rate: f64, seconds: f64) -> i64 {

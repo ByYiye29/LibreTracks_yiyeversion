@@ -1412,6 +1412,7 @@ const en = {
       loud: "Loud",
       here_we_go: "Here We Go",
       horns: "Horns",
+      custom_cue: "Custom announcement",
     },
     prompt: {
       timelineBpm: "New timeline BPM",
@@ -2289,6 +2290,14 @@ const en = {
         "No MIDI devices found. Connect a controller or interface over USB: a camera adapter or USB-C on iPhone and iPad, an OTG cable on Android.",
       testNoteSent: "Test note sent",
       testNoteFailed: "Could not send the test note",
+    },
+    customCues: {
+      group: "Custom announcements",
+      count: "Custom announcements: {{count}}",
+      hint: "Put a WAV in the folder and it shows up as an instruction named after the file (build_up.wav → “Build up”).",
+      openFolder: "Open announcements folder",
+      refresh: "Refresh list",
+      empty: "No announcements yet: put a WAV in the folder",
     },
     tempoLane: {
       trackName: "Tempo",

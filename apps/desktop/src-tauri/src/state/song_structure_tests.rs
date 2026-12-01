@@ -71,6 +71,7 @@ pub(crate) fn marker(id: &str, start: f64, kind: MarkerKind) -> Marker {
         variant: None,
         color: None,
         category_override: None,
+        cue_name: None,
     }
 }
 

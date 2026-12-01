@@ -635,6 +635,9 @@ pub struct MarkerSummary {
     /// implies, which is how every untouched marker behaves.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub category_override: Option<MarkerCategory>,
+    /// Anuncio personalizado (`kind = custom_cue`): el nombre de su WAV.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cue_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -1413,6 +1416,7 @@ pub(crate) fn marker_to_warped_summary(song: &Song, marker: &Marker) -> MarkerSu
         variant: marker.variant,
         color: marker.color.clone(),
         category_override: marker.category_override,
+        cue_name: marker.cue_name.clone(),
     }
 }
 
@@ -1905,6 +1909,7 @@ mod tests {
                 variant: None,
                 color: None,
                 category_override: None,
+                cue_name: None,
             }],
         }
     }
@@ -1937,6 +1942,7 @@ mod tests {
             variant: None,
             color: None,
             category_override: None,
+            cue_name: None,
         };
         song.section_markers = vec![
             section_marker("verso", 10.0, MarkerKind::Verse),

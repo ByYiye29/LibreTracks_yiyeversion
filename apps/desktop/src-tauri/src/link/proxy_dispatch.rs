@@ -21,7 +21,8 @@ pub enum ProxyAccess {
 /// blocked, or unknown).
 pub fn access(command: &str) -> Option<ProxyAccess> {
     match command {
-        "get_missing_media"
+        "list_custom_voice_cues"
+        | "get_missing_media"
         | "get_pads_catalog"
         | "get_project_load_progress_snapshot"
         | "get_rhythm_library"
@@ -203,6 +204,7 @@ pub const EVENTS_TO_RELAY: &[&str] = &[
 ];
 
 pub const PROXIED_COMMANDS: &[&str] = &[
+    "list_custom_voice_cues",
     "get_missing_media",
     "get_pads_catalog",
     "get_project_load_progress_snapshot",
@@ -368,6 +370,14 @@ pub const PROXIED_COMMANDS: &[&str] = &[
 /// own UI would through Tauri. The caller has already checked the role.
 pub async fn dispatch(app: &AppHandle, command: &str, args: Value) -> Result<Value, String> {
     match command {
+        "list_custom_voice_cues" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
+                into_value_result(crate::commands::settings::list_custom_voice_cues(app.clone(), app.state(), app.state()))
+            })
+            .await
+            .map_err(|error| error.to_string())?
+        }
         "get_missing_media" => {
             let app = app.clone();
             tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
@@ -797,7 +807,7 @@ pub async fn dispatch(app: &AppHandle, command: &str, args: Value) -> Result<Val
         "create_section_marker" => {
             let app = app.clone();
             tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
-                into_value_result(crate::commands::timeline::create_section_marker(arg(&args, "startSeconds")?, arg(&args, "kind")?, arg(&args, "variant")?, arg(&args, "name")?, arg(&args, "categoryOverride")?, app.state()))
+                into_value_result(crate::commands::timeline::create_section_marker(arg(&args, "startSeconds")?, arg(&args, "kind")?, arg(&args, "variant")?, arg(&args, "name")?, arg(&args, "categoryOverride")?, arg(&args, "cueName")?, app.state()))
             })
             .await
             .map_err(|error| error.to_string())?
@@ -1190,7 +1200,7 @@ pub async fn dispatch(app: &AppHandle, command: &str, args: Value) -> Result<Val
         "set_section_marker_kind" => {
             let app = app.clone();
             tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
-                into_value_result(crate::commands::timeline::set_section_marker_kind(arg(&args, "sectionId")?, arg(&args, "kind")?, arg(&args, "variant")?, app.state()))
+                into_value_result(crate::commands::timeline::set_section_marker_kind(arg(&args, "sectionId")?, arg(&args, "kind")?, arg(&args, "variant")?, arg(&args, "cueName")?, app.state()))
             })
             .await
             .map_err(|error| error.to_string())?

@@ -275,6 +275,7 @@ Result<Session> session_from_project_json(const std::string& project_json,
                     marker.name = jm.value("name", "");
                     marker.kind = marker_kind_from_string(jm.value("kind", ""));
                     marker.variant = jm.value("variant", 0);
+                    marker.custom_cue = value_any<std::string>(jm, "custom_cue", "cueName", std::string{});
                     // Lane the user dragged the marker into. This path loads a
                     // whole session (LoadSession), so the JSON is the session
                     // document's camelCase — not the snake_case the realtime

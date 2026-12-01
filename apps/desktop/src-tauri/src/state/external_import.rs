@@ -927,6 +927,7 @@ fn append_imported_section_marker(song: &mut Song, start_seconds: f64, name: &st
         variant,
         color: None,
         category_override: None,
+        cue_name: None,
     });
 }
 
