@@ -60,7 +60,7 @@ describe("descargar audio de YouTube", () => {
   });
 
   it("«Separar en pistas» la manda al separador en segundo plano", async () => {
-    const start = vi.fn(() => "sep-1");
+    const start = vi.fn((_file: Blob, _fileName: string, _title: string, _prefs: unknown) => "sep-1");
     useSeparatorJobs.setState({ start } as never);
     render(<YoutubeModal library={{ mergeLibraryAssets: vi.fn(), refreshLibraryState: vi.fn() }} />);
     act(() => openYoutubeDownload());
