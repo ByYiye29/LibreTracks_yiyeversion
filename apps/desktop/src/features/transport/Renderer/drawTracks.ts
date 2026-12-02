@@ -14,6 +14,7 @@ import { isMobileApp } from "../desktopApi";
 import { useVideoStore } from "../video/videoStore";
 import { drawVideoLane } from "./drawVideoLane";
 import { drawTempoLane } from "./drawTempoLane";
+import { drawPitchLane } from "./drawPitchLane";
 import { clipWithTrimPreview } from "../clipTrim/clipTrimDrag";
 import { visibleTrackWindow, type TrackRowLayout } from "../tracks/trackLayout";
 import {
@@ -794,6 +795,11 @@ export function drawTrackClipsLayer(
 
     if (track.isTempo) {
       drawTempoLane(context, snapshot, trackTop, rowHeight);
+      continue;
+    }
+
+    if (track.isPitch) {
+      drawPitchLane(context, snapshot, trackTop, rowHeight);
       continue;
     }
 

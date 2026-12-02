@@ -386,11 +386,10 @@ import { useLibraryState } from "./hooks/useLibraryState";
 import { useSongWaveforms } from "./hooks/useSongWaveforms";
 import { useWaveformProgress } from "./hooks/useWaveformProgress";
 import { useVisibleTracks } from "./hooks/useVisibleTracks";
-import type { TempoLaneActions } from "./tempo/TempoLaneOverlay";
-import { ChangesFromHere, type ChangesFromHereActions } from "./tempo/ChangesFromHere";
-import { createClipTrimDrag } from "./clipTrim/clipTrimDrag";
+import { ChangesFromHere } from "./tempo/ChangesFromHere";
+import { useClipTrimDrag } from "./clipTrim/useClipTrimDrag";
+import { useLaneActions } from "./tempo/useLaneActions";
 import { NetworkControls } from "../network/NetworkControls";
-import { formatTempoBpm } from "./tempo/tempoEnvelope";
 import { useMidiRawMessages } from "./hooks/useMidiRawMessages";
 import { useMidiControllerSync } from "./hooks/useMidiControllerSync";
 import { MidiMapBanner } from "./midi/MidiMapBanner";
@@ -1139,6 +1138,7 @@ export function TransportPanelContent() {
   const zoomLevel = useTimelineUIStore((state) => state.zoomLevel);
   const trackHeight = useTimelineUIStore((state) => state.trackHeight);
   const tempoLaneVisible = useTimelineUIStore((state) => state.tempoLaneVisible);
+  const pitchLaneVisible = useTimelineUIStore((state) => state.pitchLaneVisible);
   const snapEnabled = useTimelineUIStore((state) => state.snapEnabled);
   // Maps an action id to its current display shortcut, for showing keys next to
   // context-menu items (Reaper-style).
@@ -2139,39 +2139,15 @@ export function TransportPanelContent() {
   );
 
   // Asas de fade de los clips de audio: ver ./clipFades.
-  // Recortar clips arrastrando sus bordes (clipTrim): las dependencias se
-  // leen de una ref para no rehacer el gesto en cada render.
-  const clipTrimDepsRef = useRef({
+  // Recortar clips arrastrando sus bordes: ver ./clipTrim.
+  const clipTrimDrag = useClipTrimDrag({
     getCameraX: () => getCameraX(),
     getPixelsPerSecond: () => livePixelsPerSecondRef.current,
     getRegions: () => songRef.current?.regions ?? [],
-    snapSeconds: (seconds: number, allowSnap: boolean) =>
-      normalizeTimelineSeekSeconds(seconds, { allowSnap }),
+    snapSeconds: (seconds, allowSnap) => normalizeTimelineSeekSeconds(seconds, { allowSnap }),
     runAction,
     applyPlaybackSnapshot,
   });
-  clipTrimDepsRef.current = {
-    getCameraX: () => getCameraX(),
-    getPixelsPerSecond: () => livePixelsPerSecondRef.current,
-    getRegions: () => songRef.current?.regions ?? [],
-    snapSeconds: (seconds: number, allowSnap: boolean) =>
-      normalizeTimelineSeekSeconds(seconds, { allowSnap }),
-    runAction,
-    applyPlaybackSnapshot,
-  };
-  const clipTrimDrag = useMemo(
-    () =>
-      createClipTrimDrag({
-        getCameraX: () => clipTrimDepsRef.current.getCameraX(),
-        getPixelsPerSecond: () => clipTrimDepsRef.current.getPixelsPerSecond(),
-        getRegions: () => clipTrimDepsRef.current.getRegions(),
-        snapSeconds: (seconds, allowSnap) => clipTrimDepsRef.current.snapSeconds(seconds, allowSnap),
-        runAction: (action) => clipTrimDepsRef.current.runAction(action),
-        applyPlaybackSnapshot: (snapshot) => clipTrimDepsRef.current.applyPlaybackSnapshot(snapshot),
-      }),
-    [],
-  );
-  useEffect(() => () => clipTrimDrag.cancel(), [clipTrimDrag]);
 
   const clipFadeDrag = useClipFadeDrag({
     getCameraX: () => getCameraX(),
@@ -4943,35 +4919,8 @@ export function TransportPanelContent() {
     handleTrackHeaderContextMenu,
     clipContextMenu,
   } = timelineMenus;
-  const changesFromHereActions = useMemo<ChangesFromHereActions>(
-    () => ({
-      apply: timelineMenus.applyChangesAtCursor,
-      deletePitchChange: timelineMenus.deletePitchChange,
-    }),
-    [timelineMenus],
-  );
-  // Carril de automatización de tempo: sus acciones son las de los menús (un
-  // paso de deshacer cada una), estables entre renders.
-  const tempoLaneActions = useMemo<TempoLaneActions>(
-    () => ({
-      setPointBpm: timelineMenus.tempoLaneSetBpm,
-      movePoint: timelineMenus.tempoLaneMovePoint,
-      insertPoint: timelineMenus.tempoLaneInsertPoint,
-      openPointMenu: (event, point) =>
-        timelineMenus.openMenu(
-          event,
-          `${t("transport.tempoLane.trackName")} · ${formatTempoBpm(point.bpm)} BPM`,
-          timelineMenus.tempoLanePointMenu(point),
-        ),
-      openLaneMenu: (event, seconds) =>
-        timelineMenus.openMenu(
-          event,
-          t("transport.tempoLane.trackName"),
-          timelineMenus.tempoLaneEmptyMenu(seconds),
-        ),
-    }),
-    [t, timelineMenus],
-  );
+  // Carriles de tempo y tono y «Desde aquí»: ver ./tempo/useLaneActions.
+  const { tempoLaneActions, pitchLaneActions, changesFromHereActions } = useLaneActions(timelineMenus, t);
 
   // Tap-tempo handler. song + playhead position read through getters/refs so
   // the factory stays stable across renders. See ./tempo/tapTempoHandler.
@@ -5126,6 +5075,8 @@ export function TransportPanelContent() {
       automationTrackName: t("transport.automation.trackName"),
       tempoLaneVisible,
       tempoTrackName: t("transport.tempoLane.trackName"),
+      pitchLaneVisible,
+      pitchTrackName: t("transport.pitchLane.trackName"),
     });
   // Mirror the visible-track order into a ref so the global mouse handlers
   // (which intentionally don't re-bind on every track/zoom change) can map a
@@ -7491,6 +7442,7 @@ export function TransportPanelContent() {
                           onAutomationCueEdit={handleAutomationCueEdit}
                           keyChangeCallbacks={timelineMenus.keyChangeCallbacks}
                           tempoLaneActions={tempoLaneActions}
+                          pitchLaneActions={pitchLaneActions}
                           onAutomationLaneContextMenu={(event) => {
                             if (!song) {
                               return;

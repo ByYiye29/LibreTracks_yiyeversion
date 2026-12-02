@@ -2363,6 +2363,20 @@ const es = {
       deletePitch: "Quitar este cambio de tono",
       pitchApplied: "Tono {{semitones}} desde el cabezal",
     },
+    pitchLane: {
+      trackName: "Tono",
+      trackHeaderAria: "Carril de tono (transposición por semitonos)",
+      trackMeta: "Semitonos del audio",
+      laneAria:
+        "Carril de tono: arrastra un punto arriba o abajo para subir o bajar el tono desde ahí; doble clic para añadir un cambio",
+      show: "Mostrar carril de tono",
+      hide: "Ocultar carril de tono",
+      other: "Otro…",
+      prompt: "Semitonos desde aquí (−12 a +12)",
+      deletePoint: "Quitar este cambio de tono",
+      addFromHere: "Cambio de tono aquí",
+      fromSection: "Tono desde esta sección",
+    },
     tempoLane: {
       trackName: "Tempo",
       trackHeaderAria: "Carril de automatización de tempo",

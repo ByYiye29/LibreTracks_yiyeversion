@@ -131,6 +131,11 @@ function storeTrackHeight(trackHeight: number): void {
   }
 }
 
+function readPitchLaneVisible(): boolean {
+  try { return window.localStorage.getItem("lt-pitch-lane-visible") === "true"; }
+  catch { return false; }
+}
+
 function readTempoLaneVisible(): boolean {
   try { return window.localStorage.getItem("lt-tempo-lane-visible") === "true"; }
   catch { return false; }
@@ -153,6 +158,9 @@ type TimelineUIState = {
    * vista principal. Preferencia de este equipo. */
   tempoLaneVisible: boolean;
   setTempoLaneVisible: (visible: boolean) => void;
+  /** Carril de tono (transposición por semitonos) en la vista principal. */
+  pitchLaneVisible: boolean;
+  setPitchLaneVisible: (visible: boolean) => void;
   toggleNavigation: () => void;
   cameraX: number;
   zoomLevel: number;
@@ -265,6 +273,12 @@ export const useTimelineUIStore = create<TimelineUIState>()(
   subscribeWithSelector((set, get) => ({
     navigationCollapsed: readNavigationCollapsed(),
     tempoLaneVisible: readTempoLaneVisible(),
+    pitchLaneVisible: readPitchLaneVisible(),
+    setPitchLaneVisible: (pitchLaneVisible) => {
+      set({ pitchLaneVisible });
+      try { window.localStorage.setItem("lt-pitch-lane-visible", String(pitchLaneVisible)); }
+      catch {}
+    },
     setTempoLaneVisible: (tempoLaneVisible) => {
       set({ tempoLaneVisible });
       try { window.localStorage.setItem("lt-tempo-lane-visible", String(tempoLaneVisible)); }

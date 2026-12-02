@@ -280,6 +280,7 @@ fn as_snapshot_lists(built: &BuiltRegion) -> OriginalSnapshot {
         section_markers: built.section_markers.clone(),
         automation_cues: built.automation_cues.clone(),
         keys: built.keys.clone(),
+        pitch: built.pitch.clone(),
         ..OriginalSnapshot::default()
     }
 }
@@ -1555,4 +1556,48 @@ fn extracting_a_block_and_building_with_it_is_stable() {
     // Y extraer otra vez da el mismo contenido.
     let again = extract(&fixture, &list, 1, &rebuilt);
     assert_lists_close(&[again], &[content], "contenido");
+}
+
+// ── Cambios de tono audibles ───────────────────────────────────────────────
+
+fn pitch_fixture() -> Fixture {
+    let mut song = base_song();
+    let region = song.regions.iter_mut().find(|r| r.id == "r").unwrap();
+    region.transpose_semitones = 0;
+    region.pitch_changes = vec![crate::model::PitchChange {
+        id: "coro+2".into(),
+        offset_seconds: 24.0,
+        semitones: 2,
+    }];
+    capture(&song, &base_cues())
+}
+
+fn pitch_of(built: &BuiltRegion) -> (i32, Vec<(f64, i32)>) {
+    let pitch = built.pitch.clone().expect("pitch");
+    (
+        pitch.transpose,
+        pitch
+            .changes
+            .into_iter()
+            .map(|change| (change.offset_seconds, change.semitones))
+            .collect(),
+    )
+}
+
+#[test]
+fn each_section_keeps_the_pitch_it_had_in_the_original() {
+    let fixture = pitch_fixture();
+    // Mismo arreglo que con las notas: el coro sube +2, el verso que vuelve
+    // tras él baja a 0 y el final sigue en +2 como en el original.
+    let built = build(&fixture, &["intro", "verso", "coro", "verso", "final"]);
+    assert_eq!(pitch_of(&built), (0, vec![(24.0, 2), (40.0, 0), (56.0, 2)]));
+}
+
+#[test]
+fn an_arrangement_that_starts_in_the_chorus_starts_in_its_pitch() {
+    let fixture = pitch_fixture();
+    let built = build(&fixture, &["coro", "verso", "final"]);
+    let (transpose, changes) = pitch_of(&built);
+    assert_eq!(transpose, 2);
+    assert_eq!(changes.first().map(|change| change.1), Some(0));
 }

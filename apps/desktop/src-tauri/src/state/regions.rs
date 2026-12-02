@@ -1029,6 +1029,14 @@ impl DesktopSession {
         let edited_region_warp_enabled = region.warp_enabled || disable_warp;
         let previous_transpose = region.transpose_semitones;
         region.transpose_semitones = transpose_semitones;
+        // Transponer la canción entera desplaza también sus cambios de tono:
+        // el coro que subía +2 sobre el original sigue subiendo 2 sobre el
+        // tono nuevo.
+        let shift = transpose_semitones - previous_transpose;
+        for change in &mut region.pitch_changes {
+            change.semitones = (change.semitones + shift)
+                .clamp(MIN_TRANSPOSE_SEMITONES, MAX_TRANSPOSE_SEMITONES);
+        }
         if jump_debug_logging_enabled() {
             eprintln!(
                 "[LT_JUMP_DEBUG][state] region_transpose region={region_id} semitones={transpose_semitones} changes_timeline={changes_timeline}"

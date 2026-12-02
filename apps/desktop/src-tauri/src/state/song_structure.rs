@@ -262,6 +262,7 @@ pub(super) fn apply_structure(
         section_markers,
         automation_cues,
         keys,
+        pitch,
     } = built;
     let outside_before = governing_in_song(&previous, region.start_seconds, |p| !mine(p));
     let arranged_end_tempo = tempo_markers
@@ -351,6 +352,11 @@ pub(super) fn apply_structure(
         // Cada sección suena en la nota que tenía en el original.
         if let Some(keys) = keys {
             target.set_key_map(keys);
+        }
+        // Y con el tono audible que tenía (cambios de tono incluidos).
+        if let Some(pitch) = pitch {
+            target.transpose_semitones = pitch.transpose;
+            target.pitch_changes = pitch.changes;
         }
     }
     if length_changes {

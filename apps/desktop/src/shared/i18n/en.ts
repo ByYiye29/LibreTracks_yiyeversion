@@ -2334,6 +2334,20 @@ const en = {
       deletePitch: "Remove this key change",
       pitchApplied: "Key {{semitones}} from the playhead",
     },
+    pitchLane: {
+      trackName: "Key",
+      trackHeaderAria: "Key lane (transposition in semitones)",
+      trackMeta: "Audio semitones",
+      laneAria:
+        "Key lane: drag a point up or down to raise or lower the key from there; double-click to add a change",
+      show: "Show key lane",
+      hide: "Hide key lane",
+      other: "Other…",
+      prompt: "Semitones from here (−12 to +12)",
+      deletePoint: "Remove this key change",
+      addFromHere: "Key change here",
+      fromSection: "Key from this section",
+    },
     tempoLane: {
       trackName: "Tempo",
       trackHeaderAria: "Tempo automation lane",

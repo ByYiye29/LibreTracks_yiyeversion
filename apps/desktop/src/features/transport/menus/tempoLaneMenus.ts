@@ -3,6 +3,7 @@ import type { TransportSnapshot } from "@libretracks/shared/models";
 import {
   applySongChangesAt,
   deleteSongPitchChange,
+  updateSongPitchChange,
   deleteSongTempoMarker,
   insertSongSpeedPoint,
   moveSongSpeedPoint,
@@ -11,6 +12,8 @@ import {
 } from "../desktopApi";
 import { parseBpmDraft } from "../tempo/tempoFieldInput";
 import { formatTempoBpm, type TempoEnvelopePoint } from "../tempo/tempoEnvelope";
+import { formatSemitoneLabel, type PitchEnvelopePoint } from "../tempo/pitchEnvelope";
+import { transposeKey, type SectionMarkerSummary } from "@libretracks/shared/models";
 import { tempoRampAction } from "../tempo/tempoRampAction";
 import type { ContextMenuAction } from "../types";
 import { useTimelineUIStore } from "../uiStore";
@@ -156,7 +159,115 @@ export function createTempoLaneMenus(
     await applyTempoLaneEdit(() => deleteSongPitchChange(changeId), null);
   }
 
+  // ── Carril de tono (tempo/PitchLaneOverlay) ──────────────────────────
+  // Cada cambio es audible (transpone sin cambiar la velocidad), rige hasta
+  // el siguiente punto, se oye en todas las vistas y se deshace en un paso.
+  function pitchStatus(semitones: number) {
+    const d = getDeps();
+    d.setStatus(d.t("transport.changesFromHere.pitchApplied", { semitones: formatSemitoneLabel(semitones) }));
+  }
+
+  async function pitchLaneSetSemitones(point: PitchEnvelopePoint, semitones: number) {
+    await applyTempoLaneEdit(
+      () =>
+        point.changeId
+          ? updateSongPitchChange(point.changeId, { semitones })
+          : applySongChangesAt(point.regionStartSeconds, { semitones }),
+      null,
+    );
+    pitchStatus(semitones);
+  }
+
+  async function pitchLaneMovePoint(point: PitchEnvelopePoint, seconds: number, semitones: number | null) {
+    if (!point.changeId) return;
+    const changeId = point.changeId;
+    await applyTempoLaneEdit(() => updateSongPitchChange(changeId, { semitones, startSeconds: seconds }), null);
+  }
+
+  async function pitchLaneInsertPoint(seconds: number, semitones: number) {
+    await applyTempoLaneEdit(() => applySongChangesAt(seconds, { semitones }), null);
+    pitchStatus(semitones);
+  }
+
+  /** «−2 … +2» y «Otro…»: los saltos de tono habituales en un clic. */
+  function semitoneChoices(
+    current: number,
+    regionKey: string | null,
+    apply: (semitones: number) => void,
+  ): ContextMenuAction[] {
+    const d = getDeps();
+    const choices = [-2, -1, 1, 2].map((step) => current + step).filter((value) => value >= -12 && value <= 12);
+    return [
+      ...choices.map((value) => ({
+        label: `${formatSemitoneLabel(value)}${regionKey ? ` (${transposeKey(regionKey, value)})` : ""}`,
+        onSelect: () => apply(value),
+      })),
+      {
+        label: d.t("transport.pitchLane.other"),
+        onSelect: async () => {
+          const raw = (await promptDialog(d.t("transport.pitchLane.prompt"), formatSemitoneLabel(current))) ?? "";
+          const value = Number.parseInt(raw.replace("+", ""), 10);
+          if (Number.isFinite(value) && value >= -12 && value <= 12) apply(value);
+        },
+      },
+    ];
+  }
+
+  function pitchLanePointMenu(point: PitchEnvelopePoint): ContextMenuAction[] {
+    const d = getDeps();
+    const actions = semitoneChoices(point.semitones, point.regionKey, (value) =>
+      void pitchLaneSetSemitones(point, value),
+    );
+    if (point.changeId) {
+      const changeId = point.changeId;
+      actions.push({
+        label: d.t("transport.pitchLane.deletePoint"),
+        onSelect: () => applyTempoLaneEdit(() => deleteSongPitchChange(changeId), null),
+      });
+    }
+    return actions;
+  }
+
+  function pitchLaneEmptyMenu(seconds: number): ContextMenuAction[] {
+    const d = getDeps();
+    const region = (d.songRef.current?.regions ?? []).find(
+      (candidate) => seconds >= candidate.startSeconds && seconds < candidate.endSeconds,
+    );
+    if (!region) {
+      return [{ label: d.t("transport.tempoLane.outsideSong"), disabled: true, onSelect: () => undefined }];
+    }
+    const current = regionTransposeAtView(region, seconds);
+    return [
+      ...semitoneChoices(current, region.key ?? null, (value) => void pitchLaneInsertPoint(seconds, value)).map(
+        (action) => ({ ...action, section: d.t("transport.pitchLane.addFromHere") }),
+      ),
+      {
+        label: d.t("transport.pitchLane.hide"),
+        onSelect: () => useTimelineUIStore.getState().setPitchLaneVisible(false),
+      },
+    ];
+  }
+
+  /** Menú de una sección: subir o bajar el tono desde ella (el coro, p. ej.). */
+  function sectionPitchActions(section: SectionMarkerSummary): ContextMenuAction[] {
+    const d = getDeps();
+    const region = (d.songRef.current?.regions ?? []).find(
+      (candidate) => section.startSeconds >= candidate.startSeconds && section.startSeconds < candidate.endSeconds,
+    );
+    if (!region) return [];
+    const current = regionTransposeAtView(region, section.startSeconds);
+    return semitoneChoices(current, region.key ?? null, (value) =>
+      void pitchLaneInsertPoint(section.startSeconds, value),
+    ).map((action) => ({ ...action, section: d.t("transport.pitchLane.fromSection") }));
+  }
+
   return {
+    pitchLaneSetSemitones,
+    pitchLaneMovePoint,
+    pitchLaneInsertPoint,
+    pitchLanePointMenu,
+    pitchLaneEmptyMenu,
+    sectionPitchActions,
     applyChangesAtCursor,
     deletePitchChange,
     tempoLaneSetBpm,
@@ -165,6 +276,19 @@ export function createTempoLaneMenus(
     tempoLanePointMenu,
     tempoLaneEmptyMenu,
   };
+}
+
+/** La transposición que suena en un instante (segundos de vista). */
+function regionTransposeAtView(
+  region: { transposeSemitones: number; pitchChanges?: { startSeconds: number; semitones: number }[] },
+  seconds: number,
+): number {
+  let semitones = region.transposeSemitones;
+  for (const change of [...(region.pitchChanges ?? [])].sort((a, b) => a.startSeconds - b.startSeconds)) {
+    if (change.startSeconds > seconds + 1e-6) break;
+    semitones = change.semitones;
+  }
+  return semitones;
 }
 
 /** «+2», «-3», «0». */

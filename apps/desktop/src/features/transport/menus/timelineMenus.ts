@@ -415,6 +415,11 @@ export function createTimelineMenus(getDeps: () => TimelineMenuDeps) {
             ui.setTempoLaneVisible(!ui.tempoLaneVisible);
           },
         },
+        {
+          label: t(useTimelineUIStore.getState().pitchLaneVisible ? "transport.pitchLane.hide" : "transport.pitchLane.show"),
+          disabled: !song,
+          onSelect: () => useTimelineUIStore.getState().setPitchLaneVisible(!useTimelineUIStore.getState().pitchLaneVisible),
+        },
       ]),
       {
         label: t("transport.menu.clearTimelineSelection"),
@@ -866,6 +871,7 @@ export function createTimelineMenus(getDeps: () => TimelineMenuDeps) {
     const canEditMarker = Boolean(section);
 
     return [
+      ...tempoLaneMenus.sectionPitchActions(section),
       ...menuSection(t("transport.menu.groups.navigate"), [
         {
           label: t("transport.menu.jumpToMarker"),

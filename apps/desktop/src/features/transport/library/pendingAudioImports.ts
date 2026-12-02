@@ -38,12 +38,16 @@ export type TimelineTrackSummary = TrackSummary & {
   isAutomation?: boolean;
   /** Carril sintético de automatización de tempo (ver tempo/tempoEnvelope). */
   isTempo?: boolean;
+  /** Carril sintético de tono (ver tempo/pitchEnvelope). */
+  isPitch?: boolean;
 };
 
 /** Sentinel id for the synthetic automation track row. Never a real track id. */
 export const AUTOMATION_TRACK_ID = "__automation__";
 /** Fila sintética del carril de automatización de tempo. */
 export const TEMPO_TRACK_ID = "__tempo_automation__";
+/** Fila sintética del carril de tono (transposición por semitonos). */
+export const PITCH_TRACK_ID = "__pitch_automation__";
 
 export type TimelineClipSummary = ClipSummary & {
   isPending?: boolean;
@@ -174,6 +178,16 @@ export function toTempoTrack(name = "Tempo"): TimelineTrackSummary {
     id: TEMPO_TRACK_ID,
     isAutomation: false,
     isTempo: true,
+  };
+}
+
+/** Fila sintética del carril de tono. */
+export function toPitchTrack(name = "Tono"): TimelineTrackSummary {
+  return {
+    ...toAutomationTrack(name),
+    id: PITCH_TRACK_ID,
+    isAutomation: false,
+    isPitch: true,
   };
 }
 

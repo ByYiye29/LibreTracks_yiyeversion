@@ -86,6 +86,27 @@ pub struct TempoMarker {
     pub source_bpm: Option<f64>,
 }
 
+/// El tono audible de una canción: la transposición con la que arranca y sus
+/// cambios de tono (posiciones relativas a su inicio).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PitchMap {
+    pub transpose: i32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<PitchChange>,
+}
+
+impl PitchMap {
+    /// La transposición que suena en `offset`.
+    pub fn transpose_at(&self, offset: f64) -> i32 {
+        self.changes
+            .iter()
+            .filter(|change| change.offset_seconds <= offset + 1e-6)
+            .max_by(|a, b| a.offset_seconds.total_cmp(&b.offset_seconds))
+            .map_or(self.transpose, |change| change.semitones)
+    }
+}
+
 /// Un cambio de tono audible dentro de una canción (ver
 /// `SongRegion::pitch_changes`).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -102,6 +123,14 @@ impl SongRegion {
     /// Transposición que suena en `offset` (segundos de fuente desde el
     /// inicio): la del último cambio de tono en o antes de él, o la de la
     /// canción.
+    /// Su mapa de tono (para capturar el original de un arreglo).
+    pub fn pitch_map(&self) -> PitchMap {
+        PitchMap {
+            transpose: self.transpose_semitones,
+            changes: self.pitch_changes.clone(),
+        }
+    }
+
     pub fn transpose_at(&self, offset: f64) -> i32 {
         self.pitch_changes
             .iter()
@@ -766,6 +795,11 @@ pub struct OriginalSnapshot {
     /// cambios de nota: aplicar un arreglo entonces no toca la nota.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keys: Option<KeyMap>,
+    /// El tono audible de la canción en el original: su transposición y sus
+    /// cambios de tono. Con él cada tramo del arreglo suena con el tono que
+    /// tenía. `None` en los originales capturados antes de existir.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pitch: Option<PitchMap>,
 }
 
 /// Una sección del original: desde una marca de categoría Section hasta la

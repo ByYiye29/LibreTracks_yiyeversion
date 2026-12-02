@@ -99,6 +99,7 @@ fn full_structure() -> SongStructure {
                     mix_scene_id: None,
                 }],
             }],
+            pitch: None,
         },
         sections: vec![
             OriginalSection {

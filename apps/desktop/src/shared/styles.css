@@ -15797,3 +15797,27 @@ html.lt-mobile .lt-setlist-mixer.is-short > .lt-setlist-mixer-header > .lt-setli
   font-size: 12px;
   margin-bottom: 8px;
 }
+
+/* Carril de tono (tempo/PitchLaneOverlay): lila, como los cambios de tono. */
+.lt-track-header.lt-midi-track-header.is-pitch {
+  background: linear-gradient(180deg, rgb(178 140 255 / 0.16) 0%, rgb(178 140 255 / 0.07) 100%);
+  border-right-color: rgb(178 140 255 / 0.28);
+  border-bottom-color: rgb(178 140 255 / 0.22);
+  cursor: default;
+}
+
+.lt-track-header.is-pitch .lt-midi-header-row > .material-symbols-outlined {
+  color: rgb(178 140 255);
+  font-size: 18px;
+}
+
+.lt-track-lane.is-pitch {
+  padding-top: 0;
+  border-top: 1px solid rgb(178 140 255 / 0.2);
+  border-bottom: 1px solid rgb(178 140 255 / 0.2);
+}
+
+.lt-pitch-drag-ghost .lt-tempo-drag-ghost-dot,
+.lt-pitch-drag-ghost .lt-tempo-drag-ghost-label {
+  background: rgb(178 140 255);
+}
