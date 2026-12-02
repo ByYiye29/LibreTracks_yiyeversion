@@ -88,6 +88,7 @@ impl DesktopSession {
     /// `create_section_marker` with the lane chosen: `Some(Cue)` puts a
     /// section kind in the cue lane, for when the spot already has a section
     /// (two sections cannot share it; the UI offers the cue lane instead).
+    #[allow(clippy::too_many_arguments)]
     pub fn create_section_marker_in_lane(
         &mut self,
         start_seconds: f64,
@@ -96,6 +97,33 @@ impl DesktopSession {
         name: Option<String>,
         category_override: Option<MarkerCategory>,
         cue_name: Option<String>,
+        audio: &AudioController,
+    ) -> Result<TransportSnapshot, DesktopError> {
+        self.create_section_marker_with_count(
+            start_seconds,
+            kind,
+            variant,
+            name,
+            category_override,
+            cue_name,
+            None,
+            audio,
+        )
+    }
+
+    /// Como `create_section_marker_in_lane`, con la cuenta de la voz guía ya
+    /// elegida (`Some(true)` con cuenta, `Some(false)` solo el anuncio): un
+    /// solo paso de deshacer.
+    #[allow(clippy::too_many_arguments)]
+    pub fn create_section_marker_with_count(
+        &mut self,
+        start_seconds: f64,
+        kind: Option<MarkerKind>,
+        variant: Option<u8>,
+        name: Option<String>,
+        category_override: Option<MarkerCategory>,
+        cue_name: Option<String>,
+        count_in: Option<bool>,
         audio: &AudioController,
     ) -> Result<TransportSnapshot, DesktopError> {
         let mut song = self
@@ -133,6 +161,7 @@ impl DesktopSession {
                 .filter(|_| kind == MarkerKind::CustomCue)
                 .map(|name| name.trim().to_string())
                 .filter(|name| !name.is_empty()),
+            count_in,
         });
         song.section_markers.sort_by(|left, right| {
             left.start_seconds
@@ -267,6 +296,7 @@ impl DesktopSession {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         };
 
         let region_id = region.id.clone();
@@ -371,6 +401,7 @@ impl DesktopSession {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         };
 
         let region_id = region.id.clone();
@@ -472,6 +503,7 @@ impl DesktopSession {
             key_changes: existing_region.key_changes.clone(),
             pitch_changes: existing_region.pitch_changes.clone(),
             medley: existing_region.medley.clone(),
+            end_action: existing_region.end_action,
         };
         // Los cambios de nota son relativos al inicio: al redimensionar se
         // quedan donde suenan, como el resto del contenido.
@@ -739,6 +771,7 @@ impl DesktopSession {
             key_changes: existing_region.key_changes.clone(),
             pitch_changes: existing_region.pitch_changes.clone(),
             medley: existing_region.medley.clone(),
+            end_action: existing_region.end_action,
         };
 
         // Same rebuild flow as update_song_region: drop the old copy
@@ -1559,6 +1592,7 @@ impl DesktopSession {
             structure: None,
             pitch_changes: right_pitch,
             medley: region.medley.clone(),
+            end_action: region.end_action,
         };
         // Left half: shrink the original region's end to the cut.
         song.regions[region_index].end_seconds = split_seconds;
@@ -1707,6 +1741,33 @@ impl DesktopSession {
 
         self.persist_song_update(song, audio, AudioChangeImpact::MixerOnly, true)?;
 
+        Ok(self.snapshot())
+    }
+
+    /// La cuenta de la voz guía en una marca: `Some(true)` con cuenta,
+    /// `Some(false)` solo el anuncio, `None` la de siempre.
+    pub fn set_section_marker_count_in(
+        &mut self,
+        section_id: &str,
+        count_in: Option<bool>,
+        audio: &AudioController,
+    ) -> Result<TransportSnapshot, DesktopError> {
+        let mut song = self
+            .engine
+            .song()
+            .cloned()
+            .ok_or(DesktopError::NoSongLoaded)?;
+        let marker = song
+            .section_markers
+            .iter_mut()
+            .find(|section| section.id == section_id)
+            .ok_or_else(|| DesktopError::SectionNotFound(section_id.to_string()))?;
+        if marker.count_in == count_in {
+            return Ok(self.snapshot());
+        }
+        marker.count_in = count_in;
+        audio.update_live_section_markers(&song)?;
+        self.persist_song_update(song, audio, AudioChangeImpact::MixerOnly, true)?;
         Ok(self.snapshot())
     }
 

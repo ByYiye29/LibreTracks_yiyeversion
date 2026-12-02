@@ -25,6 +25,7 @@ import { clientToZoomedCoords } from "../../../shared/uiZoom";
 import { songSettingsSubmenus } from "../songs/songSubmenus";
 import { lyricsSongMenuItems } from "../../lyrics/lyricsSongMenu";
 import { medleyMenuItems } from "../medley/medleyMenus";
+import { songEndActionMenuItems } from "../songs/songEndAction";
 import { chartSourceSongMenuItems } from "../../chartSources/chartSourceSongMenu";
 import { createAutomationMenus } from "./automationMenus";
 import { createTempoLaneMenus } from "./tempoLaneMenus";
@@ -619,6 +620,15 @@ export function createTimelineMenus(getDeps: () => TimelineMenuDeps) {
           onSelect: () => openStructureEditor(region.id),
         },
         ...medleyMenuItems(region, (d.songRef.current ?? d.song)?.regions ?? [], t),
+        {
+          label: t("performanceView.endAction.title"),
+          onSelect: () => {
+            const next = bumpContextMenuPosition();
+            const items = songEndActionMenuItems(region, d.appSettings, t, d.applyPlaybackSnapshot);
+            const actions = items.map((item) => ({ ...item, onSelect: () => void d.runAction(async () => void (await item.onSelect())) }));
+            d.setContextMenu({ ...next, title: t("performanceView.endAction.title"), actions });
+          },
+        },
         ...lyricsSongMenuItems(region, t),
         ...chartSourceSongMenuItems(region, t),
         {
@@ -853,6 +863,7 @@ export function createTimelineMenus(getDeps: () => TimelineMenuDeps) {
     openCreateSectionKindMenu,
     openCreateCueKindMenu,
     openMarkerKindMenu,
+    openMarkerCountMenu,
   } = createMarkerKindMenus(getDeps, bumpContextMenuPosition);
   const { folderActions } = createTrackFolderMenus(
     getDeps,
@@ -923,6 +934,8 @@ export function createTimelineMenus(getDeps: () => TimelineMenuDeps) {
           disabled: !canEditMarker,
           onSelect: () => openMarkerKindMenu(section),
         },
+        // La voz guía: anuncio con cuenta (1, 2, 3, 4) o solo el anuncio.
+        { label: t("transport.markerCount.title"), disabled: !canEditMarker, onSelect: () => openMarkerCountMenu(section) },
         // Colour is only user-editable for Custom markers — typed sections/cues
         // take their colour from the kind palette.
         ...(markerKindCategory(section.kind) === "section" &&

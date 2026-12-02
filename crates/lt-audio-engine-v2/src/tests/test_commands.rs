@@ -242,6 +242,7 @@ fn set_song_markers_round_trip() {
             variant: 0,
             category_override: None,
             custom_cue: None,
+            count_in: -1,
         }],
     };
     let json = serde_json::to_string(&cmd).unwrap();
@@ -373,6 +374,7 @@ fn set_song_timeline_window_round_trip() {
             fade_out_frames: 0,
             voice_guide_count_style: -1,
             flows_into_next: false,
+            end_action: -1,
         }],
         markers: vec![MarkerUpdate {
             id: "section_a".into(),
@@ -382,6 +384,7 @@ fn set_song_timeline_window_round_trip() {
             variant: 0,
             category_override: None,
             custom_cue: None,
+            count_in: -1,
         }],
         bpm: 111.0,
         beats_per_bar: 4,
@@ -836,6 +839,7 @@ fn set_song_regions_round_trips_region_updates() {
             fade_out_frames: 9_600,
             voice_guide_count_style: 1,
             flows_into_next: false,
+            end_action: -1,
         }],
     };
     assert_eq!(round_trip_type(&cmd), "SetSongRegions");
@@ -1033,6 +1037,7 @@ fn region_update_carries_warp_segments_only_when_present() {
         fade_out_frames: 0,
         voice_guide_count_style: -1,
         flows_into_next: false,
+            end_action: -1,
     };
     // Sin automatización no se escribe: el motor sigue con su ritmo único.
     let json = serde_json::to_value(&region).unwrap();

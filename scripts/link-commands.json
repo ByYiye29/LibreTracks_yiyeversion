@@ -250,6 +250,8 @@
     "set_song_click_tempo_at",
     "create_medley",
     "set_songs_medley",
+    "set_song_end_action",
+    "set_section_marker_count_in",
     "set_song_region_info",
     "delete_song_pitch_change",
     "update_song_pitch_change",

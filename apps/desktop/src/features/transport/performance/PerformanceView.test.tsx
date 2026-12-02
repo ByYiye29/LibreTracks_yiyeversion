@@ -152,4 +152,81 @@ describe("rejilla de los carriles de Performance", () => {
     act(() => useTimelineUIStore.getState().setSnapEnabled(false));
     expect(snapPerformanceSeconds(song, 10.23, 200)).toBe(10.23);
   });
+
+  it("cada canción lleva su «Al terminar»: lo heredado, lo elegido y el medley", () => {
+    const openMenu = vi.fn();
+    const base = props();
+    const regions = [
+      testRegion("song-1", { name: "Primera" }),
+      testRegion("song-2", { name: "Segunda", startSeconds: 60, endSeconds: 120, endAction: "stop" }),
+      testRegion("song-3", { name: "Tercera", startSeconds: 120, endSeconds: 180, flowsIntoNext: true }),
+    ];
+    const { container } = render(
+      <PerformanceView
+        {...base}
+        regions={regions}
+        menus={{ ...(base.menus as object), openMenu } as never}
+        layoutClass="wide"
+      />,
+    );
+    const buttons = [...container.querySelectorAll<HTMLElement>(".lt-performance-end-action")];
+    expect(buttons.map((button) => button.dataset.endAction)).toEqual(["continue", "stop", "medley"]);
+    expect(buttons[0].classList.contains("is-default")).toBe(true);
+    expect(buttons[1].classList.contains("is-default")).toBe(false);
+    fireEvent.click(buttons[1]);
+    const [, title, actions] = openMenu.mock.calls[0];
+    expect(title).toBe("performanceView.endAction.title");
+    expect(actions.map((action: { label: string }) => action.label)).toEqual([
+      "performanceView.endAction.continue",
+      "performanceView.endAction.stop ✓",
+      "performanceView.endAction.vamp",
+      "performanceView.endAction.default",
+    ]);
+  });
+
+  it("«Añadir canción» ofrece el paquete (.ltpkg/.zip) y el proyecto de Ableton", () => {
+    const openMenu = vi.fn();
+    const onImportSongPackageFromDialog = vi.fn();
+    const onImportExternalProject = vi.fn();
+    const base = props();
+    render(
+      <PerformanceView
+        {...base}
+        menus={{ ...(base.menus as object), openMenu } as never}
+        onImportSongPackageFromDialog={onImportSongPackageFromDialog}
+        onImportExternalProject={onImportExternalProject}
+        layoutClass="wide"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /performanceView.setlist.addSong/ }));
+    const [, , actions] = openMenu.mock.calls[0];
+    actions[0].onSelect();
+    actions[1].onSelect();
+    expect(onImportSongPackageFromDialog).toHaveBeenCalled();
+    expect(onImportExternalProject).toHaveBeenCalled();
+  });
+
+  it("el botón de marcador pone sección o aviso en el cabezal, en la rejilla", () => {
+    const openMenu = vi.fn();
+    const openCreateSectionKindMenu = vi.fn();
+    const openCreateCueKindMenu = vi.fn();
+    const base = props();
+    const performance = { ...base.performance, positionSecondsRef: { current: 10.1 } };
+    render(
+      <PerformanceView
+        {...base}
+        performance={performance}
+        menus={{ ...(base.menus as object), openMenu, openCreateSectionKindMenu, openCreateCueKindMenu } as never}
+        layoutClass="wide"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /performanceView.marker.add/ }));
+    const [, , actions] = openMenu.mock.calls[0];
+    actions[0].onSelect();
+    actions[1].onSelect();
+    const expected = snapPerformanceSeconds(base.performance.song, 10.1, (600 * 1) / 60);
+    expect(openCreateSectionKindMenu).toHaveBeenCalledWith(expected);
+    expect(openCreateCueKindMenu).toHaveBeenCalledWith(expected);
+    expect(expected).not.toBe(10.1);
+  });
 });

@@ -228,6 +228,10 @@ struct Marker {
     MarkerCategoryOverride category_override = MarkerCategoryOverride::Inherit;
     // Solo con kind == CustomCue: el nombre del WAV (sin extensión) que dice.
     std::string custom_cue;
+    // La cuenta de la voz guía en esta marca: -1 = la de siempre (las
+    // secciones cuentan, los avisos no), 0 = solo el anuncio, 1 = anuncio y
+    // cuenta (1, 2, 3, 4) hasta la marca.
+    int count_in = -1;
 
     // Whether this marker behaves as a dynamic cue: the lane the user dragged it
     // into wins, falling back to what its kind implies. Every count-in /
@@ -306,6 +310,10 @@ struct Region {
     // La canción sigue de corrido en la siguiente (forma un medley con ella):
     // «pausa al final de la canción» y el vamp entre canciones no paran aquí.
     bool flows_into_next = false;
+    // Qué pasa al terminar esta canción (elegido en su lista): -1 = lo que
+    // digan los ajustes globales, 0 = sigue con la siguiente, 1 = se detiene,
+    // 2 = vamp (se detiene y el clic sigue hasta tocar la siguiente).
+    int end_action = -1;
 };
 
 // ---------------------------------------------------------------------------

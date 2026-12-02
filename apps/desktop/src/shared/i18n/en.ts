@@ -908,6 +908,13 @@ const en = {
       midiLearnLearn: "Learn",
       midiLearnListeningShort: "Listening",
     },
+    markerCount: {
+      title: "Voice guide count…",
+      withCount: "With count (1, 2, 3, 4)",
+      only: "Announcement only, no count",
+      defaultCue: "Default (cues don't count)",
+      defaultSection: "Default (sections count)",
+    },
     markerCollision: {
       askCue: "Two section markers can't share a spot. Do you want to add it as a cue?",
     },
@@ -3494,6 +3501,24 @@ const en = {
       empty: "No songs yet.",
       play: "Play {{name}}",
       menu: "{{name}} menu",
+      addSong: "Add song",
+      addPackage: "LibreTracks package (.ltpkg or .zip)…",
+      addExternal: "Ableton or Reaper project (.als, .rpp)…",
+    },
+    marker: {
+      add: "Marker",
+      title: "Add at the playhead (on the grid)",
+      section: "Section…",
+      cue: "Cue…",
+    },
+    endAction: {
+      button: "When {{name}} ends: {{action}}",
+      title: "When the song ends",
+      default: "As in Settings ({{action}})",
+      continue: "Continue to the next",
+      stop: "Stop at the end",
+      vamp: "Vamp: click and pad keep going",
+      medley: "In a medley: flows into the next",
     },
   },
   liveView: {

@@ -1162,6 +1162,7 @@ mod tests {
                 structure: None,
                 pitch_changes: Vec::new(),
                 medley: None,
+                end_action: None,
             }],
             tracks: vec![
                 Track {
@@ -1304,6 +1305,7 @@ mod tests {
                     color: None,
                     category_override: None,
                     cue_name: None,
+                    count_in: None,
                 },
                 Marker {
                     id: "section_break".into(),
@@ -1315,6 +1317,7 @@ mod tests {
                     color: None,
                     category_override: None,
                     cue_name: None,
+                    count_in: None,
                 },
                 Marker {
                     id: "section_outro".into(),
@@ -1326,6 +1329,7 @@ mod tests {
                     color: None,
                     category_override: None,
                     cue_name: None,
+                    count_in: None,
                 },
             ],
         }
@@ -1378,6 +1382,7 @@ mod tests {
                     structure: None,
                     pitch_changes: Vec::new(),
                     medley: None,
+                    end_action: None,
                 },
                 SongRegion {
                     drum_loop: None,
@@ -1399,6 +1404,7 @@ mod tests {
                     structure: None,
                     pitch_changes: Vec::new(),
                     medley: None,
+                    end_action: None,
                 },
                 SongRegion {
                     drum_loop: None,
@@ -1420,6 +1426,7 @@ mod tests {
                     structure: None,
                     pitch_changes: Vec::new(),
                     medley: None,
+                    end_action: None,
                 },
             ],
             tracks: vec![Track {
@@ -1506,6 +1513,7 @@ mod tests {
                     color: None,
                     category_override: None,
                     cue_name: None,
+                    count_in: None,
                 },
                 Marker {
                     id: "section_outro".into(),
@@ -1517,6 +1525,7 @@ mod tests {
                     color: None,
                     category_override: None,
                     cue_name: None,
+                    count_in: None,
                 },
             ],
         }
@@ -1859,6 +1868,7 @@ mod tests {
             color: None,
             category_override: None,
             cue_name: None,
+            count_in: None,
         }];
 
         let mut engine = AudioEngine::new();
@@ -1911,6 +1921,7 @@ mod tests {
             color: None,
             category_override: None,
             cue_name: None,
+            count_in: None,
         }];
 
         let mut engine = AudioEngine::new();
@@ -1955,6 +1966,7 @@ mod tests {
             color: None,
             category_override: None,
             cue_name: None,
+            count_in: None,
         }];
 
         let mut engine = AudioEngine::new();
@@ -1998,6 +2010,7 @@ mod tests {
             color: None,
             category_override: None,
             cue_name: None,
+            count_in: None,
         }];
 
         let mut engine = AudioEngine::new();
@@ -2248,6 +2261,7 @@ mod tests {
             color: None,
             category_override: None,
             cue_name: None,
+            count_in: None,
         }];
 
         let mut engine = AudioEngine::new();

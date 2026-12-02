@@ -178,6 +178,7 @@ pub(super) fn apply_sections_to_song(
                 .category_override
                 .filter(|lane| *lane != section.kind.category()),
                 cue_name: None,
+                count_in: None,
         };
         // Two markers on one spot of a lane fail validation ("markers are out
         // of order") and the whole analysis with them: the first one stays.

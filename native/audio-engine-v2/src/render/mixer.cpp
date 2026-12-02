@@ -1290,7 +1290,8 @@ void Mixer::render(float** output_channels,
             fade_.process(fade_channels, num_channels, post_frames);
         }
         fade_processed_in_split = true;
-    } else if (const auto pause_frame = song_end_pause_frame(session.get(), num_frames)) {
+    } else if (const auto song_end = song_end_pause_frame(session.get(), num_frames)) {
+        const auto pause_frame = std::optional<Frame>(song_end->frame);
         // "Pause at song end": render up to the frame the song ends on, then
         // pause there. The rest of the block stays silent, and the same
         // crossfade a jump uses ramps the last rendered sample down to it so
@@ -1305,7 +1306,7 @@ void Mixer::render(float** output_channels,
         clock_->pause();
         song_end_pause_count_.fetch_add(1, std::memory_order_relaxed);
         fade_.trigger_crossfade();
-        if (song_gap_vamp_enabled_.load(std::memory_order_relaxed)) {
+        if (song_end->vamp) {
             // Freeze the click of the song that just ended (its last frame,
             // so a tempo change on the next song's first frame is not taken)
             // and keep it running from the end frame on.
@@ -2280,12 +2281,12 @@ void Mixer::render_song_gap_vamp(float** output_channels,
     song_gap_vamp_frame_ += num_frames;
 }
 
-std::optional<Frame> Mixer::song_end_pause_frame(const Session* session,
-                                                 int num_frames) const noexcept {
-    if (!session || num_frames <= 0
-        || (!pause_at_song_end_.load(std::memory_order_relaxed)
-            && !song_gap_vamp_enabled_.load(std::memory_order_relaxed)))
+std::optional<Mixer::SongEndPause> Mixer::song_end_pause_frame(const Session* session,
+                                                               int num_frames) const noexcept {
+    if (!session || num_frames <= 0)
         return std::nullopt;
+    const bool global_pause = pause_at_song_end_.load(std::memory_order_relaxed);
+    const bool global_vamp = song_gap_vamp_enabled_.load(std::memory_order_relaxed);
     const auto position = clock_->position();
     if (position.state != TransportState::Playing || clock_->pending_start())
         return std::nullopt;
@@ -2300,14 +2301,24 @@ std::optional<Frame> Mixer::song_end_pause_frame(const Session* session,
     // of pausing again on the spot.
     const Frame cur = position.frame;
     const Frame block_end = cur + num_frames;
-    std::optional<Frame> earliest;
+    std::optional<SongEndPause> earliest;
     for (const auto& song : session->songs) {
         for (const auto& region : song.regions) {
             // Dentro de un medley la canción sigue de corrido en la siguiente.
             if (region.flows_into_next) continue;
+            // Lo elegido para esta canción manda; sin elección, los ajustes globales.
+            bool pause = global_pause || global_vamp;
+            bool vamp = global_vamp;
+            switch (region.end_action) {
+                case 0: pause = false; vamp = false; break;   // sigue
+                case 1: pause = true;  vamp = false; break;   // se detiene
+                case 2: pause = true;  vamp = true;  break;   // vamp
+                default: break;
+            }
+            if (!pause) continue;
             if (region.end_frame > cur && region.end_frame <= block_end
-                && (!earliest || region.end_frame < *earliest))
-                earliest = region.end_frame;
+                && (!earliest || region.end_frame < earliest->frame))
+                earliest = SongEndPause{region.end_frame, vamp};
         }
     }
     return earliest;

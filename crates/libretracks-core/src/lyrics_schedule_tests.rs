@@ -26,6 +26,7 @@ fn marker(id: &str, kind: MarkerKind, variant: Option<u8>, start: f64) -> Marker
         color: None,
         category_override: None,
         cue_name: None,
+        count_in: None,
     }
 }
 
@@ -50,6 +51,7 @@ fn region(id: &str, start: f64, end: f64, lyrics: Option<RegionLyrics>) -> SongR
         structure: None,
         pitch_changes: Vec::new(),
         medley: None,
+        end_action: None,
     }
 }
 

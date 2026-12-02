@@ -7630,7 +7630,8 @@ export function TransportPanelContent() {
 
                   {viewMode === "performance" && songBindings && performanceBindings ? (
                     <PerformanceView {...songBindings} performance={performanceBindings} menus={timelineMenus}
-                      tempoLaneActions={tempoLaneActions} pitchLaneActions={pitchLaneActions} />
+                      tempoLaneActions={tempoLaneActions} pitchLaneActions={pitchLaneActions} onImportExternalProject={handleImportExternalProjectClick}
+                      onImportSongPackageFromDialog={() => void importSongWithChoice(songViewHandlers.importSongPackageFromDialog)} />
                   ) : null}
                   {viewMode === "live" && performanceBindings ? (
                     <LivePerformanceView

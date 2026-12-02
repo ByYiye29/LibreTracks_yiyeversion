@@ -1429,6 +1429,7 @@ export const testDesktopApiMock = {
   listUnusedLibraryAssets: async () => [] as Array<{ filePath: string; sizeBytes: number }>,
   deleteUnusedLibraryAssets: async () => ({ deleted: 0, freedBytes: 0 }),
   setSongsMedley: async () => clone(buildSnapshot()),
+  setSongEndAction: async () => clone(buildSnapshot()),
   setSongRegionInfo: async () => clone(buildSnapshot()),
   deleteSongPitchChange: async () => clone(buildSnapshot()),
   updateSongPitchChange: async () => clone(buildSnapshot()),

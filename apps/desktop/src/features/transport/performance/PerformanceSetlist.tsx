@@ -4,6 +4,7 @@ import { formatBpm, regionEffectiveKey, type SongRegionSummary } from "@libretra
 
 import { useNetworkPermissions } from "../../network/useNetworkPermissions";
 import { activateSetlistSong } from "../setlist/setlistActivation";
+import { effectiveSongEnd, SONG_END_ICONS, songEndLabel } from "../songs/songEndAction";
 import type { SongViewBindings } from "../songs/songViewBindings";
 
 export type PerformanceSetlistProps = Pick<
@@ -15,10 +16,13 @@ export type PerformanceSetlistProps = Pick<
   | "onSelectRegion"
   | "onCueSong"
   | "onPlaySong"
+  | "appSettings"
 > & {
   /** La canción que la vista muestra (seleccionada o sonando). */
   shownRegionId: string | null;
   onSongMenu: (event: ReactMouseEvent<HTMLElement>, regionId: string) => void;
+  /** «Al terminar»: seguir, detenerse, vamp o lo de Ajustes (medley: sigue). */
+  onEndActionMenu: (event: ReactMouseEvent<HTMLElement>, regionId: string) => void;
 };
 
 /**
@@ -36,6 +40,8 @@ export function PerformanceSetlist({
   onPlaySong,
   shownRegionId,
   onSongMenu,
+  onEndActionMenu,
+  appSettings,
 }: PerformanceSetlistProps) {
   const { t } = useTranslation();
   const { canControl } = useNetworkPermissions();
@@ -58,6 +64,11 @@ export function PerformanceSetlist({
         ]
           .filter(Boolean)
           .join(" ");
+        const end = effectiveSongEnd(region, appSettings);
+        const endLabel = t("performanceView.endAction.button", {
+          name: region.name,
+          action: songEndLabel(end.action, t),
+        });
         return (
           <li key={region.id} className={classes} onContextMenu={(event) => {
             event.preventDefault();
@@ -74,6 +85,16 @@ export function PerformanceSetlist({
                 <span className="lt-performance-song-name">{region.name}</span>
                 {details ? <span className="lt-performance-song-details">{details}</span> : null}
               </span>
+            </button>
+            <button
+              type="button"
+              className={`lt-performance-icon-button lt-performance-end-action is-${end.action}${end.isDefault ? " is-default" : ""}`}
+              aria-label={endLabel}
+              title={endLabel}
+              data-end-action={end.action}
+              onClick={(event) => onEndActionMenu(event, region.id)}
+            >
+              <span className="material-symbols-outlined" aria-hidden="true">{SONG_END_ICONS[end.action]}</span>
             </button>
             <button
               type="button"

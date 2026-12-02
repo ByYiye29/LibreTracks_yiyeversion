@@ -1109,6 +1109,7 @@ impl AudioController {
                     ),
                     voice_guide_count_style: region_voice_guide_count_style(region.0),
                     flows_into_next: libretracks_core::medley::flows_into_next(song, region.0),
+                    end_action: region_end_action_code(region.0),
                 })
                 .collect();
             engine.send_command(&EngineCommand::SetSongRegions {
@@ -1145,6 +1146,11 @@ impl AudioController {
                     variant: marker.0.variant.unwrap_or(0) as i32,
                     category_override: marker.0.category_override.map(marker_category_token),
                     custom_cue: engine_custom_cue(marker.0),
+                    count_in: match marker.0.count_in {
+                        None => -1,
+                        Some(false) => 0,
+                        Some(true) => 1,
+                    },
                 })
                 .collect();
             engine.send_command(&EngineCommand::SetSongMarkers {
@@ -1247,6 +1253,7 @@ impl AudioController {
                     ),
                     voice_guide_count_style: region_voice_guide_count_style(region.0),
                     flows_into_next: libretracks_core::medley::flows_into_next(song, region.0),
+                    end_action: region_end_action_code(region.0),
                 })
                 .collect();
             let markers = song
@@ -1261,6 +1268,11 @@ impl AudioController {
                     variant: marker.0.variant.unwrap_or(0) as i32,
                     category_override: marker.0.category_override.map(marker_category_token),
                     custom_cue: engine_custom_cue(marker.0),
+                    count_in: match marker.0.count_in {
+                        None => -1,
+                        Some(false) => 0,
+                        Some(true) => 1,
+                    },
                 })
                 .collect();
             let (beats_per_bar, beat_unit) = parse_engine_time_signature(&song.time_signature)?;
@@ -1440,6 +1452,7 @@ impl AudioController {
                     ),
                     voice_guide_count_style: region_voice_guide_count_style(region.0),
                     flows_into_next: libretracks_core::medley::flows_into_next(song, region.0),
+                    end_action: region_end_action_code(region.0),
                 })
                 .collect();
             let markers = song
@@ -1454,6 +1467,11 @@ impl AudioController {
                     variant: marker.0.variant.unwrap_or(0) as i32,
                     category_override: marker.0.category_override.map(marker_category_token),
                     custom_cue: engine_custom_cue(marker.0),
+                    count_in: match marker.0.count_in {
+                        None => -1,
+                        Some(false) => 0,
+                        Some(true) => 1,
+                    },
                 })
                 .collect();
             let (beats_per_bar, beat_unit) = parse_engine_time_signature(&song.time_signature)?;
@@ -4188,6 +4206,17 @@ fn marker_category_token(category: MarkerCategory) -> String {
 
 /// The song's own voice-guide count style for the engine, or -1 to follow the
 /// global setting (`SetVoiceGuideConfig::count_style`).
+/// El final elegido para la canción, como lo entiende el motor (ver
+/// `RegionUpdate::end_action`).
+fn region_end_action_code(region: &libretracks_core::SongRegion) -> i32 {
+    match region.end_action {
+        None => -1,
+        Some(libretracks_core::SongEndAction::Continue) => 0,
+        Some(libretracks_core::SongEndAction::Stop) => 1,
+        Some(libretracks_core::SongEndAction::Vamp) => 2,
+    }
+}
+
 fn region_voice_guide_count_style(region: &libretracks_core::SongRegion) -> i32 {
     region
         .voice_guide_count_style

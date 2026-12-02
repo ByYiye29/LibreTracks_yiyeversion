@@ -276,6 +276,11 @@ Result<Session> session_from_project_json(const std::string& project_json,
                     marker.kind = marker_kind_from_string(jm.value("kind", ""));
                     marker.variant = jm.value("variant", 0);
                     marker.custom_cue = value_any<std::string>(jm, "custom_cue", "cueName", std::string{});
+                    // Cuenta propia de la marca (Marker.countIn: true/false/ausente).
+                    if (const auto it = jm.find("countIn"); it != jm.end() && it->is_boolean())
+                        marker.count_in = it->get<bool>() ? 1 : 0;
+                    else if (const auto it2 = jm.find("count_in"); it2 != jm.end() && it2->is_boolean())
+                        marker.count_in = it2->get<bool>() ? 1 : 0;
                     // Lane the user dragged the marker into. This path loads a
                     // whole session (LoadSession), so the JSON is the session
                     // document's camelCase — not the snake_case the realtime
@@ -449,6 +454,15 @@ Result<Session> session_from_project_json(const std::string& project_json,
                     region.voice_guide_count_style = voice_guide_count_style_token(
                         value_any<std::string>(jr, "voice_guide_count_style",
                                                "voiceGuideCountStyle", std::string{}));
+                    // Qué pasa al terminar la canción (SongRegion.endAction).
+                    {
+                        const std::string action = value_any<std::string>(
+                            jr, "end_action", "endAction", std::string{});
+                        region.end_action = action == "continue" ? 0
+                                          : action == "stop"     ? 1
+                                          : action == "vamp"     ? 2
+                                                                 : -1;
+                    }
                     // Only add the region if end_frame > start_frame (otherwise it is malformed
                     // and would never match in resolve_region_transpose).
                     if (region.end_frame > region.start_frame) {

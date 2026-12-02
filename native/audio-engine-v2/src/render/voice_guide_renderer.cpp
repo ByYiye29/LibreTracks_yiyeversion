@@ -618,7 +618,8 @@ const Marker* VoiceGuideRenderer::upcoming_marker(const Song* song, Frame frame)
     const Marker* best = nullptr;
     for (const auto& marker : song->markers) {
         if (marker.kind == MarkerKind::Custom) continue;       // no recording
-        if (marker.is_cue()) continue;                         // cues aren't downbeat targets
+        // Los avisos no son destinos de cuenta, salvo uno marcado «con cuenta».
+        if (marker.is_cue() && marker.count_in != 1) continue;
         if (marker.frame < frame) continue;
         if (!best || marker.frame < best->frame) best = &marker;
     }
@@ -630,6 +631,7 @@ const Marker* VoiceGuideRenderer::upcoming_cue(const Song* song, Frame frame) no
     const Marker* best = nullptr;
     for (const auto& marker : song->markers) {
         if (!marker.is_cue()) continue;
+        if (marker.count_in == 1) continue;                    // se anuncia con su cuenta
         if (marker.frame < frame) continue;
         if (!best || marker.frame < best->frame) best = &marker;
     }
@@ -766,8 +768,9 @@ void VoiceGuideRenderer::render(float** output_channels,
                 };
                 // Frames between the start of the count and the downbeat. With
                 // the count off only the name plays, at the plain lead distance.
-                auto lead_span_for = [&](VoiceGuideCountStyle style, Frame target) {
-                    const int bars = count_in
+                auto lead_span_for = [&](VoiceGuideCountStyle style, Frame target,
+                                         bool with_count = true) {
+                    const int bars = count_in && with_count
                         ? voice_guide_count_span_bars(style, lead_bars)
                         : lead_bars;
                     return target - frame_before(target, beats_per_bar * bars);
@@ -819,8 +822,11 @@ void VoiceGuideRenderer::render(float** output_channels,
                 // happen to share this block fire on their own frames.
                 auto announce_target =
                     [&](Frame target_frame, MarkerKind kind, int variant,
-                        Frame cue_anchor_frame, bool is_jump) {
+                        Frame cue_anchor_frame, bool is_jump,
+                        const Marker* own = nullptr) {
                         if (target_frame <= abs_frame) return;
+                        // La marca puede pedir solo el anuncio (sin cuenta).
+                        const bool with_count = count_in && !(own && own->count_in == 0);
 
                         // Layout (no overlap — Playback-style):
                         //   count bar  = the `lead_bars` bars immediately before
@@ -840,7 +846,7 @@ void VoiceGuideRenderer::render(float** output_channels,
                         // The count style follows the DESTINATION's song (for a
                         // jump, where you land, not where the trigger sits).
                         const VoiceGuideCountStyle style = style_for(cue_anchor_frame);
-                        const Frame lead_span = lead_span_for(style, target_frame);
+                        const Frame lead_span = lead_span_for(style, target_frame, with_count);
                         const Frame count_bar_start = target_frame - lead_span;
                         const Frame cue_window_start = cue_anchor_frame - lead_span;
 
@@ -859,6 +865,8 @@ void VoiceGuideRenderer::render(float** output_channels,
                             // A count sits on its own beat: it is never moved
                             // into a lead-in (see the loose-cue pass).
                             if (cue.kind == MarkerKind::Count) continue;
+                            // Un aviso con cuenta propia se anuncia en su sitio.
+                            if (cue.count_in == 1 || &cue == own) continue;
                             if (cue.frame < cue_window_start || cue.frame > cue_anchor_frame)
                                 continue;
                             const VoiceGuideClip* clip = bank->cue_for_marker(cue);
@@ -886,7 +894,11 @@ void VoiceGuideRenderer::render(float** output_channels,
                         // (abs_frame is monotonic), so no scalar guard is needed to
                         // fire-once. We still record the latest chained marker frame
                         // for the loose-cue path's belt-and-suspenders dedup.
-                        const VoiceGuideClip* section = bank->section_for(kind, variant);
+                        // Un aviso (también uno personalizado) dice su grabación.
+                        const VoiceGuideClip* section =
+                            own && (own->is_cue() || own->kind == MarkerKind::CustomCue)
+                                ? bank->cue_for_marker(*own)
+                                : bank->section_for(kind, variant);
                         Frame announcement_frames = section
                             ? static_cast<Frame>(section->samples.size()) : 0;
                         for (int index = 0; index < chained_count; ++index)
@@ -949,7 +961,7 @@ void VoiceGuideRenderer::render(float** output_channels,
                         // beat "1..N" (Full), a half-note bar first ("1 . 2 . |
                         // 1 2 3 4") or the whole count at half speed. Always
                         // plays only after the section and chained cues finish.
-                        if (count_in) {
+                        if (with_count) {
                             const int lead_beats =
                                 beats_per_bar * voice_guide_count_span_bars(style, lead_bars);
                             const bool in_ramp = tempo_span_at(song, target_frame - 1).is_ramp();
@@ -1009,7 +1021,7 @@ void VoiceGuideRenderer::render(float** output_channels,
                 if (!jumps_only && marker && marker_frame > abs_frame
                     && marker_frame != jump_frame && !marker_unreachable) {
                     announce_target(marker_frame, marker->kind, marker->variant,
-                                    marker_frame, /*is_jump=*/false);
+                                    marker_frame, /*is_jump=*/false, marker);
                 }
 
                 // Loose dynamic cues: a cue that is NOT inside the lead window of

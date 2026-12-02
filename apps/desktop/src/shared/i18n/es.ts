@@ -921,6 +921,13 @@ const es = {
       midiLearnLearn: "Aprender",
       midiLearnListeningShort: "Escuchando",
     },
+    markerCount: {
+      title: "Cuenta de la voz guía…",
+      withCount: "Con cuenta (1, 2, 3, 4)",
+      only: "Solo el anuncio, sin cuenta",
+      defaultCue: "Por defecto (los avisos no cuentan)",
+      defaultSection: "Por defecto (las secciones cuentan)",
+    },
     markerCollision: {
       askCue:
         "No se pueden poner dos marcas de sección juntas. ¿Quieres ponerla como aviso?",
@@ -3526,6 +3533,24 @@ const es = {
       empty: "Aún no hay canciones.",
       play: "Tocar {{name}}",
       menu: "Menú de {{name}}",
+      addSong: "Añadir canción",
+      addPackage: "Paquete LibreTracks (.ltpkg o .zip)…",
+      addExternal: "Proyecto de Ableton o Reaper (.als, .rpp)…",
+    },
+    marker: {
+      add: "Marcador",
+      title: "Añadir en el cabezal (según la rejilla)",
+      section: "Sección…",
+      cue: "Aviso…",
+    },
+    endAction: {
+      button: "Al terminar {{name}}: {{action}}",
+      title: "Al terminar la canción",
+      default: "Como en Ajustes ({{action}})",
+      continue: "Seguir con la siguiente",
+      stop: "Detenerse al final",
+      vamp: "Vamp: el clic y el pad siguen",
+      medley: "En medley: pasa a la siguiente sin cortar",
     },
   },
   liveView: {

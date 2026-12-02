@@ -35,6 +35,7 @@ fn region(id: &str, start: f64, end: f64) -> SongRegion {
         structure: None,
         pitch_changes: Vec::new(),
         medley: None,
+        end_action: None,
     }
 }
 
@@ -186,6 +187,7 @@ fn marker(id: &str, start: f64) -> Marker {
         color: None,
         category_override: None,
         cue_name: None,
+        count_in: None,
     }
 }
 

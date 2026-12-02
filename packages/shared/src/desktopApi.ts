@@ -59,6 +59,7 @@ import type {
   TrackKind,
   TransportLifecycleEvent,
   SongChart,
+  SongEndAction,
   TransportSnapshot,
   VideoClipProps,
   VideoCalibrationGrid,
@@ -1289,6 +1290,11 @@ export async function createMedley(plan: MedleyInput): Promise<TransportSnapshot
 }
 
 /** Pone (o quita, con `null`) el medley de varias canciones. */
+/** What happens when a song ends (`null` = the global settings). */
+export async function setSongEndAction(regionId: string, action: SongEndAction | null): Promise<TransportSnapshot> {
+  return invokeCommand<TransportSnapshot>("set_song_end_action", { regionId, action });
+}
+
 export async function setSongsMedley(regionIds: string[], name: string | null): Promise<TransportSnapshot> {
   return invokeCommand<TransportSnapshot>("set_songs_medley", { regionIds, name });
 }
@@ -3012,6 +3018,8 @@ export async function createSectionMarker(
     categoryOverride?: MarkerCategory | null;
     /** Anuncio personalizado (`kind: "custom_cue"`): el nombre de su WAV. */
     cueName?: string | null;
+    /** La cuenta de la voz guía: `true` con cuenta, `false` solo el anuncio. */
+    countIn?: boolean | null;
   },
 ): Promise<TransportSnapshot> {
   return invokeCommand<TransportSnapshot>("create_section_marker", {
@@ -3021,6 +3029,7 @@ export async function createSectionMarker(
     name: options?.name ?? null,
     categoryOverride: options?.categoryOverride ?? null,
     cueName: options?.cueName ?? null,
+    countIn: options?.countIn ?? null,
   });
 }
 
@@ -3109,6 +3118,11 @@ export async function listCustomVoiceCues(): Promise<CustomVoiceCue[]> {
 /** Abre la carpeta de anuncios personalizados; devuelve su ruta. */
 export async function openCustomCuesFolder(): Promise<string> {
   return invokeCommand<string>("open_custom_cues_folder");
+}
+
+/** The voice guide's count on a marker or cue (`null` = the usual). */
+export async function setSectionMarkerCountIn(sectionId: string, countIn: boolean | null): Promise<TransportSnapshot> {
+  return invokeCommand<TransportSnapshot>("set_section_marker_count_in", { sectionId, countIn });
 }
 
 export async function setSectionMarkerColor(

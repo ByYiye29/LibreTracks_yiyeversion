@@ -390,6 +390,7 @@ EngineCommand command_from_json(const std::string& raw) {
             region.fade_out_frames = item.value("fade_out_frames", static_cast<Frame>(0));
             region.voice_guide_count_style = item.value("voice_guide_count_style", -1);
             region.flows_into_next = item.value("flows_into_next", false);
+            region.end_action = item.value("end_action", -1);
             cmd.regions.push_back(std::move(region));
         }
         return cmd;
@@ -431,6 +432,7 @@ EngineCommand command_from_json(const std::string& raw) {
             marker.kind = item.value("kind", std::string{});
             marker.variant = item.value("variant", 0);
             marker.custom_cue = item.value("custom_cue", std::string{});
+            marker.count_in = item.value("count_in", -1);
             marker.category_override = item.value("category_override", std::string{});
             cmd.markers.push_back(std::move(marker));
         }
@@ -505,6 +507,7 @@ EngineCommand command_from_json(const std::string& raw) {
             region.fade_out_frames = item.value("fade_out_frames", static_cast<Frame>(0));
             region.voice_guide_count_style = item.value("voice_guide_count_style", -1);
             region.flows_into_next = item.value("flows_into_next", false);
+            region.end_action = item.value("end_action", -1);
             cmd.regions.push_back(std::move(region));
         }
         for (const auto& item : j.at("markers")) {
@@ -515,6 +518,7 @@ EngineCommand command_from_json(const std::string& raw) {
             marker.kind = item.value("kind", std::string{});
             marker.variant = item.value("variant", 0);
             marker.custom_cue = item.value("custom_cue", std::string{});
+            marker.count_in = item.value("count_in", -1);
             marker.category_override = item.value("category_override", std::string{});
             cmd.markers.push_back(std::move(marker));
         }
@@ -610,6 +614,7 @@ EngineCommand command_from_json(const std::string& raw) {
                 region.fade_out_frames = item.value("fade_out_frames", static_cast<Frame>(0));
                 region.voice_guide_count_style = item.value("voice_guide_count_style", -1);
                 region.flows_into_next = item.value("flows_into_next", false);
+            region.end_action = item.value("end_action", -1);
                 cmd.regions.push_back(std::move(region));
             }
         }
@@ -622,6 +627,7 @@ EngineCommand command_from_json(const std::string& raw) {
                 marker.kind = item.value("kind", std::string{});
                 marker.variant = item.value("variant", 0);
                 marker.custom_cue = item.value("custom_cue", std::string{});
+            marker.count_in = item.value("count_in", -1);
                 // Must mirror the other two marker parsers above. Omitting this
                 // silently reset a dragged marker's lane: SetSongMarkers
                 // delivered the override, then the reload that follows every

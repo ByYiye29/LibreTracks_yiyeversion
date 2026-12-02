@@ -296,6 +296,7 @@ fn migrate_v2_song(document: LegacySongDocumentV2) -> Result<Song, ProjectError>
             // moved out of its kind's lane.
             category_override: None,
             cue_name: None,
+            count_in: None,
         })
         .collect::<Vec<_>>();
     section_markers.sort_by(|left, right| {
@@ -334,6 +335,7 @@ fn migrate_v2_song(document: LegacySongDocumentV2) -> Result<Song, ProjectError>
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         }],
         tracks: document.tracks,
         clips: document.clips,
@@ -378,6 +380,7 @@ fn migrate_v3_song(document: LegacySongDocumentV3) -> Result<Song, ProjectError>
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         }],
         tracks: document.tracks,
         clips: document.clips,
@@ -547,6 +550,7 @@ fn fit_regions_to_clips(song: &mut Song) {
                     structure: None,
                     pitch_changes: Vec::new(),
                     medley: None,
+                    end_action: None,
                 });
             }
         }
@@ -599,6 +603,7 @@ fn fit_regions_to_clips(song: &mut Song) {
                 structure: None,
                 pitch_changes: Vec::new(),
                 medley: None,
+                end_action: None,
             });
         }
     }
@@ -829,6 +834,7 @@ mod tests {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         }
     }
 

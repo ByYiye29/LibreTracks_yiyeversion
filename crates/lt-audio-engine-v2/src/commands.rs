@@ -470,6 +470,10 @@ pub struct RegionUpdate {
     /// al final de la canción ni el vamp entre canciones se paran aquí.
     #[serde(default, skip_serializing_if = "is_false")]
     pub flows_into_next: bool,
+    /// Qué pasa al terminar la canción: -1 = los ajustes globales, 0 = sigue,
+    /// 1 = se detiene, 2 = vamp.
+    #[serde(default = "default_region_end_action")]
+    pub end_action: i32,
 }
 
 /// Un cambio de tono audible: desde `frame`, la región suena a `semitones`.
@@ -495,6 +499,10 @@ pub struct WarpSegmentUpdate {
 }
 
 fn default_region_voice_guide_count_style() -> i32 {
+    -1
+}
+
+fn default_region_end_action() -> i32 {
     -1
 }
 
@@ -648,6 +656,14 @@ pub struct MarkerUpdate {
     /// Anuncio personalizado (kind `"custom_cue"`): el nombre de su WAV.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_cue: Option<String>,
+    /// La cuenta en esta marca: -1 la de siempre, 0 solo el anuncio, 1 con
+    /// cuenta.
+    #[serde(default = "default_marker_count_in")]
+    pub count_in: i32,
+}
+
+fn default_marker_count_in() -> i32 {
+    -1
 }
 
 /// Un anuncio personalizado para el banco de voces: su nombre y su archivo.

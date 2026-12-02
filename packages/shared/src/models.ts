@@ -318,6 +318,10 @@ export type SectionMarkerSummary = {
   /** Anuncio personalizado (`kind === "custom_cue"`): el nombre de su WAV en
    * la carpeta de cues (sin extensión). */
   cueName?: string | null;
+  /** La cuenta de la voz guía en la marca: `true` anuncio y cuenta (1, 2, 3,
+   * 4), `false` solo el anuncio. Ausente = lo de siempre (las secciones
+   * cuentan, los avisos no). */
+  countIn?: boolean | null;
 };
 
 /** Un anuncio personalizado disponible (ver `listCustomVoiceCues`). */
@@ -447,7 +451,14 @@ export type SongRegionSummary = {
   medley?: string;
   /** La canción sigue de corrido en la siguiente (misma medley). */
   flowsIntoNext?: boolean;
+  /** Qué pasa al terminar la canción. Ausente = los ajustes globales
+   * («pausa al final de la canción», «vamp entre canciones»). */
+  endAction?: SongEndAction | null;
 };
+
+/** Al terminar una canción: seguir con la siguiente, detenerse, o detenerse
+ * con el clic y el pad sonando (vamp) hasta tocar la siguiente. */
+export type SongEndAction = "continue" | "stop" | "vamp";
 
 /**
  * How the voice guide lays out the spoken count-in before a section. Mirrors

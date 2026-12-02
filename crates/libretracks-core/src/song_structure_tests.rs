@@ -31,6 +31,7 @@ fn marker(id: &str, rel: f64, kind: MarkerKind) -> Marker {
         color: None,
         category_override: None,
         cue_name: None,
+        count_in: None,
     }
 }
 
@@ -99,6 +100,7 @@ fn region(id: &str, start: f64, end: f64) -> SongRegion {
         structure: None,
         pitch_changes: Vec::new(),
         medley: None,
+        end_action: None,
     }
 }
 
@@ -1303,6 +1305,7 @@ fn second_chorus_edits(mut content: BlockContent) -> BlockContent {
         color: None,
         category_override: None,
         cue_name: None,
+        count_in: None,
     });
     content.automation_cues.push(AutomationCue {
         lead: None,

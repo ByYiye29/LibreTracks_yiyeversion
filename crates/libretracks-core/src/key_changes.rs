@@ -228,6 +228,7 @@ mod tests {
             key_changes: vec![change(180.0, "E")],
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         };
         assert_eq!(region.key_at(190.0), Some("E"));
         region.start_seconds = 4.0;

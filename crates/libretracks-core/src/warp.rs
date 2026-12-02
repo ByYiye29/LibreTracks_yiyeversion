@@ -284,6 +284,7 @@ mod tests {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         }
     }
 
@@ -447,6 +448,7 @@ mod tests {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         };
         s.regions.push(r.clone());
         let ratio = region_warp_ratio_in_song(&r, &s);
@@ -479,6 +481,7 @@ mod tests {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         });
 
         assert!((warp_timeline_seconds_at(&s, 10.0) - 10.0).abs() < 1e-9);
@@ -512,6 +515,7 @@ mod tests {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         });
         s
     }
@@ -587,6 +591,7 @@ mod tests {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         });
 
         // Before the region: identity.
@@ -624,6 +629,7 @@ mod tests {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         });
 
         // Mid-region: view 12.5 = local view 2.5 → source = 10 + 2.5 * 2 = 15.
@@ -659,6 +665,7 @@ mod tests {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         });
         assert!((warp_timeline_seconds_at(&s, 10.0) - 10.0).abs() < 1e-9);
         assert!((warp_timeline_seconds_at(&s, 20.0) - 15.0).abs() < 1e-9);
@@ -688,6 +695,7 @@ mod tests {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         });
 
         let duration = warp_timeline_duration_seconds(&s, 0.0, 12.0);

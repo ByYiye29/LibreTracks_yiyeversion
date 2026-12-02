@@ -567,6 +567,7 @@ impl DesktopSession {
                 structure: None,
                 pitch_changes: Vec::new(),
                 medley: None,
+                end_action: None,
             });
         } else {
             for imported_region in &project.regions {
@@ -593,6 +594,7 @@ impl DesktopSession {
                     structure: None,
                     pitch_changes: Vec::new(),
                     medley: None,
+                    end_action: None,
                 });
             }
         }
@@ -943,6 +945,7 @@ fn append_imported_section_marker(song: &mut Song, start_seconds: f64, name: &st
         color: None,
         category_override: None,
         cue_name: None,
+        count_in: None,
     });
 }
 

@@ -984,6 +984,7 @@ mod tests {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         }
     }
 

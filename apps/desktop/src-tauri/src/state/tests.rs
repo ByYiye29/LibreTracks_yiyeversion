@@ -197,6 +197,7 @@ pub(crate) fn demo_song() -> Song {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         }],
         tracks: vec![Track {
             eq: None,
@@ -254,6 +255,7 @@ fn demo_song_with_section() -> Song {
         color: None,
         category_override: None,
         cue_name: None,
+        count_in: None,
     });
     song
 }
@@ -281,6 +283,7 @@ fn demo_song_with_varispeed_region() -> Song {
         structure: None,
         pitch_changes: Vec::new(),
         medley: None,
+        end_action: None,
     }];
     // Keep the clip inside the varispeed region ([5, 20]) so the song
     // satisfies the clip-inside-region invariant.
@@ -373,6 +376,7 @@ pub(crate) fn demo_song_with_two_sections() -> Song {
         color: None,
         category_override: None,
         cue_name: None,
+        count_in: None,
     });
     song
 }
@@ -389,6 +393,7 @@ fn demo_song_with_three_sections() -> Song {
         color: None,
         category_override: None,
         cue_name: None,
+        count_in: None,
     });
     song
 }
@@ -417,6 +422,7 @@ pub(crate) fn demo_song_with_region_changes_and_sections() -> Song {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         },
         SongRegion {
             drum_loop: None,
@@ -438,6 +444,7 @@ pub(crate) fn demo_song_with_region_changes_and_sections() -> Song {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         },
         SongRegion {
             drum_loop: None,
@@ -459,6 +466,7 @@ pub(crate) fn demo_song_with_region_changes_and_sections() -> Song {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         },
     ];
     // Keep the clip inside region_1 ([0, 8]) — and small enough that it
@@ -478,6 +486,7 @@ pub(crate) fn demo_song_with_region_changes_and_sections() -> Song {
             color: None,
             category_override: None,
             cue_name: None,
+            count_in: None,
         },
         Marker {
             id: "section_2".into(),
@@ -489,6 +498,7 @@ pub(crate) fn demo_song_with_region_changes_and_sections() -> Song {
             color: None,
             category_override: None,
             cue_name: None,
+            count_in: None,
         },
     ];
     song
@@ -597,6 +607,7 @@ fn hierarchy_song() -> Song {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         }],
         tracks: vec![
             Track {
@@ -877,6 +888,7 @@ fn scheduled_jump_snapshot_reports_execute_time_in_view_seconds_for_varispeed_re
         color: None,
         category_override: None,
         cue_name: None,
+        count_in: None,
     });
     let expected_execute_seconds = warp_timeline_seconds_at(&song, 18.0);
     let mut session = DesktopSession::default();
@@ -1241,6 +1253,7 @@ fn song_to_view_preserves_track_ids_and_parent_ids_verbatim() {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         }],
         tracks: vec![
             Track {
@@ -1836,6 +1849,7 @@ fn varispeed_expansion_next_to_another_song_returns_descriptive_overlap_error() 
         structure: None,
         pitch_changes: Vec::new(),
         medley: None,
+        end_action: None,
     });
     let mut session = session_with_song_dir("transpose-overlap-demo", song);
     let audio = crate::audio::engine::AudioController::default();
@@ -3393,6 +3407,7 @@ fn deleting_the_last_clip_shrinks_song_duration_even_if_markers_remain() {
         color: None,
         category_override: None,
         cue_name: None,
+        count_in: None,
     });
     save_song(&song_dir, &song).expect("song should save");
 
@@ -4284,6 +4299,7 @@ fn reconcile_regions_and_clips_keeps_a_clip_from_crossing_into_the_next_song() {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         },
         SongRegion {
             drum_loop: None,
@@ -4305,6 +4321,7 @@ fn reconcile_regions_and_clips_keeps_a_clip_from_crossing_into_the_next_song() {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         },
     ];
     song.clips = vec![Clip {
@@ -4515,6 +4532,7 @@ fn changing_warped_region_tempo_keeps_following_song_on_downbeat() {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         },
         SongRegion {
             drum_loop: None,
@@ -4536,6 +4554,7 @@ fn changing_warped_region_tempo_keeps_following_song_on_downbeat() {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         },
         SongRegion {
             drum_loop: None,
@@ -4557,6 +4576,7 @@ fn changing_warped_region_tempo_keeps_following_song_on_downbeat() {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         },
     ];
     song.clips = vec![
@@ -6319,6 +6339,7 @@ fn song_with_intro_chorus_bridge() -> Song {
             color: None,
             category_override: None,
             cue_name: None,
+            count_in: None,
         });
     }
     song

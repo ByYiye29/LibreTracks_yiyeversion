@@ -736,6 +736,7 @@ mod tests {
                 structure: None,
                 pitch_changes: Vec::new(),
                 medley: None,
+                end_action: None,
             }],
             tracks: vec![track("top", mute_first, false), track("bottom", false, solo_second)],
             clips: vec![],

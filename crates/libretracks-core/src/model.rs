@@ -267,6 +267,24 @@ pub struct SongRegion {
     /// de antes— es una canción suelta. Se omite al guardar.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub medley: Option<String>,
+    /// Qué pasa al terminar la canción: seguir con la siguiente, detenerse o
+    /// vamp (el clic y el pad siguen) hasta tocar la siguiente. `None` —y lo
+    /// que deserializan las sesiones de antes— sigue los ajustes globales
+    /// («pausa al final de la canción», «vamp entre canciones»).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_action: Option<SongEndAction>,
+}
+
+/// Qué hace el transporte al llegar al final de una canción.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum SongEndAction {
+    /// Sigue con la siguiente canción sin parar.
+    Continue,
+    /// Se detiene (pausa) al final; Play empieza la siguiente.
+    Stop,
+    /// Se detiene, pero el clic y el pad siguen hasta tocar la siguiente.
+    Vamp,
 }
 
 /// Programa de proyección de letras. Acepta valores desconocidos para que una
@@ -1848,6 +1866,12 @@ pub struct Marker {
     /// otra marca, y lo que deserializan las sesiones de antes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cue_name: Option<String>,
+    /// La cuenta de la voz guía en esta marca: `Some(true)` anuncio y cuenta
+    /// (1, 2, 3, 4) hasta ella, `Some(false)` solo el anuncio. `None` —y lo
+    /// que deserializan las sesiones de antes— es lo de siempre: las secciones
+    /// cuentan, los avisos no.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count_in: Option<bool>,
 }
 
 impl Marker {
@@ -2135,6 +2159,7 @@ mod tests {
             color: None,
             category_override: None,
             cue_name: None,
+            count_in: None,
         }
     }
 
@@ -2275,6 +2300,7 @@ mod tests {
             color: None,
             category_override: None,
             cue_name: None,
+            count_in: None,
         };
         let json = serde_json::to_string(&marker).expect("serialize");
         // Enum serializes snake_case to match the camelCase session schema style.
@@ -2295,6 +2321,7 @@ mod tests {
             color: None,
             category_override: None,
             cue_name: None,
+            count_in: None,
         };
         let json = serde_json::to_string(&marker).expect("serialize");
         assert!(json.contains("\"kind\":\"pre_chorus\""), "got: {json}");

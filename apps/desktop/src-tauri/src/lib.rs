@@ -730,6 +730,8 @@ pub fn run() {
             commands::timeline::get_song_sections_preview,
             commands::timeline::create_medley,
             commands::timeline::set_songs_medley,
+            commands::timeline::set_song_end_action,
+            commands::timeline::set_section_marker_count_in,
             commands::timeline::set_song_region_info,
             commands::timeline::delete_song_pitch_change,
             commands::timeline::update_song_pitch_change,

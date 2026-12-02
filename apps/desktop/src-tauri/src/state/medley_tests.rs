@@ -137,3 +137,22 @@ fn a_medley_needs_two_songs_and_a_name() {
     unnamed.name = "  ".into();
     assert!(session.create_medley(unnamed, &audio).is_err());
 }
+
+#[test]
+fn each_song_chooses_what_happens_at_its_end_with_undo() {
+    use libretracks_core::SongEndAction;
+    let mut session = session_with(base_song(), vec![]);
+    let audio = AudioController::default();
+    let end_of = |session: &crate::state::DesktopSession, id: &str| {
+        song_of(session).regions.iter().find(|region| region.id == id).and_then(|region| region.end_action)
+    };
+    assert_eq!(end_of(&session, "r2"), None, "por defecto, lo de Ajustes");
+    session.set_song_end_action("r2", Some(SongEndAction::Vamp), &audio).expect("vamp");
+    assert_eq!(end_of(&session, "r2"), Some(SongEndAction::Vamp));
+    assert_eq!(end_of(&session, "r1"), None, "solo esa canción");
+    session.set_song_end_action("r2", Some(SongEndAction::Stop), &audio).expect("stop");
+    assert_eq!(end_of(&session, "r2"), Some(SongEndAction::Stop));
+    session.set_song_end_action("r2", None, &audio).expect("por defecto");
+    assert_eq!(end_of(&session, "r2"), None);
+    assert!(session.set_song_end_action("nope", Some(SongEndAction::Stop), &audio).is_err());
+}

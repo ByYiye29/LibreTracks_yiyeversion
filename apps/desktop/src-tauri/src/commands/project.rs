@@ -282,8 +282,8 @@ pub fn start_pick_and_import_song_from_dialog(
     #[cfg(not(target_os = "android"))]
     {
         let package_file = FileDialog::new()
-            .add_filter("LibreTracks Package", &["ltpkg"])
-            .set_title("Selecciona un paquete .ltpkg")
+            .add_filter("LibreTracks Package", &["ltpkg", "zip"])
+            .set_title("Selecciona un paquete .ltpkg o .zip")
             .pick_file();
 
         let Some(package_file) = package_file else {

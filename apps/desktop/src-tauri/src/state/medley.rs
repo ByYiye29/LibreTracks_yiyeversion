@@ -155,6 +155,32 @@ impl DesktopSession {
         self.commit_speed_edit(&previous, song, audio)
     }
 
+    /// Qué pasa al terminar la canción (`None` = los ajustes globales). Un
+    /// paso de deshacer.
+    pub fn set_song_end_action(
+        &mut self,
+        region_id: &str,
+        action: Option<libretracks_core::SongEndAction>,
+        audio: &AudioController,
+    ) -> Result<TransportSnapshot, DesktopError> {
+        let mut song = self
+            .engine
+            .song()
+            .cloned()
+            .ok_or(DesktopError::NoSongLoaded)?;
+        let previous = song.clone();
+        let region = song
+            .regions
+            .iter_mut()
+            .find(|region| region.id == region_id)
+            .ok_or_else(|| DesktopError::RegionNotFound(region_id.to_string()))?;
+        region.end_action = action;
+        if song == previous {
+            return Ok(self.snapshot());
+        }
+        self.commit_speed_edit(&previous, song, audio)
+    }
+
     fn build_medley(
         &mut self,
         plan: &MedleyPlan,

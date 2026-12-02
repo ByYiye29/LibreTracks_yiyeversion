@@ -314,6 +314,7 @@ pub fn redo_action(state: State<'_, DesktopState>) -> Result<TransportSnapshot, 
 }
 
 #[tauri::command(async)]
+#[allow(clippy::too_many_arguments)]
 pub fn create_section_marker(
     start_seconds: f64,
     kind: Option<MarkerKind>,
@@ -321,6 +322,7 @@ pub fn create_section_marker(
     name: Option<String>,
     category_override: Option<libretracks_core::MarkerCategory>,
     cue_name: Option<String>,
+    count_in: Option<bool>,
     state: State<'_, DesktopState>,
 ) -> Result<TransportSnapshot, String> {
     let mut session = state
@@ -329,13 +331,14 @@ pub fn create_section_marker(
         .map_err(|_| DesktopError::StatePoisoned.to_string())?;
 
     session
-        .create_section_marker_in_lane(
+        .create_section_marker_with_count(
             start_seconds,
             kind,
             variant,
             name,
             category_override,
             cue_name,
+            count_in,
             &state.audio,
         )
         .map_err(|error| error.to_string())
@@ -1098,6 +1101,22 @@ pub fn set_section_marker_color(
 
     session
         .set_section_marker_color(&section_id, color, &state.audio)
+        .map_err(|error| error.to_string())
+}
+
+/// La cuenta de la voz guía en una marca o aviso (`null` = la de siempre).
+#[tauri::command(async)]
+pub fn set_section_marker_count_in(
+    section_id: String,
+    count_in: Option<bool>,
+    state: State<'_, DesktopState>,
+) -> Result<TransportSnapshot, String> {
+    let mut session = state
+        .session
+        .lock()
+        .map_err(|_| DesktopError::StatePoisoned.to_string())?;
+    session
+        .set_section_marker_count_in(&section_id, count_in, &state.audio)
         .map_err(|error| error.to_string())
 }
 
@@ -1883,6 +1902,23 @@ pub fn set_songs_medley(
         .map_err(|_| DesktopError::StatePoisoned.to_string())?;
     session
         .set_songs_medley(&region_ids, name.as_deref(), &state.audio)
+        .map_err(|error| error.to_string())
+}
+
+/// Qué pasa al terminar una canción: seguir, detenerse o vamp (`null` = los
+/// ajustes globales).
+#[tauri::command(async)]
+pub fn set_song_end_action(
+    region_id: String,
+    action: Option<libretracks_core::SongEndAction>,
+    state: State<'_, DesktopState>,
+) -> Result<TransportSnapshot, String> {
+    let mut session = state
+        .session
+        .lock()
+        .map_err(|_| DesktopError::StatePoisoned.to_string())?;
+    session
+        .set_song_end_action(&region_id, action, &state.audio)
         .map_err(|error| error.to_string())
 }
 

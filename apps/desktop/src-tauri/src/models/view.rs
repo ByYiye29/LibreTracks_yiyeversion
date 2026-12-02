@@ -397,6 +397,10 @@ pub struct SongRegionSummary {
     /// `libretracks_core::medley`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub flows_into_next: bool,
+    /// Qué pasa al terminar la canción (ver `SongRegion::end_action`); se
+    /// omite si sigue los ajustes globales.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end_action: Option<libretracks_core::SongEndAction>,
     /// Si alguna pista de guía de la secuencia suena en la canción (ver
     /// `libretracks_core::guide_track`). Con la voz guía en «solo en saltos»
     /// el frontend avisa de las canciones que no la tienen.
@@ -650,6 +654,9 @@ pub struct MarkerSummary {
     /// Anuncio personalizado (`kind = custom_cue`): el nombre de su WAV.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cue_name: Option<String>,
+    /// La cuenta de la voz guía en la marca (ver `Marker::count_in`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub count_in: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -1429,6 +1436,7 @@ pub(crate) fn marker_to_warped_summary(song: &Song, marker: &Marker) -> MarkerSu
         color: marker.color.clone(),
         category_override: marker.category_override,
         cue_name: marker.cue_name.clone(),
+        count_in: marker.count_in,
     }
 }
 
@@ -1475,6 +1483,7 @@ pub(crate) fn region_to_summary(song: &Song, region: &SongRegion) -> SongRegionS
         voice_guide_count_style: region.voice_guide_count_style,
         medley: libretracks_core::medley::normalized_medley_name(region.medley.as_deref()),
         flows_into_next: libretracks_core::medley::flows_into_next(song, region),
+        end_action: region.end_action,
         has_guide_track: libretracks_core::guide_track::region_has_guide_track(song, region),
         key_changes: region
             .key_changes
@@ -1918,6 +1927,7 @@ mod tests {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         }
     }
 
@@ -1947,6 +1957,7 @@ mod tests {
                 color: None,
                 category_override: None,
                 cue_name: None,
+                count_in: None,
             }],
         }
     }
@@ -1980,6 +1991,7 @@ mod tests {
             color: None,
             category_override: None,
             cue_name: None,
+            count_in: None,
         };
         song.section_markers = vec![
             section_marker("verso", 10.0, MarkerKind::Verse),

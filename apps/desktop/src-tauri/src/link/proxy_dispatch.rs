@@ -140,6 +140,8 @@ pub fn access(command: &str) -> Option<ProxyAccess> {
         | "set_song_click_tempo_at"
         | "create_medley"
         | "set_songs_medley"
+        | "set_song_end_action"
+        | "set_section_marker_count_in"
         | "set_song_region_info"
         | "delete_song_pitch_change"
         | "update_song_pitch_change"
@@ -331,6 +333,8 @@ pub const PROXIED_COMMANDS: &[&str] = &[
     "set_song_click_tempo_at",
     "create_medley",
     "set_songs_medley",
+    "set_song_end_action",
+    "set_section_marker_count_in",
     "set_song_region_info",
     "delete_song_pitch_change",
     "update_song_pitch_change",
@@ -831,7 +835,7 @@ pub async fn dispatch(app: &AppHandle, command: &str, args: Value) -> Result<Val
         "create_section_marker" => {
             let app = app.clone();
             tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
-                into_value_result(crate::commands::timeline::create_section_marker(arg(&args, "startSeconds")?, arg(&args, "kind")?, arg(&args, "variant")?, arg(&args, "name")?, arg(&args, "categoryOverride")?, arg(&args, "cueName")?, app.state()))
+                into_value_result(crate::commands::timeline::create_section_marker(arg(&args, "startSeconds")?, arg(&args, "kind")?, arg(&args, "variant")?, arg(&args, "name")?, arg(&args, "categoryOverride")?, arg(&args, "cueName")?, arg(&args, "countIn")?, app.state()))
             })
             .await
             .map_err(|error| error.to_string())?
@@ -1313,6 +1317,22 @@ pub async fn dispatch(app: &AppHandle, command: &str, args: Value) -> Result<Val
             let app = app.clone();
             tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
                 into_value_result(crate::commands::timeline::set_songs_medley(arg(&args, "regionIds")?, arg(&args, "name")?, app.state()))
+            })
+            .await
+            .map_err(|error| error.to_string())?
+        }
+        "set_song_end_action" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
+                into_value_result(crate::commands::timeline::set_song_end_action(arg(&args, "regionId")?, arg(&args, "action")?, app.state()))
+            })
+            .await
+            .map_err(|error| error.to_string())?
+        }
+        "set_section_marker_count_in" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
+                into_value_result(crate::commands::timeline::set_section_marker_count_in(arg(&args, "sectionId")?, arg(&args, "countIn")?, app.state()))
             })
             .await
             .map_err(|error| error.to_string())?

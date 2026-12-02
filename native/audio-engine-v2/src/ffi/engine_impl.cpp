@@ -3331,6 +3331,7 @@ Result<void> EngineImpl::dispatch_command(const EngineCommand& cmd) {
                         region.fade_out_frames = update.fade_out_frames;
                         region.voice_guide_count_style = update.voice_guide_count_style;
                         region.flows_into_next = update.flows_into_next;
+                        region.end_action = update.end_action;
                         song.regions.push_back(std::move(region));
                     }
                     changed = true;
@@ -3451,6 +3452,7 @@ Result<void> EngineImpl::dispatch_command(const EngineCommand& cmd) {
                         marker.kind = marker_kind_from_string(update.kind);
                         marker.variant = update.variant;
                         marker.custom_cue = update.custom_cue;
+                        marker.count_in = update.count_in;
                         marker.category_override = marker_category_override_from_string(update.category_override);
                         song.markers.push_back(std::move(marker));
                     }
@@ -3616,6 +3618,7 @@ Result<void> EngineImpl::dispatch_command(const EngineCommand& cmd) {
                         region.fade_out_frames = update.fade_out_frames;
                         region.voice_guide_count_style = update.voice_guide_count_style;
                         region.flows_into_next = update.flows_into_next;
+                        region.end_action = update.end_action;
                         song.regions.push_back(std::move(region));
                     }
 
@@ -3629,6 +3632,7 @@ Result<void> EngineImpl::dispatch_command(const EngineCommand& cmd) {
                         marker.kind = marker_kind_from_string(update.kind);
                         marker.variant = update.variant;
                         marker.custom_cue = update.custom_cue;
+                        marker.count_in = update.count_in;
                         marker.category_override = marker_category_override_from_string(update.category_override);
                         song.markers.push_back(std::move(marker));
                     }
@@ -3792,6 +3796,7 @@ Result<void> EngineImpl::dispatch_command(const EngineCommand& cmd) {
                     region.fade_out_frames = update.fade_out_frames;
                     region.voice_guide_count_style = update.voice_guide_count_style;
                     region.flows_into_next = update.flows_into_next;
+                        region.end_action = update.end_action;
                     song.regions.push_back(std::move(region));
                 }
 
@@ -3805,6 +3810,7 @@ Result<void> EngineImpl::dispatch_command(const EngineCommand& cmd) {
                     marker.kind = marker_kind_from_string(update.kind);
                     marker.variant = update.variant;
                     marker.custom_cue = update.custom_cue;
+                        marker.count_in = update.count_in;
                     marker.category_override = marker_category_override_from_string(update.category_override);
                     song.markers.push_back(std::move(marker));
                 }

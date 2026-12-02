@@ -37,6 +37,7 @@ fn region(id: &str, start: f64, end: f64) -> SongRegion {
         structure: None,
         pitch_changes: Vec::new(),
         medley: None,
+        end_action: None,
     }
 }
 
@@ -270,6 +271,7 @@ fn pushing_a_neighbour_moves_the_moved_song_s_content_once() {
             color: None,
             category_override: None,
             cue_name: None,
+            count_in: None,
         },
         libretracks_core::Marker {
             id: "m3".into(),
@@ -281,6 +283,7 @@ fn pushing_a_neighbour_moves_the_moved_song_s_content_once() {
             color: None,
             category_override: None,
             cue_name: None,
+            count_in: None,
         },
     ];
     let mut session = session_with(song, vec![]);

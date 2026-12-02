@@ -23,6 +23,8 @@ import { PerformanceSetlist } from "./PerformanceSetlist";
 import { PerformanceZoom, ZoomWindowBridge } from "./PerformanceZoom";
 import type { ZoomWindow } from "../setlist/OverviewZoom";
 import { snapPerformanceSeconds } from "./performanceSnap";
+import { songEndActionMenuItems } from "../songs/songEndAction";
+import { useSetlistStore } from "../setlist/setlistStore";
 import { usePerformanceStore } from "./performanceStore";
 import "../setlist/setlist.css";
 import "./performance.css";
@@ -34,6 +36,9 @@ export type PerformanceViewProps = SongViewBindings & {
   /** The DAW's tempo and pitch lane actions (one undo step each). */
   tempoLaneActions: TempoLaneActions;
   pitchLaneActions: PitchLaneActions;
+  /** «Añadir canción» → proyecto de Ableton/Reaper (el paquete va por
+   * `onImportSongPackageFromDialog`, como en el Setlist). */
+  onImportExternalProject?: () => void;
   /** Tests force the size class; otherwise it is measured. */
   layoutClass?: SetlistLayoutClass;
 };
@@ -80,6 +85,10 @@ function PerformanceViewComponent({
   onMasterGainCommit,
   appSettings,
   auxHandlers,
+  runAction,
+  onSnapshotApplied,
+  onImportSongPackageFromDialog,
+  onImportExternalProject,
 }: PerformanceViewProps) {
   const { t } = useTranslation();
   const rootRef = useRef<HTMLElement | null>(null);
@@ -124,6 +133,40 @@ function PerformanceViewComponent({
     const duration = Math.max(0.001, shownRegion.endSeconds - shownRegion.startSeconds);
     const target = snapPerformanceSeconds(song, seconds, width > 0 ? width / duration : 1);
     menus.openMenu(event, t("transport.menu.createMarker"), menus.rulerContextMenu(target, null));
+  };
+  // «Al terminar» de una canción de la lista (también en el menú de la canción
+  // de todas las vistas).
+  const openEndActionMenu = (event: ReactMouseEvent<HTMLElement>, regionId: string) => {
+    const region = regions.find((candidate) => candidate.id === regionId);
+    if (!region) return;
+    const items = songEndActionMenuItems(region, appSettings, t, onSnapshotApplied);
+    menus.openMenu(
+      event,
+      t("performanceView.endAction.title"),
+      items.map((item) => ({ ...item, onSelect: () => void runAction(async () => void (await item.onSelect())) })),
+    );
+  };
+  const openAddSongMenu = (event: ReactMouseEvent<HTMLElement>) =>
+    menus.openMenu(event, t("performanceView.setlist.addSong"), [
+      { label: t("performanceView.setlist.addPackage"), onSelect: () => void onImportSongPackageFromDialog() },
+      {
+        label: t("performanceView.setlist.addExternal"),
+        disabled: !onImportExternalProject,
+        onSelect: () => onImportExternalProject?.(),
+      },
+    ]);
+  // Marcador o aviso en el cabezal, en la línea de la rejilla (libre con «Off»).
+  const openMarkerMenu = (event: ReactMouseEvent<HTMLElement>) => {
+    if (!shownRegion) return;
+    const duration = Math.max(0.001, shownRegion.endSeconds - shownRegion.startSeconds);
+    const width = zoomWindowRef.current?.width || 600;
+    const zoom = useSetlistStore.getState().overviewZoom;
+    const position = snapPerformanceSeconds(song, performance.positionSecondsRef.current, (width * zoom) / duration);
+    const at = Math.min(shownRegion.endSeconds, Math.max(shownRegion.startSeconds, position));
+    menus.openMenu(event, t("performanceView.marker.title"), [
+      { label: t("performanceView.marker.section"), onSelect: () => menus.openCreateSectionKindMenu(at) },
+      { label: t("performanceView.marker.cue"), onSelect: () => menus.openCreateCueKindMenu(at) },
+    ]);
   };
   const openSongMenu = (event: ReactMouseEvent<HTMLElement>, regionId: string) => {
     onSelectRegion(regionId);
@@ -226,20 +269,28 @@ function PerformanceViewComponent({
   );
 
   const setlist = (
-    <PerformanceSetlist
-      regions={regions}
-      activeRegionId={activeRegionId}
-      pendingRegionId={pendingRegionId}
-      bpmByRegion={bpmByRegion}
-      onSelectRegion={(regionId) => {
-        onSelectRegion(regionId);
-        if (short) setSheet(null);
-      }}
-      onCueSong={onCueSong}
-      onPlaySong={onPlaySong}
-      shownRegionId={shownRegionId}
-      onSongMenu={openSongMenu}
-    />
+    <>
+      <PerformanceSetlist
+        regions={regions}
+        activeRegionId={activeRegionId}
+        pendingRegionId={pendingRegionId}
+        bpmByRegion={bpmByRegion}
+        onSelectRegion={(regionId) => {
+          onSelectRegion(regionId);
+          if (short) setSheet(null);
+        }}
+        onCueSong={onCueSong}
+        onPlaySong={onPlaySong}
+        shownRegionId={shownRegionId}
+        onSongMenu={openSongMenu}
+        onEndActionMenu={openEndActionMenu}
+        appSettings={appSettings}
+      />
+      <button type="button" className="lt-performance-add-song" onClick={openAddSongMenu}>
+        <span className="material-symbols-outlined" aria-hidden="true">add</span>
+        {t("performanceView.setlist.addSong")}
+      </button>
+    </>
   );
   const pads = (
     <SetlistPadsPanel appSettings={appSettings} audioRoutingOptions={audioRoutingOptions} auxHandlers={auxHandlers} />
@@ -268,6 +319,16 @@ function PerformanceViewComponent({
     <div className="lt-performance-tools" role="toolbar" aria-label={t("performanceView.tools")}>
       <PerformanceZoom zoomWindowRef={zoomWindowRef} getFocusFraction={playheadFraction} compact={short} />
       {toolButton("edit", "timeline", t("performanceView.tempoPitch"), editing, toggleEditing)}
+      <button
+        type="button"
+        className="lt-performance-tool"
+        title={t("performanceView.marker.title")}
+        disabled={!shownRegion}
+        onClick={openMarkerMenu}
+      >
+        <span className="material-symbols-outlined" aria-hidden="true">add_location_alt</span>
+        <span className="lt-performance-tool-label">{t("performanceView.marker.add")}</span>
+      </button>
       <div className="lt-performance-grid">
         <span className="lt-performance-tool-caption">{t("performanceView.grid")}</span>
         <GridMenuButton />

@@ -41,6 +41,7 @@ fn region(id: &str, start: f64, end: f64) -> SongRegion {
         structure: None,
         pitch_changes: Vec::new(),
         medley: None,
+        end_action: None,
     }
 }
 

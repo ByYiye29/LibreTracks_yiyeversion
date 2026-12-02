@@ -1,6 +1,11 @@
 import { confirmDialog } from "../../../shared/dialog/dialogService";
 import type { MarkerKind, SectionMarkerSummary } from "../desktopApi";
-import { createSectionMarker, setSectionMarkerKind, updateSectionMarker } from "../desktopApi";
+import {
+  createSectionMarker,
+  setSectionMarkerCountIn,
+  setSectionMarkerKind,
+  updateSectionMarker,
+} from "../desktopApi";
 import {
   availableCueKinds,
   availableSectionKinds,
@@ -90,6 +95,7 @@ export function createMarkerKindMenus(
     kind: MarkerKind | null,
     variant: number | null,
     customCue: CustomVoiceCue | null = null,
+    countIn: boolean | null = null,
   ) {
     if (customCue) {
       const d = getDeps();
@@ -98,6 +104,7 @@ export function createMarkerKindMenus(
           kind: "custom_cue",
           name: customCue.label,
           cueName: customCue.name,
+          countIn,
         });
         d.applyPlaybackSnapshot(nextSnapshot);
         d.clearSelection();
@@ -126,6 +133,7 @@ export function createMarkerKindMenus(
         variant,
         name,
         categoryOverride: asCue ? "cue" : null,
+        countIn,
       });
       d.applyPlaybackSnapshot(nextSnapshot);
       d.clearSelection();
@@ -136,6 +144,51 @@ export function createMarkerKindMenus(
           time: formatClock(positionSeconds),
         }),
       );
+    });
+  }
+
+  /** Al poner un anuncio: ¿hace la cuenta (1, 2, 3, 4) hasta él, o solo se
+   * dice el anuncio? */
+  function askCountThen(title: string, create: (countIn: boolean) => void) {
+    const d = getDeps();
+    const { t } = d;
+    const next = bumpContextMenuPosition();
+    d.setContextMenu({
+      x: next.x,
+      y: next.y,
+      title,
+      actions: [
+        { label: t("transport.markerCount.only"), onSelect: () => create(false) },
+        { label: t("transport.markerCount.withCount"), onSelect: () => create(true) },
+      ],
+    });
+  }
+
+  /** La cuenta de la voz guía en una marca que ya existe. */
+  function openMarkerCountMenu(section: SectionMarkerSummary) {
+    const d = getDeps();
+    const { t } = d;
+    const next = bumpContextMenuPosition();
+    const current = section.countIn ?? null;
+    const set = (countIn: boolean | null) =>
+      void d.runAction(async () => {
+        d.applyPlaybackSnapshot(await setSectionMarkerCountIn(section.id, countIn));
+      });
+    const mark = (value: boolean | null) => (current === value ? " ✓" : "");
+    d.setContextMenu({
+      x: next.x,
+      y: next.y,
+      title: t("transport.markerCount.title"),
+      actions: [
+        { label: `${t("transport.markerCount.withCount")}${mark(true)}`, onSelect: () => set(true) },
+        { label: `${t("transport.markerCount.only")}${mark(false)}`, onSelect: () => set(false) },
+        {
+          label: `${t(laneFor(section.kind ?? "custom", section.categoryOverride) === "cue"
+            ? "transport.markerCount.defaultCue"
+            : "transport.markerCount.defaultSection")}${mark(null)}`,
+          onSelect: () => set(null),
+        },
+      ],
     });
   }
 
@@ -225,10 +278,15 @@ export function createMarkerKindMenus(
   ) {
     const d = getDeps();
     const next = bumpContextMenuPosition();
+    // Un aviso: antes de crearlo, si hace la cuenta o solo dice el anuncio.
+    const createCue = (label: string, create: (countIn: boolean) => void) =>
+      askCountThen(label, create);
     const customEntry = withCustomCues
       ? [
           customCueGroupEntry(() =>
-            openCustomCueList((cue) => createTypedMarker(positionSeconds, null, null, cue)),
+            openCustomCueList((cue) =>
+              createCue(cue.label, (countIn) => createTypedMarker(positionSeconds, null, null, cue, countIn)),
+            ),
           ),
         ]
       : [];
@@ -244,7 +302,11 @@ export function createMarkerKindMenus(
           onSelect: () =>
             hasVariants
               ? openCreateMarkerVariantMenu(positionSeconds, kind)
-              : createTypedMarker(positionSeconds, kind, null),
+              : withCustomCues && kind !== "count"
+                ? createCue(markerKindLabel(kind, d.t), (countIn) =>
+                    createTypedMarker(positionSeconds, kind, null, null, countIn),
+                  )
+                : createTypedMarker(positionSeconds, kind, null),
         };
       }), ...customEntry],
     });
@@ -280,7 +342,9 @@ export function createMarkerKindMenus(
             ),
         },
         customCueGroupEntry(() =>
-          openCustomCueList((cue) => createTypedMarker(positionSeconds, null, null, cue)),
+          openCustomCueList((cue) =>
+            askCountThen(cue.label, (countIn) => createTypedMarker(positionSeconds, null, null, cue, countIn)),
+          ),
         ),
         {
           label: markerKindLabel("custom", t),
@@ -427,5 +491,6 @@ export function createMarkerKindMenus(
     openCreateSectionKindMenu,
     openCreateCueKindMenu,
     openMarkerKindMenu,
+    openMarkerCountMenu,
   };
 }

@@ -38,7 +38,7 @@ pub use automation::{
 pub use model::{
     default_audio_to, LyricsLink, LyricsSoftware, LyricsStep, OverrideTarget, RegionLyrics, SectionLead, SectionOverride, SectionTiming, SlideSelection, SlideTiming, StartTarget, StepMode, implicit_start_section_id, Arrangement, ArrangementBlock, BlockContent, ChannelMode, OriginalSection,
     OriginalSnapshot, SongStructure, SongChart, ChartLink, ChartSource, ChartFollow, FollowFocus, chart_link_marker_id, parse_audio_output_route, Clip, FadeCurve, Marker, MarkerCategory, MarkerKind, MidiClip,
-    KeyChange, KeyMap, PitchChange, PitchMap, MidiEvent, MidiEventKind, Project, Song, SongMaster, SongRegion, TempoMarker, TempoMetadata,
+    KeyChange, KeyMap, PitchChange, PitchMap, MidiEvent, MidiEventKind, Project, Song, SongEndAction, SongMaster, SongRegion, TempoMarker, TempoMetadata,
     is_video_file_path, TempoSource, TimeSignatureMarker, Track, TrackKind, VideoAssetInfo, VideoClip,
     VideoFit, VoiceGuideCountStyle, MAX_MIDI_CHANNEL, MAX_MIDI_DATA_VALUE, MIN_MIDI_CHANNEL,
     SLOW_SEEK_KEYFRAME_INTERVAL_SECONDS, VIDEO_FILE_EXTENSIONS,
@@ -94,6 +94,7 @@ mod tests {
                 structure: None,
                 pitch_changes: Vec::new(),
                 medley: None,
+                end_action: None,
             }],
             tracks: vec![
                 Track {
@@ -171,6 +172,7 @@ mod tests {
                 color: None,
                 category_override: None,
                 cue_name: None,
+                count_in: None,
             }],
         }
     }
@@ -204,6 +206,7 @@ mod tests {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         });
 
         assert!(validate_song(&song).is_ok());
@@ -267,6 +270,7 @@ mod tests {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         });
         // Clip starts inside region_intro [0, 240) but extends past 240.
         song.clips[0].timeline_start_seconds = 230.0;
@@ -303,6 +307,7 @@ mod tests {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         });
         song.clips[0].timeline_start_seconds = 0.0;
         song.clips[0].duration_seconds = 10.0000005;
@@ -475,6 +480,7 @@ mod tests {
             color: None,
             category_override: None,
             cue_name: None,
+            count_in: None,
         });
 
         let error = validate_song(&song).expect_err("song should be invalid");
@@ -494,6 +500,7 @@ mod tests {
             color: None,
             category_override: None,
             cue_name: None,
+            count_in: None,
         });
 
         assert!(validate_song(&song).is_ok());
@@ -513,6 +520,7 @@ mod tests {
                 color: None,
                 category_override: None,
                 cue_name: None,
+                count_in: None,
             },
             Marker {
                 id: "section_outro".into(),
@@ -524,6 +532,7 @@ mod tests {
                 color: None,
                 category_override: None,
                 cue_name: None,
+                count_in: None,
             },
         ];
 
@@ -550,6 +559,7 @@ mod tests {
                 color: None,
                 category_override: None,
                 cue_name: None,
+                count_in: None,
             },
             Marker {
                 id: "section_outro".into(),
@@ -561,6 +571,7 @@ mod tests {
                 color: None,
                 category_override: None,
                 cue_name: None,
+                count_in: None,
             },
         ];
 
@@ -585,6 +596,7 @@ mod tests {
             color: None,
             category_override: None,
             cue_name: None,
+            count_in: None,
         });
 
         assert_eq!(song.next_marker_name(), "Marker 2");

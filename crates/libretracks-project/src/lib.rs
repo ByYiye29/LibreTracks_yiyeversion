@@ -111,6 +111,7 @@ mod tests {
                 structure: None,
                 pitch_changes: Vec::new(),
                 medley: None,
+                end_action: None,
             }],
             tracks: vec![Track {
                 eq: None,
@@ -162,6 +163,7 @@ mod tests {
                 color: None,
                 category_override: None,
                 cue_name: None,
+                count_in: None,
             }],
         }
     }

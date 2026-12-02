@@ -308,6 +308,7 @@ pub(super) fn ensure_region_covers_clip_for_file(
         structure: None,
         pitch_changes: Vec::new(),
         medley: None,
+        end_action: None,
     });
     sort_song_regions(&mut song.regions);
     Ok(())
@@ -456,6 +457,7 @@ mod region_message_tests {
             structure: None,
             pitch_changes: Vec::new(),
             medley: None,
+            end_action: None,
         }
     }
 

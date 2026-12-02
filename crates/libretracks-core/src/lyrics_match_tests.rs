@@ -143,6 +143,7 @@ fn marker(id: &str, kind: MarkerKind, start: f64) -> Marker {
         color: None,
         category_override: None,
         cue_name: None,
+        count_in: None,
     }
 }
 

@@ -487,3 +487,39 @@
   justify-content: space-between;
   padding: 0.2rem;
 }
+
+/* «Al terminar» de cada canción: lo heredado de Ajustes va apagado; lo
+ * elegido para la canción, en el color de acento. */
+.lt-performance-end-action:not(.is-default) {
+  color: rgb(var(--lt-accent-rgb));
+}
+
+.lt-performance-end-action.is-stop:not(.is-default) {
+  color: rgb(var(--lt-c-ff5c5c, 255 92 92));
+}
+
+.lt-performance-add-song {
+  margin: 0.5rem 0.6rem 0.75rem;
+  min-height: 2.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  border: 1px dashed var(--lt-setlist-border);
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--lt-setlist-text-muted);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.lt-performance-add-song:hover {
+  background: var(--lt-setlist-surface-raised);
+  color: var(--lt-setlist-text);
+}
+
+.lt-performance-tool:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

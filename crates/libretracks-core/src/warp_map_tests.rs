@@ -44,6 +44,7 @@ fn region(id: &str, start: f64, end: f64, warp_source_bpm: Option<f64>) -> SongR
         structure: None,
         pitch_changes: Vec::new(),
         medley: None,
+        end_action: None,
     }
 }
 

@@ -674,8 +674,13 @@ private:
     // fade keeps wall-clock time even with the transport stopped.
     // Frame of the song end this block has to pause on, if the option is on,
     // the transport is rolling and a region ends inside (cur, cur + frames].
-    std::optional<Frame> song_end_pause_frame(const Session* session,
-                                              int num_frames) const noexcept;
+    // Each song can override that with its own end action (Region::end_action).
+    struct SongEndPause {
+        Frame frame = 0;
+        bool  vamp  = false;   // keep the click going after pausing
+    };
+    std::optional<SongEndPause> song_end_pause_frame(const Session* session,
+                                                     int num_frames) const noexcept;
     void begin_master_fade_block() noexcept;
     float master_fade_gain_at(int frame_in_block) const noexcept;
     void apply_master_fade_to_tracks(float** output_channels,

@@ -293,6 +293,7 @@ struct CmdSetSongRegions {
         Frame       fade_out_frames = 0;
         int         voice_guide_count_style = -1;   // -1 = follow global
         bool        flows_into_next = false;        // medley: no pause at its end
+        int         end_action = -1;                // -1 global, 0 sigue, 1 se detiene, 2 vamp
     };
     Id song_id;
     std::vector<RegionUpdate> regions;
@@ -331,6 +332,7 @@ struct CmdSetSongMarkers {
         int variant = 0;   // numbered section variant; 0 = base
         // Anuncio personalizado (kind "custom_cue"): el nombre de su WAV.
         std::string custom_cue;
+        int         count_in = -1;   // -1 la de siempre, 0 sin cuenta, 1 con cuenta
         // Lane the user dragged the marker into: "section", "cue", or empty to
         // derive the category from `kind` (the default for every older caller).
         std::string category_override;
