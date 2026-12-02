@@ -1259,6 +1259,24 @@ pub fn set_song_region_info(
         .map_err(|error| error.to_string())
 }
 
+/// Cambia los semitonos y/o la posición (vista) de un cambio de tono.
+#[tauri::command(async)]
+pub fn update_song_pitch_change(
+    change_id: String,
+    semitones: Option<i32>,
+    start_seconds: Option<f64>,
+    state: State<'_, DesktopState>,
+) -> Result<TransportSnapshot, String> {
+    let mut session = state
+        .session
+        .lock()
+        .map_err(|_| DesktopError::StatePoisoned.to_string())?;
+
+    session
+        .update_song_pitch_change(&change_id, semitones, start_seconds, &state.audio)
+        .map_err(|error| error.to_string())
+}
+
 /// Borra un cambio de tono audible.
 #[tauri::command(async)]
 pub fn delete_song_pitch_change(

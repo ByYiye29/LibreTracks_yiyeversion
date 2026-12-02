@@ -370,6 +370,49 @@ pub fn set_pitch_change(
     Ok(Some(id))
 }
 
+/// Cambia un cambio de tono existente: sus semitonos y/o su posición (dentro
+/// de su canción, sin pasar a otra). Para el carril de tono.
+pub fn update_pitch_change(
+    song: &mut Song,
+    change_id: &str,
+    semitones: Option<i32>,
+    to_source_seconds: Option<f64>,
+) -> Result<(), SpeedEditError> {
+    if let Some(semitones) = semitones {
+        if !(crate::validation::MIN_TRANSPOSE_SEMITONES..=crate::validation::MAX_TRANSPOSE_SEMITONES)
+            .contains(&semitones)
+        {
+            return Err(SpeedEditError::SemitonesOutOfRange);
+        }
+    }
+    let region = song
+        .regions
+        .iter_mut()
+        .find(|region| region.pitch_changes.iter().any(|c| c.id == change_id))
+        .ok_or(SpeedEditError::MarkerNotFound)?;
+    let length = region.end_seconds - region.start_seconds;
+    let start = region.start_seconds;
+    let change = region
+        .pitch_changes
+        .iter_mut()
+        .find(|c| c.id == change_id)
+        .ok_or(SpeedEditError::MarkerNotFound)?;
+    if let Some(semitones) = semitones {
+        change.semitones = semitones;
+    }
+    if let Some(at) = to_source_seconds {
+        let offset = at - start;
+        if offset <= EPS || offset >= length - EPS {
+            return Err(SpeedEditError::OutsideSong);
+        }
+        change.offset_seconds = offset;
+    }
+    region
+        .pitch_changes
+        .sort_by(|a, b| a.offset_seconds.total_cmp(&b.offset_seconds));
+    Ok(())
+}
+
 /// Borra un cambio de tono: desde ahí vuelve a sonar el tono anterior.
 pub fn delete_pitch_change(song: &mut Song, change_id: &str) -> Result<(), SpeedEditError> {
     for region in &mut song.regions {

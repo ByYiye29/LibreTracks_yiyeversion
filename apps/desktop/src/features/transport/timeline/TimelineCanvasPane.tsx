@@ -1,4 +1,5 @@
 import { clipFadeCursorAt } from "../clipFades/clipFadeDrag";
+import { clipTrimCursorAt } from "../clipTrim/clipTrimDrag";
 import {
   useEffect,
   useMemo,
@@ -1467,14 +1468,23 @@ export function TimelineCanvasPane({
                       trackClips.length > 0 && track.kind !== "midi" && track.kind !== "video"
                         ? (event) => {
                             if (event.buttons !== 0) return;
-                            const cursor = clipFadeCursorAt(
-                              event,
-                              event.currentTarget,
-                              trackClips,
-                              cameraXRef.current,
-                              livePixelsPerSecondRef.current || pixelsPerSecond,
-                              useTimelineUIStore.getState().selectedClipIds,
-                            );
+                            const cursor =
+                              clipFadeCursorAt(
+                                event,
+                                event.currentTarget,
+                                trackClips,
+                                cameraXRef.current,
+                                livePixelsPerSecondRef.current || pixelsPerSecond,
+                                useTimelineUIStore.getState().selectedClipIds,
+                              ) ||
+                              // Los bordes del clip se arrastran para recortarlo.
+                              clipTrimCursorAt(
+                                event,
+                                event.currentTarget,
+                                trackClips,
+                                cameraXRef.current,
+                                livePixelsPerSecondRef.current || pixelsPerSecond,
+                              );
                             if (event.currentTarget.style.cursor !== cursor) {
                               event.currentTarget.style.cursor = cursor;
                             }

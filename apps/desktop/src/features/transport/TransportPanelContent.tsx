@@ -388,6 +388,7 @@ import { useWaveformProgress } from "./hooks/useWaveformProgress";
 import { useVisibleTracks } from "./hooks/useVisibleTracks";
 import type { TempoLaneActions } from "./tempo/TempoLaneOverlay";
 import { ChangesFromHere, type ChangesFromHereActions } from "./tempo/ChangesFromHere";
+import { createClipTrimDrag } from "./clipTrim/clipTrimDrag";
 import { NetworkControls } from "../network/NetworkControls";
 import { formatTempoBpm } from "./tempo/tempoEnvelope";
 import { useMidiRawMessages } from "./hooks/useMidiRawMessages";
@@ -2138,6 +2139,40 @@ export function TransportPanelContent() {
   );
 
   // Asas de fade de los clips de audio: ver ./clipFades.
+  // Recortar clips arrastrando sus bordes (clipTrim): las dependencias se
+  // leen de una ref para no rehacer el gesto en cada render.
+  const clipTrimDepsRef = useRef({
+    getCameraX: () => getCameraX(),
+    getPixelsPerSecond: () => livePixelsPerSecondRef.current,
+    getRegions: () => songRef.current?.regions ?? [],
+    snapSeconds: (seconds: number, allowSnap: boolean) =>
+      normalizeTimelineSeekSeconds(seconds, { allowSnap }),
+    runAction,
+    applyPlaybackSnapshot,
+  });
+  clipTrimDepsRef.current = {
+    getCameraX: () => getCameraX(),
+    getPixelsPerSecond: () => livePixelsPerSecondRef.current,
+    getRegions: () => songRef.current?.regions ?? [],
+    snapSeconds: (seconds: number, allowSnap: boolean) =>
+      normalizeTimelineSeekSeconds(seconds, { allowSnap }),
+    runAction,
+    applyPlaybackSnapshot,
+  };
+  const clipTrimDrag = useMemo(
+    () =>
+      createClipTrimDrag({
+        getCameraX: () => clipTrimDepsRef.current.getCameraX(),
+        getPixelsPerSecond: () => clipTrimDepsRef.current.getPixelsPerSecond(),
+        getRegions: () => clipTrimDepsRef.current.getRegions(),
+        snapSeconds: (seconds, allowSnap) => clipTrimDepsRef.current.snapSeconds(seconds, allowSnap),
+        runAction: (action) => clipTrimDepsRef.current.runAction(action),
+        applyPlaybackSnapshot: (snapshot) => clipTrimDepsRef.current.applyPlaybackSnapshot(snapshot),
+      }),
+    [],
+  );
+  useEffect(() => () => clipTrimDrag.cancel(), [clipTrimDrag]);
+
   const clipFadeDrag = useClipFadeDrag({
     getCameraX: () => getCameraX(),
     getPixelsPerSecond: () => livePixelsPerSecondRef.current,
@@ -5830,6 +5865,10 @@ export function TransportPanelContent() {
       return;
     }
     if (clipFadeDrag.tryBegin(event, event.currentTarget, trackClips)) {
+      return;
+    }
+    // Un borde del clip: recortarlo en vez de moverlo (clipTrim).
+    if (clipTrimDrag.tryBegin(event, event.currentTarget, trackClips)) {
       return;
     }
 

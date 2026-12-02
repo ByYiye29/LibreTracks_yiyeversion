@@ -14,6 +14,7 @@ import { isMobileApp } from "../desktopApi";
 import { useVideoStore } from "../video/videoStore";
 import { drawVideoLane } from "./drawVideoLane";
 import { drawTempoLane } from "./drawTempoLane";
+import { clipWithTrimPreview } from "../clipTrim/clipTrimDrag";
 import { visibleTrackWindow, type TrackRowLayout } from "../tracks/trackLayout";
 import {
   drawWaveformSketch,
@@ -932,7 +933,9 @@ export function drawTrackClipsLayer(
     }
 
     const trackClips = snapshot.clipsByTrack[track.id] ?? [];
-    for (const clip of trackClips) {
+    for (const storedClip of trackClips) {
+      // Un borde que se está arrastrando (clipTrim): el clip ya recortado.
+      const clip = clipWithTrimPreview(storedClip);
       const previewStartSeconds = snapshot.clipPreviewSecondsRef.current[clip.id] ?? clip.timelineStartSeconds;
       const { left, width } = clipScreenBounds(
         clip,

@@ -1243,6 +1243,18 @@ export async function setSongRegionInfo(
   });
 }
 
+/** Cambia los semitonos y/o la posición (vista) de un cambio de tono. */
+export async function updateSongPitchChange(
+  changeId: string,
+  changes: { semitones?: number | null; startSeconds?: number | null },
+): Promise<TransportSnapshot> {
+  return invokeCommand<TransportSnapshot>("update_song_pitch_change", {
+    changeId,
+    semitones: changes.semitones ?? null,
+    startSeconds: changes.startSeconds ?? null,
+  });
+}
+
 /** Borra un cambio de tono audible. */
 export async function deleteSongPitchChange(changeId: string): Promise<TransportSnapshot> {
   return invokeCommand<TransportSnapshot>("delete_song_pitch_change", { changeId });

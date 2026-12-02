@@ -717,6 +717,7 @@ pub fn run() {
             commands::timeline::apply_song_changes_at,
             commands::timeline::set_song_region_info,
             commands::timeline::delete_song_pitch_change,
+            commands::timeline::update_song_pitch_change,
             commands::settings::list_custom_voice_cues,
             commands::settings::open_custom_cues_folder,
             commands::timeline::set_song_speed_bpm,

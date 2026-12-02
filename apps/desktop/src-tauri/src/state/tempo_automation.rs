@@ -172,6 +172,23 @@ impl DesktopSession {
         self.commit_speed_edit(&previous_song, song, audio)
     }
 
+    /// Cambia los semitonos y/o la posición (vista) de un cambio de tono. Un
+    /// paso de deshacer. Para el carril de tono.
+    pub fn update_song_pitch_change(
+        &mut self,
+        change_id: &str,
+        semitones: Option<i32>,
+        view_seconds: Option<f64>,
+        audio: &AudioController,
+    ) -> Result<TransportSnapshot, DesktopError> {
+        let mut song = self.engine.song().cloned().ok_or(DesktopError::NoSongLoaded)?;
+        let previous_song = song.clone();
+        let source = view_seconds.map(|view| source_seconds_at_view(&song, view).max(0.0));
+        tempo_automation::update_pitch_change(&mut song, change_id, semitones, source)
+            .map_err(speed_error)?;
+        self.commit_speed_edit(&previous_song, song, audio)
+    }
+
     /// Borra un cambio de tono: desde ahí vuelve el tono anterior.
     pub fn delete_song_pitch_change(
         &mut self,

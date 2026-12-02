@@ -239,3 +239,16 @@ fn splitting_the_pitch_map_keeps_what_sounds() {
     assert_eq!(moved.transpose_semitones, 2);
     assert_eq!(moved.transpose_at(15.0), 5);
 }
+
+#[test]
+fn a_pitch_change_can_be_retuned_and_moved_within_its_song() {
+    let mut song = song(120.0, vec![], vec![region("a", 0.0, 60.0, None)]);
+    let id = set_pitch_change(&mut song, 30.0, 2, &ids).unwrap().unwrap();
+    update_pitch_change(&mut song, &id, Some(4), Some(40.0)).unwrap();
+    let region = &song.regions[0];
+    assert_eq!(region.transpose_at(35.0), 0);
+    assert_eq!(region.transpose_at(45.0), 4);
+    assert_eq!(update_pitch_change(&mut song, &id, None, Some(70.0)), Err(SpeedEditError::OutsideSong));
+    assert_eq!(update_pitch_change(&mut song, &id, Some(20), None), Err(SpeedEditError::SemitonesOutOfRange));
+    assert_eq!(update_pitch_change(&mut song, "nope", Some(1), None), Err(SpeedEditError::MarkerNotFound));
+}
