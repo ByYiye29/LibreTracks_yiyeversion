@@ -467,6 +467,12 @@ Each rendered range is limited to three hours. For longer sessions, export each 
 
 Use `Import song` from the top `File` section when you want to bring another LibreTracks song or session package into the current session. This is useful for building a show from prepared songs without recreating tracks and markers by hand.
 
+### Split a song into stems
+
+`Tools > Split song into stems…` sends a song (MP3, WAV, FLAC…) to the [stem separator](https://github.com/ByYiye29/separador_secuencias_xyiye), which splits it into tracks (lead vocals, backing vocals, each drum piece, percussion, bass, guitars, keys, effects…) and adds it to the setlist, ready to edit in any view.
+
+The separator is a separate program. If you do not have it installed, press `Open in Google Colab`: it runs for free on a Google GPU, takes no space on your computer and shows a link when it starts. Paste it into `Separator address` (the access key is filled in for you) and press `Split`. If it runs on this computer or another one on your network, type its address, for example `http://localhost:8000`.
+
 ### Shortcuts
 
 - `Space`: toggle `Play` / `Pause`

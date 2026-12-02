@@ -420,6 +420,7 @@ pub fn run() {
             commands::cloud::cloud_download,
             commands::cloud::cloud_cancel_transfer,
             commands::cloud::cloud_delete,
+            commands::separator::separator_download_package,
             commands::pco::pco_status,
             commands::pco::pco_sign_in,
             commands::pco::pco_sign_out,

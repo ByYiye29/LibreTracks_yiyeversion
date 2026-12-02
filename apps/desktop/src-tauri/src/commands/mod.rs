@@ -18,6 +18,7 @@ pub mod rhythm;
 pub mod project;
 pub mod render;
 pub mod render_automation;
+pub mod separator;
 pub mod settings;
 pub mod song_analysis;
 pub mod speech;

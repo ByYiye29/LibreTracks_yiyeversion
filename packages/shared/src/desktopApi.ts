@@ -4012,6 +4012,24 @@ export async function discardStagedPackage(path: string): Promise<void> {
   return invokeCommand<void>("cloud_discard_staged", { path });
 }
 
+/**
+ * "Separar canción en pistas": baja el `.ltpkg` que generó el separador de
+ * secuencias (servicio HTTP externo) a la carpeta temporal de la nube y
+ * devuelve la ruta local. Se importa con el flujo de siempre y después se
+ * borra con `discardStagedPackage`.
+ */
+export async function separatorDownloadPackage(
+  url: string,
+  fileName: string,
+  token?: string,
+): Promise<string> {
+  return invokeCommand<string>("separator_download_package", {
+    url,
+    fileName,
+    token: token || null,
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Video (docs/plans/completed/video-output). Positions are view seconds, like every
 // other timeline command; the backend stores them in source time.

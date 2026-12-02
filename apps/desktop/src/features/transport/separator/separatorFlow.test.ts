@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+
+import { SeparatorClient, SeparatorError } from "./separatorClient";
+import {
+  DEFAULT_SEPARATOR_PREFS,
+  formatDuration,
+  jobPercent,
+  parseSeparatorAddress,
+  readSeparatorPrefs,
+  separatorErrorKind,
+  stageSecondsLeft,
+  titleFromFileName,
+  writeSeparatorPrefs,
+} from "./separatorFlow";
+
+describe("separator address", () => {
+  it("takes the token out of the link Colab prints", () => {
+    expect(parseSeparatorAddress("https://abc-def.trycloudflare.com/?token=s3cret")).toEqual({
+      url: "https://abc-def.trycloudflare.com",
+      token: "s3cret",
+    });
+  });
+
+  it("drops paths, trailing slashes and fills in the scheme", () => {
+    expect(parseSeparatorAddress("192.168.1.20:8000/api/v1/")).toEqual({ url: "http://192.168.1.20:8000", token: null });
+    expect(parseSeparatorAddress("  ")).toEqual({ url: "http://localhost:8000", token: null });
+  });
+});
+
+describe("separator prefs", () => {
+  it("round-trips and falls back on bad values", () => {
+    const store = new Map<string, string>();
+    const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+    expect(readSeparatorPrefs(storage)).toEqual(DEFAULT_SEPARATOR_PREFS);
+    writeSeparatorPrefs({ url: "https://x.trycloudflare.com", token: "t", mode: "fast", preset: "karaoke", names: "en" }, storage);
+    expect(readSeparatorPrefs(storage)).toEqual({
+      url: "https://x.trycloudflare.com",
+      token: "t",
+      mode: "fast",
+      preset: "karaoke",
+      names: "en",
+    });
+    store.set("libretracks.separator", JSON.stringify({ mode: "ultra", preset: "nope" }));
+    expect(readSeparatorPrefs(storage)).toEqual(DEFAULT_SEPARATOR_PREFS);
+    store.set("libretracks.separator", "{not json");
+    expect(readSeparatorPrefs(storage)).toEqual(DEFAULT_SEPARATOR_PREFS);
+  });
+});
+
+describe("separator progress", () => {
+  it("reports percent and time left in the running stage", () => {
+    expect(jobPercent({ status: "running", progress: 0.456 })).toBe(46);
+    expect(jobPercent({ status: "done", progress: 0.9 })).toBe(100);
+    const stages = [
+      { key: "a", label: "A", status: "done" as const },
+      { key: "b", label: "B", status: "running" as const, progress: 0.25, started_at: 100 },
+    ];
+    expect(stageSecondsLeft({ stages }, 130)).toBe(90);
+    expect(stageSecondsLeft({ stages: [{ ...stages[1], progress: 0.01 }] }, 130)).toBeNull();
+    expect(formatDuration(42)).toBe("42 s");
+    expect(formatDuration(125)).toBe("2 min 5 s");
+    expect(formatDuration(3720)).toBe("1 h 2 min");
+  });
+});
+
+describe("separator errors and names", () => {
+  it("classifies errors", () => {
+    expect(separatorErrorKind(new SeparatorError("x", 0))).toBe("network");
+    expect(separatorErrorKind(new SeparatorError("x", 401))).toBe("auth");
+    expect(separatorErrorKind(new SeparatorError("x", 413))).toBe("tooLarge");
+    expect(separatorErrorKind(new SeparatorError("x", 404))).toBe("notFound");
+    expect(separatorErrorKind(new Error("boom"))).toBe("other");
+  });
+
+  it("derives a title and builds API URLs", () => {
+    expect(titleFromFileName("Mi canción.final.mp3")).toBe("Mi canción.final");
+    const client = new SeparatorClient("https://x.trycloudflare.com", "t");
+    expect(client.url("/info")).toBe("https://x.trycloudflare.com/api/v1/info");
+    expect(client.packageUrl({ id: "abc" })).toBe("https://x.trycloudflare.com/api/v1/jobs/abc/libretracks.ltpkg");
+    expect(client.packageUrl({ id: "abc", ltpkg_url: "/api/v1/jobs/abc/libretracks.ltpkg" })).toBe(
+      "https://x.trycloudflare.com/api/v1/jobs/abc/libretracks.ltpkg",
+    );
+  });
+});

@@ -29,6 +29,7 @@ import { useTransportGuard } from "../../redundancy/useTransportGuard";
 import { requestAppClose } from "../../appClose/appCloseService";
 import { FadeStopButton } from "./FadeStopButton";
 import { openLevelSongs } from "../levelSongs/levelSongsStore";
+import { openSeparator } from "../separator/separatorStore";
 import { openBatchSongAnalysis } from "../songAnalysis/songAnalysisStore";
 import { FEATURE_FLAGS } from "@libretracks/shared/featureFlags";
 import { openMixSceneEditor } from "../panels/mixScenes/mixSceneEditorStore";
@@ -516,6 +517,16 @@ export function TimelineTopbar({
                   onClick={() => onTopMenuAction(openLevelSongs)}
                 >
                   <span>{t("transport.menu.levelSongs")}</span>
+                </button>
+                {/* Sends a song to the stem separator (local, LAN or free Colab GPU)
+                    and imports the resulting multitrack into the setlist. */}
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={!canPersistProject}
+                  onClick={() => onTopMenuAction(openSeparator)}
+                >
+                  <span>{t("transport.menu.separator")}</span>
                 </button>
                 {FEATURE_FLAGS.songAnalysis ? (
                   <button

@@ -1,0 +1,123 @@
+/**
+ * Cliente mínimo de la API v1 del separador de secuencias
+ * (https://github.com/ByYiye29/separador_secuencias_xyiye).
+ *
+ * Solo lo que usa "Separar canción en pistas": comprobar el servidor, subir la
+ * canción, seguir el trabajo y cancelarlo. La descarga del `.ltpkg` la hace el
+ * backend (`separatorDownloadPackage`), que la escribe directo a disco.
+ */
+
+export type SeparatorMode = "max" | "fast";
+export type SeparatorPreset = "libretracks" | "secuencias" | "karaoke" | "todo";
+export type SeparatorJobStatus = "queued" | "running" | "done" | "error" | "canceled";
+
+export type SeparatorStage = {
+  key: string;
+  label: string;
+  status: "pending" | "running" | "done" | "error";
+  progress?: number;
+  started_at?: number;
+  ended_at?: number;
+};
+
+export type SeparatorJob = {
+  id: string;
+  title: string;
+  status: SeparatorJobStatus;
+  /** 0..1 */
+  progress: number;
+  queue_position: number;
+  device?: string;
+  stages: SeparatorStage[];
+  error: string | null;
+  ltpkg_url?: string;
+};
+
+export type SeparatorInfo = {
+  version: string;
+  device: string;
+  precision: string;
+  auth_required: boolean;
+  libretracks?: { package: boolean };
+};
+
+export type SeparatorJobOptions = {
+  mode?: SeparatorMode;
+  names?: "es" | "en";
+  title?: string;
+};
+
+export class SeparatorError extends Error {
+  constructor(
+    message: string,
+    /** 0 = no hubo respuesta (servidor apagado, dirección mal escrita, CORS). */
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "SeparatorError";
+  }
+}
+
+export class SeparatorClient {
+  constructor(
+    readonly baseUrl: string,
+    readonly token?: string,
+  ) {}
+
+  /** URL absoluta de una ruta de la API (`/jobs/…`) o de una que ya empiece por `/api/`. */
+  url(path: string): string {
+    return this.baseUrl + (path.startsWith("/api/") ? path : `/api/v1${path}`);
+  }
+
+  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const headers = new Headers(init.headers);
+    if (this.token) headers.set("Authorization", `Bearer ${this.token}`);
+    let response: Response;
+    try {
+      response = await fetch(this.url(path), { ...init, headers });
+    } catch (error) {
+      throw new SeparatorError(String(error), 0);
+    }
+    if (!response.ok) {
+      let detail = `HTTP ${response.status}`;
+      try {
+        const body = (await response.json()) as { detail?: unknown };
+        if (typeof body.detail === "string") detail = body.detail;
+      } catch {
+        // sin cuerpo JSON
+      }
+      throw new SeparatorError(detail, response.status);
+    }
+    return (await response.json()) as T;
+  }
+
+  info(): Promise<SeparatorInfo> {
+    return this.request("/info");
+  }
+
+  createJob(
+    file: Blob,
+    fileName: string,
+    preset: SeparatorPreset,
+    options: SeparatorJobOptions,
+  ): Promise<{ id: string }> {
+    const form = new FormData();
+    form.append("file", file, fileName);
+    form.append("preset", preset);
+    form.append("options", JSON.stringify(options));
+    return this.request("/jobs", { method: "POST", body: form });
+  }
+
+  getJob(id: string): Promise<SeparatorJob> {
+    return this.request(`/jobs/${encodeURIComponent(id)}`);
+  }
+
+  cancelJob(id: string): Promise<unknown> {
+    return this.request(`/jobs/${encodeURIComponent(id)}/cancel`, { method: "POST" });
+  }
+
+  /** Paquete de canción de LibreTracks con todas las pistas. */
+  packageUrl(job: Pick<SeparatorJob, "id" | "ltpkg_url">): string {
+    return this.url(job.ltpkg_url ?? `/jobs/${encodeURIComponent(job.id)}/libretracks.ltpkg`);
+  }
+}

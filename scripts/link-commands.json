@@ -14,6 +14,7 @@
     "cloud_discard_staged",
     "cloud_disconnect",
     "cloud_download",
+    "separator_download_package",
     "cloud_list",
     "cloud_quota",
     "cloud_staging_dir",

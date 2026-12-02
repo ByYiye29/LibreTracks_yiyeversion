@@ -2505,6 +2505,30 @@ html.lt-ios body {
   }
 }
 
+/* "Separar canción en pistas": the render modal's frame plus the stage list. */
+.lt-separator-modal {
+  max-width: 44rem;
+}
+
+.lt-separator-stages {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+  opacity: 0.85;
+}
+
+.lt-separator-stages .is-running {
+  font-weight: 600;
+  opacity: 1;
+}
+
+.lt-separator-stages .is-error {
+  color: var(--lt-danger, #e5484d);
+}
+
 /* "Nivelar canciones": the render modal's frame and track picker, plus the
    per-song proposal table. */
 .lt-level-songs-modal {

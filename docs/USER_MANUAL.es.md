@@ -469,6 +469,12 @@ Cada intervalo renderizado está limitado a tres horas. Para sesiones más larga
 
 Usa `Importar cancion` desde la sección `Archivo` en la parte superior cuando quieras traer otra cancion o paquete de sesion de LibreTracks a la sesion actual. Es util para construir un show a partir de canciones preparadas sin rehacer pistas y marcas a mano.
 
+### Separar una canción en pistas
+
+`Herramientas > Separar canción en pistas…` manda una canción (MP3, WAV, FLAC…) al [separador de secuencias](https://github.com/ByYiye29/separador_secuencias_xyiye), que la divide en pistas (voz principal, coros, cada pieza de la batería, percusiones, bajo, guitarras, teclados, efectos…) y la añade al setlist lista para editar en cualquier vista.
+
+El separador es un programa aparte. Si no lo tienes instalado, pulsa `Abrir en Google Colab`: corre gratis en una GPU de Google, no ocupa espacio en tu equipo y al arrancar te muestra un enlace. Pégalo en `Dirección del separador` (la clave de acceso se rellena sola) y pulsa `Separar`. Si lo tienes en este equipo o en otro de la red, escribe su dirección, por ejemplo `http://localhost:8000`.
+
 ### Atajos
 
 - `Espacio`: alterna `Reproducir` / `Pausar`
