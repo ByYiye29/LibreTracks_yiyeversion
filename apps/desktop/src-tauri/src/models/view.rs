@@ -389,6 +389,14 @@ pub struct SongRegionSummary {
     pub chart: Option<libretracks_core::SongChart>,
     /// Estilo de conteo de la voz guía propio de la canción; `None` = el global.
     pub voice_guide_count_style: Option<libretracks_core::VoiceGuideCountStyle>,
+    /// Medley al que pertenece la canción (las seguidas con el mismo nombre
+    /// suenan de corrido). Se omite si no tiene.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub medley: Option<String>,
+    /// La canción sigue de corrido en la siguiente (ver
+    /// `libretracks_core::medley`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub flows_into_next: bool,
     /// Si alguna pista de guía de la secuencia suena en la canción (ver
     /// `libretracks_core::guide_track`). Con la voz guía en «solo en saltos»
     /// el frontend avisa de las canciones que no la tienen.
@@ -1465,6 +1473,8 @@ pub(crate) fn region_to_summary(song: &Song, region: &SongRegion) -> SongRegionS
         drum_loop: region.drum_loop.clone(),
         lyrics: region.lyrics.clone(),
         voice_guide_count_style: region.voice_guide_count_style,
+        medley: libretracks_core::medley::normalized_medley_name(region.medley.as_deref()),
+        flows_into_next: libretracks_core::medley::flows_into_next(song, region),
         has_guide_track: libretracks_core::guide_track::region_has_guide_track(song, region),
         key_changes: region
             .key_changes
@@ -1907,6 +1917,7 @@ mod tests {
             voice_guide_count_style: None,
             structure: None,
             pitch_changes: Vec::new(),
+            medley: None,
         }
     }
 

@@ -555,6 +555,7 @@ impl DesktopSession {
                 voice_guide_count_style: None,
                 structure: None,
                 pitch_changes: Vec::new(),
+                medley: None,
             });
         } else {
             for imported_region in &project.regions {
@@ -580,6 +581,7 @@ impl DesktopSession {
                     voice_guide_count_style: None,
                     structure: None,
                     pitch_changes: Vec::new(),
+                    medley: None,
                 });
             }
         }

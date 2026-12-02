@@ -261,6 +261,12 @@ pub struct SongRegion {
     /// antes— es una canción sin vincular. Se omite al guardar.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lyrics: Option<RegionLyrics>,
+    /// Nombre del medley al que pertenece la canción. Las canciones SEGUIDAS
+    /// con el mismo nombre forman un medley: suenan de corrido, sin la pausa
+    /// ni el vamp entre canciones. `None` —y lo que deserializan las sesiones
+    /// de antes— es una canción suelta. Se omite al guardar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub medley: Option<String>,
 }
 
 /// Programa de proyección de letras. Acepta valores desconocidos para que una

@@ -640,7 +640,7 @@ fn off_beat_warnings(
 /// tenía arreglos, se conservan; los bloques cuya sección ya no existe se
 /// quitan y se informa. Error si hay un arreglo aplicado: el timeline no es el
 /// original.
-fn capture_into(
+pub(super) fn capture_into(
     song: &mut Song,
     cues: &[AutomationCue],
     region_id: &str,

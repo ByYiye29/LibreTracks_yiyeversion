@@ -118,6 +118,7 @@
   ],
   "view": [
     "list_custom_voice_cues",
+    "get_song_sections_preview",
     "get_missing_media",
     "get_pads_catalog",
     "get_project_load_progress_snapshot",
@@ -236,6 +237,8 @@
     "set_song_tempo_marker_ramp",
     "insert_song_speed_point",
     "apply_song_changes_at",
+    "create_medley",
+    "set_songs_medley",
     "set_song_region_info",
     "delete_song_pitch_change",
     "update_song_pitch_change",

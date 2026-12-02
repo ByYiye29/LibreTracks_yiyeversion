@@ -53,6 +53,7 @@ import type {
   RemoteServerInfo,
   SessionExportProgressEvent,
   SongView,
+  StructureSectionSummary,
   SongPackageImportResponse,
   SystemResourceSnapshot,
   TrackKind,
@@ -1225,6 +1226,51 @@ export async function applySongChangesAt(
     bpm: changes.bpm ?? null,
     semitones: changes.semitones ?? null,
   });
+}
+
+/** Una canción del medley: secciones que suenan (ids de marca del original;
+ * ausente = como está) y su transposición total (ausente = no se toca). */
+export type MedleySongInput = {
+  regionId: string;
+  sectionMarkerIds?: string[] | null;
+  transposeSemitones?: number | null;
+};
+
+export type MedleyInput = {
+  name: string;
+  songs: MedleySongInput[];
+  /** Tempo con el que arranca cada canción; ausente = cada una el suyo. */
+  targetBpm?: number | null;
+  /** Quitar los huecos entre canciones (por defecto, sí). */
+  closeGaps?: boolean;
+};
+
+/** Las secciones de una canción, sin capturar ni cambiar nada (asistente de
+ * medley). */
+export async function getSongSectionsPreview(regionId: string): Promise<StructureSectionSummary[]> {
+  return invokeCommand<StructureSectionSummary[]>("get_song_sections_preview", { regionId });
+}
+
+/** Crea o rehace un medley: secciones, orden, tonos y tempo, en un solo paso
+ * de deshacer. Las canciones del medley suenan de corrido. */
+export async function createMedley(plan: MedleyInput): Promise<TransportSnapshot> {
+  return invokeCommand<TransportSnapshot>("create_medley", {
+    plan: {
+      name: plan.name,
+      songs: plan.songs.map((song) => ({
+        regionId: song.regionId,
+        sectionMarkerIds: song.sectionMarkerIds ?? null,
+        transposeSemitones: song.transposeSemitones ?? null,
+      })),
+      targetBpm: plan.targetBpm ?? null,
+      closeGaps: plan.closeGaps ?? true,
+    },
+  });
+}
+
+/** Pone (o quita, con `null`) el medley de varias canciones. */
+export async function setSongsMedley(regionIds: string[], name: string | null): Promise<TransportSnapshot> {
+  return invokeCommand<TransportSnapshot>("set_songs_medley", { regionIds, name });
 }
 
 /** Tempo, compás y escala de la GRABACIÓN de una canción (diálogo «Datos de

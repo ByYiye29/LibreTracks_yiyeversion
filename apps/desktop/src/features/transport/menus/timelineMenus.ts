@@ -24,6 +24,7 @@ import {
 import { clientToZoomedCoords } from "../../../shared/uiZoom";
 import { songSettingsSubmenus } from "../songs/songSubmenus";
 import { lyricsSongMenuItems } from "../../lyrics/lyricsSongMenu";
+import { medleyMenuItems } from "../medley/medleyMenus";
 import { chartSourceSongMenuItems } from "../../chartSources/chartSourceSongMenu";
 import { createAutomationMenus } from "./automationMenus";
 import { createTempoLaneMenus } from "./tempoLaneMenus";
@@ -622,6 +623,7 @@ export function createTimelineMenus(getDeps: () => TimelineMenuDeps) {
           label: t("transport.structure.menuItem"),
           onSelect: () => openStructureEditor(region.id),
         },
+        ...medleyMenuItems(region, (d.songRef.current ?? d.song)?.regions ?? [], t),
         ...lyricsSongMenuItems(region, t),
         ...chartSourceSongMenuItems(region, t),
         {

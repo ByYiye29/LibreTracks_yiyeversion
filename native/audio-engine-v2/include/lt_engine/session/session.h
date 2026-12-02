@@ -302,6 +302,10 @@ struct Region {
     // Voice-guide count-in style for this song (VoiceGuideCountStyle value),
     // or -1 to follow the global setting. Only the voice guide reads it.
     int voice_guide_count_style = -1;
+
+    // La canción sigue de corrido en la siguiente (forma un medley con ella):
+    // «pausa al final de la canción» y el vamp entre canciones no paran aquí.
+    bool flows_into_next = false;
 };
 
 // ---------------------------------------------------------------------------

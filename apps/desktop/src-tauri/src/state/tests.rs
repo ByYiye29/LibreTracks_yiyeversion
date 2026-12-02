@@ -196,6 +196,7 @@ fn demo_song() -> Song {
             voice_guide_count_style: None,
             structure: None,
             pitch_changes: Vec::new(),
+            medley: None,
         }],
         tracks: vec![Track {
             eq: None,
@@ -279,6 +280,7 @@ fn demo_song_with_varispeed_region() -> Song {
         voice_guide_count_style: None,
         structure: None,
         pitch_changes: Vec::new(),
+        medley: None,
     }];
     // Keep the clip inside the varispeed region ([5, 20]) so the song
     // satisfies the clip-inside-region invariant.
@@ -414,6 +416,7 @@ pub(crate) fn demo_song_with_region_changes_and_sections() -> Song {
             voice_guide_count_style: None,
             structure: None,
             pitch_changes: Vec::new(),
+            medley: None,
         },
         SongRegion {
             drum_loop: None,
@@ -434,6 +437,7 @@ pub(crate) fn demo_song_with_region_changes_and_sections() -> Song {
             voice_guide_count_style: None,
             structure: None,
             pitch_changes: Vec::new(),
+            medley: None,
         },
         SongRegion {
             drum_loop: None,
@@ -454,6 +458,7 @@ pub(crate) fn demo_song_with_region_changes_and_sections() -> Song {
             voice_guide_count_style: None,
             structure: None,
             pitch_changes: Vec::new(),
+            medley: None,
         },
     ];
     // Keep the clip inside region_1 ([0, 8]) — and small enough that it
@@ -591,6 +596,7 @@ fn hierarchy_song() -> Song {
             voice_guide_count_style: None,
             structure: None,
             pitch_changes: Vec::new(),
+            medley: None,
         }],
         tracks: vec![
             Track {
@@ -1234,6 +1240,7 @@ fn song_to_view_preserves_track_ids_and_parent_ids_verbatim() {
             voice_guide_count_style: None,
             structure: None,
             pitch_changes: Vec::new(),
+            medley: None,
         }],
         tracks: vec![
             Track {
@@ -1828,6 +1835,7 @@ fn varispeed_expansion_next_to_another_song_returns_descriptive_overlap_error() 
         voice_guide_count_style: None,
         structure: None,
         pitch_changes: Vec::new(),
+        medley: None,
     });
     let mut session = session_with_song_dir("transpose-overlap-demo", song);
     let audio = crate::audio::engine::AudioController::default();
@@ -4275,6 +4283,7 @@ fn reconcile_regions_and_clips_keeps_a_clip_from_crossing_into_the_next_song() {
             voice_guide_count_style: None,
             structure: None,
             pitch_changes: Vec::new(),
+            medley: None,
         },
         SongRegion {
             drum_loop: None,
@@ -4295,6 +4304,7 @@ fn reconcile_regions_and_clips_keeps_a_clip_from_crossing_into_the_next_song() {
             voice_guide_count_style: None,
             structure: None,
             pitch_changes: Vec::new(),
+            medley: None,
         },
     ];
     song.clips = vec![Clip {
@@ -4504,6 +4514,7 @@ fn changing_warped_region_tempo_keeps_following_song_on_downbeat() {
             voice_guide_count_style: None,
             structure: None,
             pitch_changes: Vec::new(),
+            medley: None,
         },
         SongRegion {
             drum_loop: None,
@@ -4524,6 +4535,7 @@ fn changing_warped_region_tempo_keeps_following_song_on_downbeat() {
             voice_guide_count_style: None,
             structure: None,
             pitch_changes: Vec::new(),
+            medley: None,
         },
         SongRegion {
             drum_loop: None,
@@ -4544,6 +4556,7 @@ fn changing_warped_region_tempo_keeps_following_song_on_downbeat() {
             voice_guide_count_style: None,
             structure: None,
             pitch_changes: Vec::new(),
+            medley: None,
         },
     ];
     song.clips = vec![

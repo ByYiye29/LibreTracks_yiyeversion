@@ -389,6 +389,7 @@ EngineCommand command_from_json(const std::string& raw) {
             region.fade_in_frames = item.value("fade_in_frames", static_cast<Frame>(0));
             region.fade_out_frames = item.value("fade_out_frames", static_cast<Frame>(0));
             region.voice_guide_count_style = item.value("voice_guide_count_style", -1);
+            region.flows_into_next = item.value("flows_into_next", false);
             cmd.regions.push_back(std::move(region));
         }
         return cmd;
@@ -503,6 +504,7 @@ EngineCommand command_from_json(const std::string& raw) {
             region.fade_in_frames = item.value("fade_in_frames", static_cast<Frame>(0));
             region.fade_out_frames = item.value("fade_out_frames", static_cast<Frame>(0));
             region.voice_guide_count_style = item.value("voice_guide_count_style", -1);
+            region.flows_into_next = item.value("flows_into_next", false);
             cmd.regions.push_back(std::move(region));
         }
         for (const auto& item : j.at("markers")) {
@@ -607,6 +609,7 @@ EngineCommand command_from_json(const std::string& raw) {
                 region.fade_in_frames = item.value("fade_in_frames", static_cast<Frame>(0));
                 region.fade_out_frames = item.value("fade_out_frames", static_cast<Frame>(0));
                 region.voice_guide_count_style = item.value("voice_guide_count_style", -1);
+                region.flows_into_next = item.value("flows_into_next", false);
                 cmd.regions.push_back(std::move(region));
             }
         }

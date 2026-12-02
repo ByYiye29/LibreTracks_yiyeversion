@@ -345,6 +345,9 @@ Result<Session> session_from_project_json(const std::string& project_json,
                           });
             }
 
+            // Medley de cada región (SongRegion.medley), para decidir abajo
+            // cuáles siguen de corrido en la siguiente.
+            std::vector<std::pair<Frame, std::string>> medleys;
             if (auto* regions = array_any(jsong, "regions", "regions")) {
                 for (const auto& jr : *regions) {
                     Region region;
@@ -448,9 +451,30 @@ Result<Session> session_from_project_json(const std::string& project_json,
                                                "voiceGuideCountStyle", std::string{}));
                     // Only add the region if end_frame > start_frame (otherwise it is malformed
                     // and would never match in resolve_region_transpose).
-                    if (region.end_frame > region.start_frame)
+                    if (region.end_frame > region.start_frame) {
+                        medleys.emplace_back(region.start_frame,
+                                             value_any<std::string>(jr, "medley", "medley",
+                                                                    std::string{}));
                         song.regions.push_back(std::move(region));
+                    }
                 }
+            }
+            // Una canción sigue de corrido en la siguiente (por inicio) si las
+            // dos son del mismo medley.
+            for (auto& region : song.regions) {
+                const std::string* own = nullptr;
+                for (const auto& [start, name] : medleys)
+                    if (start == region.start_frame) own = &name;
+                if (!own || own->empty()) continue;
+                const std::string* next = nullptr;
+                Frame next_start = 0;
+                for (const auto& [start, name] : medleys) {
+                    if (start > region.start_frame && (!next || start < next_start)) {
+                        next = &name;
+                        next_start = start;
+                    }
+                }
+                region.flows_into_next = next && *next == *own;
             }
 
             session.songs.push_back(std::move(song));

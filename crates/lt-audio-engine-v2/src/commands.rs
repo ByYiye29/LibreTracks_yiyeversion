@@ -466,6 +466,10 @@ pub struct RegionUpdate {
     /// -1 to follow the global `SetVoiceGuideConfig::count_style`.
     #[serde(default = "default_region_voice_guide_count_style")]
     pub voice_guide_count_style: i32,
+    /// La canción sigue de corrido en la siguiente (un medley): ni la pausa
+    /// al final de la canción ni el vamp entre canciones se paran aquí.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub flows_into_next: bool,
 }
 
 /// Un cambio de tono audible: desde `frame`, la región suena a `semitones`.

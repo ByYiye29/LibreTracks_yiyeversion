@@ -1108,6 +1108,7 @@ impl AudioController {
                         region.0.master.fade_out_seconds,
                     ),
                     voice_guide_count_style: region_voice_guide_count_style(region.0),
+                    flows_into_next: libretracks_core::medley::flows_into_next(song, region.0),
                 })
                 .collect();
             engine.send_command(&EngineCommand::SetSongRegions {
@@ -1245,6 +1246,7 @@ impl AudioController {
                         region.0.master.fade_out_seconds,
                     ),
                     voice_guide_count_style: region_voice_guide_count_style(region.0),
+                    flows_into_next: libretracks_core::medley::flows_into_next(song, region.0),
                 })
                 .collect();
             let markers = song
@@ -1437,6 +1439,7 @@ impl AudioController {
                         region.0.master.fade_out_seconds,
                     ),
                     voice_guide_count_style: region_voice_guide_count_style(region.0),
+                    flows_into_next: libretracks_core::medley::flows_into_next(song, region.0),
                 })
                 .collect();
             let markers = song

@@ -1838,3 +1838,50 @@ pub fn delete_tracks(
         .delete_tracks(&track_ids, &state.audio)
         .map_err(|error| error.to_string())
 }
+
+/// Las secciones de una canción para elegirlas en el asistente de medley, sin
+/// capturar ni cambiar nada.
+#[tauri::command(async)]
+pub fn get_song_sections_preview(
+    region_id: String,
+    state: State<'_, DesktopState>,
+) -> Result<Vec<crate::models::view::StructureSectionSummary>, String> {
+    let session = state
+        .session
+        .lock()
+        .map_err(|_| DesktopError::StatePoisoned.to_string())?;
+    session
+        .song_sections_preview(&region_id)
+        .map_err(|error| error.to_string())
+}
+
+/// Crea o rehace un medley (ver `state::medley`). Un paso de deshacer.
+#[tauri::command(async)]
+pub fn create_medley(
+    plan: crate::state::MedleyPlan,
+    state: State<'_, DesktopState>,
+) -> Result<TransportSnapshot, String> {
+    let mut session = state
+        .session
+        .lock()
+        .map_err(|_| DesktopError::StatePoisoned.to_string())?;
+    session
+        .create_medley(plan, &state.audio)
+        .map_err(|error| error.to_string())
+}
+
+/// Pone o quita (`name` nulo/vacío) el medley de varias canciones.
+#[tauri::command(async)]
+pub fn set_songs_medley(
+    region_ids: Vec<String>,
+    name: Option<String>,
+    state: State<'_, DesktopState>,
+) -> Result<TransportSnapshot, String> {
+    let mut session = state
+        .session
+        .lock()
+        .map_err(|_| DesktopError::StatePoisoned.to_string())?;
+    session
+        .set_songs_medley(&region_ids, name.as_deref(), &state.audio)
+        .map_err(|error| error.to_string())
+}

@@ -16,7 +16,7 @@ use super::{
     AudioChangeImpact, DesktopSession, UpdatePhase,
 };
 
-fn speed_error(error: SpeedEditError) -> DesktopError {
+pub(super) fn speed_error(error: SpeedEditError) -> DesktopError {
     DesktopError::AudioCommand(
         match error {
             SpeedEditError::OutsideSong => "tempo automation only works inside a song",
@@ -28,7 +28,7 @@ fn speed_error(error: SpeedEditError) -> DesktopError {
     )
 }
 
-fn new_marker_id(kind: &str) -> String {
+pub(super) fn new_marker_id(kind: &str) -> String {
     format!("tempo_marker_{}_{kind}", timestamp_suffix())
 }
 
@@ -63,7 +63,7 @@ fn source_position(song: &Song, point: &SpeedPointRef) -> Result<f64, DesktopErr
 }
 
 impl DesktopSession {
-    fn commit_speed_edit(
+    pub(super) fn commit_speed_edit(
         &mut self,
         previous_song: &Song,
         mut song: Song,

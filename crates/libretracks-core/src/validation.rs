@@ -671,6 +671,7 @@ mod tests {
             voice_guide_count_style: None,
             structure: None,
             pitch_changes: Vec::new(),
+            medley: None,
         }
     }
 

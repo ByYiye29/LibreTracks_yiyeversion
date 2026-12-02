@@ -3330,6 +3330,7 @@ Result<void> EngineImpl::dispatch_command(const EngineCommand& cmd) {
                         region.fade_in_frames = update.fade_in_frames;
                         region.fade_out_frames = update.fade_out_frames;
                         region.voice_guide_count_style = update.voice_guide_count_style;
+                        region.flows_into_next = update.flows_into_next;
                         song.regions.push_back(std::move(region));
                     }
                     changed = true;
@@ -3614,6 +3615,7 @@ Result<void> EngineImpl::dispatch_command(const EngineCommand& cmd) {
                         region.fade_in_frames = update.fade_in_frames;
                         region.fade_out_frames = update.fade_out_frames;
                         region.voice_guide_count_style = update.voice_guide_count_style;
+                        region.flows_into_next = update.flows_into_next;
                         song.regions.push_back(std::move(region));
                     }
 
@@ -3789,6 +3791,7 @@ Result<void> EngineImpl::dispatch_command(const EngineCommand& cmd) {
                     region.fade_in_frames = update.fade_in_frames;
                     region.fade_out_frames = update.fade_out_frames;
                     region.voice_guide_count_style = update.voice_guide_count_style;
+                    region.flows_into_next = update.flows_into_next;
                     song.regions.push_back(std::move(region));
                 }
 

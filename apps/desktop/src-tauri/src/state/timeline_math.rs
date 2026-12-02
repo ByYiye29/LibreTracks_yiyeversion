@@ -743,6 +743,7 @@ pub(super) fn replace_song_region_range(song: &mut Song, replacement: SongRegion
                 voice_guide_count_style: region.voice_guide_count_style,
                 structure: None,
                 pitch_changes: region.pitch_between(region.start_seconds, replacement.start_seconds).1,
+                medley: region.medley.clone(),
             });
         }
 
@@ -773,6 +774,7 @@ pub(super) fn replace_song_region_range(song: &mut Song, replacement: SongRegion
                 voice_guide_count_style: region.voice_guide_count_style,
                 structure: None,
                 pitch_changes: region.pitch_between(replacement.end_seconds, region.end_seconds).1,
+                medley: region.medley.clone(),
             });
         }
     }
@@ -959,6 +961,7 @@ mod snap_regions_after_to_downbeats_tests {
             voice_guide_count_style: None,
             structure: None,
             pitch_changes: Vec::new(),
+            medley: None,
         }
     }
 

@@ -373,6 +373,24 @@ Se abre desde el selector de vistas o con `Tab`, que recorre DAW, Setlist, Compa
 - **Reordenar**: arrastra la tarjeta. La canción se mueve entera, con su audio, sus marcas y su tempo.
 - **Menú** (clic derecho o mantener pulsado en el móvil): el mismo menú de la canción que en la DAW, con `Abrir en la DAW` al principio para ir a la canción encuadrada en la línea de tiempo.
 
+### Medleys
+
+Un medley son varias canciones que suenan **de corrido**: dentro del medley, «Pausa al final de la canción» y el vamp entre canciones no se paran; al acabar la última, todo vuelve a ser como siempre.
+
+1. Clic derecho en una canción → **Crear medley…** (en la DAW, en la Vista Setlist o en la compacta). Se abre con esa canción y la siguiente.
+2. **Canciones**: añade más con «Añadir canción» y ordénalas con ↑ ↓. Al crear el medley se colocan seguidas en ese orden, donde estaba la primera.
+3. **Secciones**: el botón «Toda la canción» de cada una despliega sus secciones; apaga las que no quieras (por ejemplo, deja solo el coro y el puente). Se guardan como un arreglo «Medley: nombre»: el original no se pierde y vuelves a él desde el editor de arreglos.
+4. **Tonos**:
+   - *Cada canción en su tono*: no se transpone nada.
+   - *Todas en el tono de la primera*: cada canción se transpone lo mínimo (o queda en su relativo menor/mayor).
+   - *Enlace suave*: cada canción entra en el mismo tono, una quinta o una cuarta por encima de donde acabó la anterior (los «vecinos» de la rueda Camelot que usan los DJ), moviéndola lo menos posible.
+   - *Escalera*: cada canción entra medio tono o un tono por encima de la anterior, para que el medley vaya subiendo.
+   Al lado de cada canción ves cómo quedará, por ejemplo `A → G (-2)`. Hace falta que la canción tenga su escala (menú → «Datos de la canción…»).
+5. **Tempo**: cada canción con el suyo, todas al de la primera o todas a un tempo que escribas. Cada canción **arranca** a ese tempo (el audio cambia de velocidad, no de tono).
+6. **Pegar las canciones** quita el silencio entre ellas.
+
+Todo es un solo paso de deshacer. Las canciones del medley llevan la etiqueta «Medley: nombre» en la Vista Setlist y en la compacta. Desde el menú de una de ellas: **Editar medley** (vuelve a abrir el asistente con sus canciones) o **Deshacer medley** (dejan de sonar de corrido; las secciones, tonos y tempos que tengan se quedan).
+
 ### El mapa de la canción
 
 Cada bloque es una sección, con su color y sus compases. El bloque que suena se rellena según avanza y el siguiente queda marcado. Los avisos se ven como etiquetas en la parte baja de la onda y los cambios de nota como una marca lila. El clic derecho en un bloque abre el menú de sección de la DAW, y sobre la onda puedes elegir el arreglo de la canción.

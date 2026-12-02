@@ -419,6 +419,11 @@ export type SongRegionSummary = {
   /** Si alguna pista de guía de la secuencia suena en la canción (por nombre
    * o elegida a mano). Ausente = desconocido (no se avisa). */
   hasGuideTrack?: boolean;
+  /** Medley al que pertenece la canción: las seguidas con el mismo nombre
+   * suenan de corrido, sin pausa entre ellas. Ausente = canción suelta. */
+  medley?: string;
+  /** La canción sigue de corrido en la siguiente (misma medley). */
+  flowsIntoNext?: boolean;
 };
 
 /**

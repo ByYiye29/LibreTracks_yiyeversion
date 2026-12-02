@@ -266,6 +266,7 @@ impl DesktopSession {
             voice_guide_count_style: None,
             structure: None,
             pitch_changes: Vec::new(),
+            medley: None,
         };
 
         let region_id = region.id.clone();
@@ -369,6 +370,7 @@ impl DesktopSession {
             voice_guide_count_style: None,
             structure: None,
             pitch_changes: Vec::new(),
+            medley: None,
         };
 
         let region_id = region.id.clone();
@@ -469,6 +471,7 @@ impl DesktopSession {
             voice_guide_count_style: existing_region.voice_guide_count_style,
             key_changes: existing_region.key_changes.clone(),
             pitch_changes: existing_region.pitch_changes.clone(),
+            medley: existing_region.medley.clone(),
         };
         // Los cambios de nota son relativos al inicio: al redimensionar se
         // quedan donde suenan, como el resto del contenido.
@@ -735,6 +738,7 @@ impl DesktopSession {
             // Relativos al inicio: viajan con la canción sin tocarlos.
             key_changes: existing_region.key_changes.clone(),
             pitch_changes: existing_region.pitch_changes.clone(),
+            medley: existing_region.medley.clone(),
         };
 
         // Same rebuild flow as update_song_region: drop the old copy
@@ -1554,6 +1558,7 @@ impl DesktopSession {
             // las dos mitades lo hereda.
             structure: None,
             pitch_changes: right_pitch,
+            medley: region.medley.clone(),
         };
         // Left half: shrink the original region's end to the cut.
         song.regions[region_index].end_seconds = split_seconds;

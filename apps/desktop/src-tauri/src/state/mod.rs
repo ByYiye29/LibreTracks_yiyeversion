@@ -73,6 +73,8 @@ mod library;
 mod midi_edit;
 mod midi_runtime;
 mod lead_runtime;
+mod medley;
+pub(crate) use medley::MedleyPlan;
 pub(crate) mod lyrics_runtime;
 mod video_edit;
 mod video_library;

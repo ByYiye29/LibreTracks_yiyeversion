@@ -233,6 +233,7 @@ import { useLibraryActions } from "./hooks/useLibraryActions";
 import { useSettingsState } from "./hooks/useSettingsState";
 import { GuideTrackMissingPrompt } from "./voiceGuide/GuideTrackMissingPrompt";
 import { SongInfoPrompt } from "./songInfo/SongInfoPrompt";
+import { MedleyDialogHost } from "./medley/MedleyDialog";
 import { useMidiCapabilities } from "./hooks/useMidiCapabilities";
 import {
   UI_ZOOM_STATUS_EVENT,
@@ -6724,6 +6725,7 @@ export function TransportPanelContent() {
         />
         <GuideTrackMissingPrompt settings={appSettings} />
         <SongInfoPrompt />
+        <MedleyDialogHost />
 
         <PadsPopover
           open={isPadsPopoverOpen}

@@ -292,6 +292,7 @@ struct CmdSetSongRegions {
         Frame       fade_in_frames = 0;
         Frame       fade_out_frames = 0;
         int         voice_guide_count_style = -1;   // -1 = follow global
+        bool        flows_into_next = false;        // medley: no pause at its end
     };
     Id song_id;
     std::vector<RegionUpdate> regions;

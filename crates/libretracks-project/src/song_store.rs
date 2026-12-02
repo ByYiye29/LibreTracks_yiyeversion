@@ -333,6 +333,7 @@ fn migrate_v2_song(document: LegacySongDocumentV2) -> Result<Song, ProjectError>
             voice_guide_count_style: None,
             structure: None,
             pitch_changes: Vec::new(),
+            medley: None,
         }],
         tracks: document.tracks,
         clips: document.clips,
@@ -376,6 +377,7 @@ fn migrate_v3_song(document: LegacySongDocumentV3) -> Result<Song, ProjectError>
             voice_guide_count_style: None,
             structure: None,
             pitch_changes: Vec::new(),
+            medley: None,
         }],
         tracks: document.tracks,
         clips: document.clips,
@@ -544,6 +546,7 @@ fn fit_regions_to_clips(song: &mut Song) {
                     voice_guide_count_style: None,
                     structure: None,
                     pitch_changes: Vec::new(),
+                    medley: None,
                 });
             }
         }
@@ -595,6 +598,7 @@ fn fit_regions_to_clips(song: &mut Song) {
                 voice_guide_count_style: None,
                 structure: None,
                 pitch_changes: Vec::new(),
+                medley: None,
             });
         }
     }
@@ -824,6 +828,7 @@ mod tests {
             voice_guide_count_style: None,
             structure: None,
             pitch_changes: Vec::new(),
+            medley: None,
         }
     }
 

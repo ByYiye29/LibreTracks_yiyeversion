@@ -371,6 +371,24 @@ Open it from the view switcher or with `Tab`, which cycles DAW, Setlist, Compact
 - **Reorder**: drag the card. The whole song moves, with its audio, markers and tempo.
 - **Menu** (right-click, or long-press on mobile): the same song menu as in the DAW, with `Open in the DAW` first to go to the song framed on the timeline.
 
+### Medleys
+
+A medley is several songs that play **straight through**: inside the medley, "Pause at song end" and the vamp between songs do not stop; after the last one everything works as usual.
+
+1. Right-click a song → **Create medley…** (in the DAW, the Setlist view or the compact view). It opens with that song and the next one.
+2. **Songs**: add more with "Add song" and order them with ↑ ↓. When the medley is created they are placed back to back in that order, where the first one was.
+3. **Sections**: each song's "Whole song" button shows its sections; switch off the ones you do not want (for example, keep only chorus and bridge). They are saved as a "Medley: name" arrangement: the original is never lost and you can go back to it from the arrangement editor.
+4. **Keys**:
+   - *Each song in its own key*: nothing is transposed.
+   - *All in the first song's key*: each song is transposed the least it takes (or stays in its relative minor/major).
+   - *Smooth link*: each song comes in on the same key, a fifth or a fourth above where the previous one ended (the Camelot-wheel neighbours DJs use), moving it as little as possible.
+   - *Staircase*: each song comes in a half or whole step above the previous one, so the medley keeps lifting.
+   Next to each song you see the result, e.g. `A → G (-2)`. The song needs its key set (menu → "Song details…").
+5. **Tempo**: each song at its own, all at the first song's or all at a tempo you type. Each song **starts** at that tempo (the audio changes speed, not pitch).
+6. **Join the songs** removes the silence between them.
+
+It is all one undo step. Medley songs show a "Medley: name" tag in the Setlist and compact views. From the menu of any of them: **Edit medley** (reopens the assistant with its songs) or **Undo medley** (they stop playing straight through; their sections, keys and tempos stay).
+
 ### The song map
 
 Each block is a section, with its colour and bar count. The playing block fills as it goes and the next one is marked. Cues show as labels at the bottom of the waveform and key changes as a lilac mark. Right-clicking a block opens the DAW's section menu, and the arrangement picker sits over the waveform.

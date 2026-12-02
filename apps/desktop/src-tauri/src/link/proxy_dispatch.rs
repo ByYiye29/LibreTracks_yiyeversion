@@ -22,6 +22,7 @@ pub enum ProxyAccess {
 pub fn access(command: &str) -> Option<ProxyAccess> {
     match command {
         "list_custom_voice_cues"
+        | "get_song_sections_preview"
         | "get_missing_media"
         | "get_pads_catalog"
         | "get_project_load_progress_snapshot"
@@ -136,6 +137,8 @@ pub fn access(command: &str) -> Option<ProxyAccess> {
         | "set_song_tempo_marker_ramp"
         | "insert_song_speed_point"
         | "apply_song_changes_at"
+        | "create_medley"
+        | "set_songs_medley"
         | "set_song_region_info"
         | "delete_song_pitch_change"
         | "update_song_pitch_change"
@@ -209,6 +212,7 @@ pub const EVENTS_TO_RELAY: &[&str] = &[
 
 pub const PROXIED_COMMANDS: &[&str] = &[
     "list_custom_voice_cues",
+    "get_song_sections_preview",
     "get_missing_media",
     "get_pads_catalog",
     "get_project_load_progress_snapshot",
@@ -323,6 +327,8 @@ pub const PROXIED_COMMANDS: &[&str] = &[
     "set_song_tempo_marker_ramp",
     "insert_song_speed_point",
     "apply_song_changes_at",
+    "create_medley",
+    "set_songs_medley",
     "set_song_region_info",
     "delete_song_pitch_change",
     "update_song_pitch_change",
@@ -382,6 +388,14 @@ pub async fn dispatch(app: &AppHandle, command: &str, args: Value) -> Result<Val
             let app = app.clone();
             tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
                 into_value_result(crate::commands::settings::list_custom_voice_cues(app.clone(), app.state(), app.state()))
+            })
+            .await
+            .map_err(|error| error.to_string())?
+        }
+        "get_song_sections_preview" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
+                into_value_result(crate::commands::timeline::get_song_sections_preview(arg(&args, "regionId")?, app.state()))
             })
             .await
             .map_err(|error| error.to_string())?
@@ -1273,6 +1287,22 @@ pub async fn dispatch(app: &AppHandle, command: &str, args: Value) -> Result<Val
             let app = app.clone();
             tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
                 into_value_result(crate::commands::timeline::apply_song_changes_at(arg(&args, "startSeconds")?, arg(&args, "bpm")?, arg(&args, "semitones")?, app.state()))
+            })
+            .await
+            .map_err(|error| error.to_string())?
+        }
+        "create_medley" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
+                into_value_result(crate::commands::timeline::create_medley(arg(&args, "plan")?, app.state()))
+            })
+            .await
+            .map_err(|error| error.to_string())?
+        }
+        "set_songs_medley" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
+                into_value_result(crate::commands::timeline::set_songs_medley(arg(&args, "regionIds")?, arg(&args, "name")?, app.state()))
             })
             .await
             .map_err(|error| error.to_string())?

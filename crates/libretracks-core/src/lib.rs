@@ -8,6 +8,7 @@ pub mod key_changes;
 pub mod lead_plan;
 pub mod lead_time;
 pub mod lyrics_config;
+pub mod medley;
 pub mod lyrics_match;
 pub mod lyrics_schedule;
 pub mod midi_control;
@@ -92,6 +93,7 @@ mod tests {
                 voice_guide_count_style: None,
                 structure: None,
                 pitch_changes: Vec::new(),
+                medley: None,
             }],
             tracks: vec![
                 Track {
@@ -201,6 +203,7 @@ mod tests {
             voice_guide_count_style: None,
             structure: None,
             pitch_changes: Vec::new(),
+            medley: None,
         });
 
         assert!(validate_song(&song).is_ok());
@@ -263,6 +266,7 @@ mod tests {
             voice_guide_count_style: None,
             structure: None,
             pitch_changes: Vec::new(),
+            medley: None,
         });
         // Clip starts inside region_intro [0, 240) but extends past 240.
         song.clips[0].timeline_start_seconds = 230.0;
@@ -298,6 +302,7 @@ mod tests {
             voice_guide_count_style: None,
             structure: None,
             pitch_changes: Vec::new(),
+            medley: None,
         });
         song.clips[0].timeline_start_seconds = 0.0;
         song.clips[0].duration_seconds = 10.0000005;

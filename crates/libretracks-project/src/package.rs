@@ -1495,6 +1495,7 @@ pub fn merge_extracted_song_package(
             })
             .transpose()?,
             pitch_changes: Vec::new(),
+            medley: None,
     });
     next_song.regions.sort_by(|left, right| {
         left.start_seconds
@@ -1722,6 +1723,7 @@ mod tests {
             voice_guide_count_style: None,
             structure: None,
             pitch_changes: Vec::new(),
+            medley: None,
         }
     }
 
