@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { DEFAULT_GRID_SETTING, setGridSetting } from "@libretracks/shared/gridMode";
 import type { SongView } from "@libretracks/shared/models";
 
 import {
@@ -19,7 +20,18 @@ const song = (overrides: Partial<SongView> = {}) =>
     ...overrides,
   }) as unknown as SongView;
 
+afterEach(() => setGridSetting(DEFAULT_GRID_SETTING));
+
 describe("section scrub model", () => {
+  it("follows the grid chosen in the Grid menu (1/16 → every quarter beat)", () => {
+    setGridSetting({ mode: "fixed", value: "1/16", triplet: false });
+    const region = { startSeconds: 0, endSeconds: 10 };
+    // 120 BPM: a 1/16 lasts 0.125 s, whatever the zoom.
+    expect(resolveSongSeekSeconds(song({ regions: [] }), region, 3.06, true, 100)).toBeCloseTo(3.0);
+    expect(resolveSongSeekSeconds(song({ regions: [] }), region, 3.07, true, 100)).toBeCloseTo(3.125);
+    expect(resolveSongSeekSeconds(song({ regions: [] }), region, 3.07, false, 100)).toBe(3.07);
+  });
+
   it("a 4/4 song at 120 BPM has a bar every 2 s from its start", () => {
     expect(barStartsInSong(song(), { startSeconds: 10, endSeconds: 18 })).toEqual([10, 12, 14, 16]);
   });

@@ -123,6 +123,18 @@ describe("el carril de tempo", () => {
     expect(laneActions.insertPoint).toHaveBeenCalledTimes(1);
   });
 
+  it("con rejilla, los puntos caen en sus líneas (al moverlos y al añadirlos)", () => {
+    // Rejilla de 4 s: 37 → 36, 15 → 16.
+    const laneActions = { ...actions(), snapSeconds: vi.fn((seconds: number) => Math.round(seconds / 4) * 4) };
+    const { overlay } = mount(laneActions);
+    fireEvent.pointerDown(overlay, { button: 0, pointerId: 1, clientX: 300, clientY: pointY });
+    fireEvent.pointerMove(overlay, { pointerId: 1, clientX: 370, clientY: pointY });
+    fireEvent.pointerUp(overlay, { pointerId: 1, clientX: 370, clientY: pointY });
+    expect(laneActions.movePoint.mock.calls[0][1]).toBeCloseTo(36);
+    fireEvent.doubleClick(overlay, { clientX: 150, clientY: pointY });
+    expect(laneActions.insertPoint.mock.calls[0][0]).toBeCloseTo(16);
+  });
+
   it("el clic derecho abre el menú del punto o el del carril", () => {
     const laneActions = actions();
     const { overlay } = mount(laneActions);

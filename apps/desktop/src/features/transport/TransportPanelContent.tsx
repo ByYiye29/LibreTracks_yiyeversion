@@ -4925,7 +4925,7 @@ export function TransportPanelContent() {
     clipContextMenu,
   } = timelineMenus;
   // Carriles de tempo y tono y «Desde aquí»: ver ./tempo/useLaneActions.
-  const { tempoLaneActions, pitchLaneActions, changesFromHereActions } = useLaneActions(timelineMenus, t);
+  const { tempoLaneActions, pitchLaneActions, changesFromHereActions } = useLaneActions(timelineMenus, t, (seconds) => normalizeTimelineSeekSeconds(seconds));
 
   // Tap-tempo handler. song + playhead position read through getters/refs so
   // the factory stays stable across renders. See ./tempo/tapTempoHandler.

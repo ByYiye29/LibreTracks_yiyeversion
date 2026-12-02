@@ -28,6 +28,8 @@ export type TempoLaneActions = {
   insertPoint: (seconds: number, bpm?: number) => Promise<void> | void;
   openPointMenu: (event: ReactMouseEvent, point: TempoEnvelopePoint) => void;
   openLaneMenu: (event: ReactMouseEvent, seconds: number) => void;
+  /** Ajusta un instante a la rejilla elegida (en «Off», lo deja igual). */
+  snapSeconds?: (seconds: number) => number;
 };
 
 type TempoLaneOverlayProps = {
@@ -91,6 +93,11 @@ export function TempoLaneOverlay({
     };
   };
   const secondsAtX = (x: number) => screenXToSeconds(x, getCameraX(), getPixelsPerSecond());
+  /** Donde cae un punto: en las líneas de la rejilla (libre con «Off»). */
+  const snappedSecondsAtX = (x: number): number => {
+    const seconds = secondsAtX(x);
+    return actions.snapSeconds ? actions.snapSeconds(seconds) : seconds;
+  };
   const xOfSeconds = (seconds: number) =>
     secondsToScreenX(seconds, getCameraX(), getPixelsPerSecond());
 
@@ -147,7 +154,7 @@ export function TempoLaneOverlay({
         let seconds = current.point.seconds;
         if (current.point.kind === "speed" && Math.abs(dx) >= DRAG_THRESHOLD_PX) {
           const bounds = tempoPointMoveBounds(points, current.point);
-          seconds = Math.min(bounds.max, Math.max(bounds.min, secondsAtX(x)));
+          seconds = Math.min(bounds.max, Math.max(bounds.min, snappedSecondsAtX(x)));
         }
         const next = { ...current, moved: true, seconds, bpm };
         dragRef.current = next;
@@ -177,7 +184,7 @@ export function TempoLaneOverlay({
         event.stopPropagation();
         const { x, y } = localXY(event.currentTarget, event.clientX, event.clientY);
         if (hitTempoEnvelopePoint(points, x, y, xOfSeconds, laneHeight, range)) return;
-        const seconds = secondsAtX(x);
+        const seconds = snappedSecondsAtX(x);
         if (tempoEnvelopeBpmAt(points, seconds) === null) return;
         void actions.insertPoint(seconds, clampTempo(laneYToBpm(y, laneHeight, range)));
       }}
@@ -187,7 +194,7 @@ export function TempoLaneOverlay({
         const { x, y } = localXY(event.currentTarget, event.clientX, event.clientY);
         const hit = hitTempoEnvelopePoint(points, x, y, xOfSeconds, laneHeight, range);
         if (hit) actions.openPointMenu(event, hit);
-        else actions.openLaneMenu(event, secondsAtX(x));
+        else actions.openLaneMenu(event, snappedSecondsAtX(x));
       }}
     >
       {drag?.moved ? (

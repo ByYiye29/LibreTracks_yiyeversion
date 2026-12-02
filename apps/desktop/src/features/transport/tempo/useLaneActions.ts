@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 
 import type { TimelineMenus } from "../menus/timelineMenus";
 import type { ChangesFromHereActions } from "./ChangesFromHere";
@@ -12,7 +12,19 @@ import { formatTempoBpm } from "./tempoEnvelope";
  * las de los menús (un paso de deshacer cada una), estables entre renders.
  * Fuera de TransportPanelContent, que tiene un presupuesto de tamaño.
  */
-export function useLaneActions(timelineMenus: TimelineMenus, t: (key: string) => string) {
+export function useLaneActions(
+  timelineMenus: TimelineMenus,
+  t: (key: string) => string,
+  /** La rejilla elegida (`normalizeTimelineSeekSeconds`): los puntos caen en
+   * sus líneas; con «Off», donde se suelten. */
+  snapSeconds?: (seconds: number) => number,
+) {
+  const snapRef = useRef(snapSeconds);
+  snapRef.current = snapSeconds;
+  const snap = useMemo(
+    () => (seconds: number) => (snapRef.current ? snapRef.current(seconds) : seconds),
+    [],
+  );
   const tempoLaneActions = useMemo<TempoLaneActions>(
     () => ({
       setPointBpm: timelineMenus.tempoLaneSetBpm,
@@ -26,8 +38,9 @@ export function useLaneActions(timelineMenus: TimelineMenus, t: (key: string) =>
         ),
       openLaneMenu: (event, seconds) =>
         timelineMenus.openMenu(event, t("transport.tempoLane.trackName"), timelineMenus.tempoLaneEmptyMenu(seconds)),
+      snapSeconds: snap,
     }),
-    [t, timelineMenus],
+    [snap, t, timelineMenus],
   );
   const pitchLaneActions = useMemo<PitchLaneActions>(
     () => ({
@@ -42,8 +55,9 @@ export function useLaneActions(timelineMenus: TimelineMenus, t: (key: string) =>
         ),
       openLaneMenu: (event, seconds) =>
         timelineMenus.openMenu(event, t("transport.pitchLane.trackName"), timelineMenus.pitchLaneEmptyMenu(seconds)),
+      snapSeconds: snap,
     }),
-    [t, timelineMenus],
+    [snap, t, timelineMenus],
   );
   const changesFromHereActions = useMemo<ChangesFromHereActions>(
     () => ({

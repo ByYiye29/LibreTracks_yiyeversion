@@ -1,6 +1,14 @@
-import { getEffectiveBpmAt, type SongRegionSummary, type SongView } from "@libretracks/shared/models";
+import {
+  buildSongTempoRegions,
+  getEffectiveBpmAt,
+  getSongBaseBpm,
+  getSongBaseTimeSignature,
+  type SongRegionSummary,
+  type SongView,
+} from "@libretracks/shared/models";
+import { getGridSetting } from "@libretracks/shared/gridMode";
 
-import { getBeatDurationSeconds, parseTimeSignature } from "../timeline/timelineMath";
+import { getBeatDurationSeconds, parseTimeSignature, snapToTimelineGrid } from "../timeline/timelineMath";
 import { barSecondsAtFor } from "./songMapModel";
 
 const EPSILON_SECONDS = 1e-3;
@@ -78,6 +86,22 @@ export function snapSecondsToSongGrid(
   seconds: number,
   widthPx: number,
 ): number {
+  // Con una rejilla elegida en el menú «Rejilla» (1/32, 1 compás…), su paso,
+  // igual que en la vista DAW; con la de siempre, compases y tiempos visibles.
+  const setting = getGridSetting();
+  const isDefault = setting.mode !== "fixed" && !(setting.mode === "adaptive" && setting.width !== "medium") && !setting.triplet;
+  if (!isDefault) {
+    const duration = Math.max(EPSILON_SECONDS, region.endSeconds - region.startSeconds);
+    const pixelsPerSecond = widthPx > 0 ? widthPx / duration : 0;
+    return snapToTimelineGrid(
+      seconds,
+      getSongBaseBpm(song),
+      getSongBaseTimeSignature(song),
+      1,
+      pixelsPerSecond,
+      buildSongTempoRegions(song),
+    );
+  }
   let gridRegion = region;
   let gridWidthPx = widthPx;
   if (seconds >= region.endSeconds) {
