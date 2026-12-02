@@ -180,6 +180,15 @@ Es la forma más rápida de ajustar la estructura sin tocar el WAV original.
 
 Mantén `Snap to Grid` activado cuando quieras que clips, cursor y ediciones caigan sobre divisiones musicales. Desactívalo solo cuando necesites colocar algo libremente fuera de la rejilla.
 
+Junto al imán está el menú **Rejilla** (como el de Ableton), que decide a dónde se ajustan los clips al moverlos, recortarlos o cortarlos:
+
+- **Rejilla adaptable** (`La más ancha`, `Ancha`, `Media`, `Estrecha`, `La más estrecha`): el paso cambia con el zoom; al acercarte llega a corcheas o semicorcheas. `Media` es la de siempre.
+- **Rejilla fija** (`8 compases` … `1/32`): siempre el mismo paso, haga el zoom que haga.
+- **Off**: mover los clips libremente, sin ajuste (es lo mismo que apagar el imán).
+- **Rejilla de tresillos**: el paso pasa a tresillos.
+
+Con cualquier opción que no sea `Off`, los clips quedan **ligados al tempo**: caen en la cuadrícula real de la canción aunque el tempo o el compás cambien a mitad. La elección se guarda y vale en todas las vistas (DAW, Setlist…). Las líneas de la rejilla se ven más que antes; si las quieres más suaves o más marcadas, ajusta `Intensidad de la línea de la rejilla` en Ajustes.
+
 ![Boton SnapToGrid](../screenshots/Snap-To-Grid-Button.png)
 
 ## 5. Control en Vivo: Navegación y Saltos
@@ -259,6 +268,13 @@ Arrastra el `.als` a la línea de tiempo (o usa `Importar Reaper/Ableton`). Entr
 - **Cambios de compás** de la automatización del máster → cambios de compás (por ejemplo, un puente en 3/4).
 
 Funciona con proyectos de Live 8 a Live 12. Después puedes editar todo en el carril de tempo como siempre.
+
+### Dos funciones de tempo, separadas
+
+Clic derecho en la regla, sección `Tempo y compás`:
+
+- **`Ajustar el clic al tempo de la pista aquí…`**: dice a qué tempo está grabada la pista desde ese punto. Se mueven la cuadrícula, el clic y la voz guía; **el audio no cambia nunca**, aunque la canción tenga warp. Úsalo para que el clic siga a una grabación con cambios de tempo.
+- **`Cambiar la velocidad de la pista desde aquí…`**: el audio acelera o frena desde ese punto, sin cambiar de tono (es un punto del carril de tempo).
 
 ### Cambiar el tempo o el tono desde cualquier punto («Desde aquí»)
 
@@ -486,6 +502,10 @@ Usa `Importar cancion` desde la sección `Archivo` en la parte superior cuando q
 `Herramientas > Separar canción en pistas…` manda una canción (MP3, WAV, FLAC…) al [separador de secuencias](https://github.com/ByYiye29/separador_secuencias_xyiye), que la divide en pistas (voz principal, coros, cada pieza de la batería, percusiones, bajo, guitarras, teclados, efectos…) y la añade al setlist lista para editar en cualquier vista.
 
 El separador es un programa aparte. Si no lo tienes instalado, pulsa `Abrir en Google Colab`: corre gratis en una GPU de Google y no ocupa espacio en tu equipo. En Colab pulsa `Ctrl+F9` (en Mac, `⌘+F9`), espera unos 5 minutos y pulsa `Copiar enlace`. Pégalo en la primera casilla de la ventana: se conecta solo. Después elige la canción y pulsa `Separar`. El enlace cambia cada vez que arrancas Colab; si la sesión terminó, la ventana lo avisa al abrirse. Si lo tienes en este equipo o en otro de la red, escribe su dirección, por ejemplo `http://localhost:8000`.
+
+**En segundo plano.** Al pulsar `Separar` la ventana se cierra y la separación sigue sola: puedes seguir usando LibreTracks (editar, ensayar, tocar). Abajo a la derecha aparece un panel con el progreso; tócalo para ver cada etapa o `Detener` para cancelarla. Puedes lanzar varias canciones (`+ Separar otra canción`). Si cierras la app, la separación se retoma al volver a abrirla. Cuando termina, sale un aviso en la app (y una notificación del sistema, si la permites).
+
+**Vista previa antes de importar.** Pulsa `Ver pistas`: se abre una vista tipo DAW con todas las pistas, su color y su forma de onda. Escúchalas con el transporte de arriba (clic en la onda para saltar), usa `M` (silenciar), `S` (solo) y el volumen de cada una, y desmarca las que no quieras. `Importar al setlist` mete solo las marcadas, con el volumen y el silencio que dejaste. `Importar todo` (en el panel) las mete todas sin abrir la vista previa, y `Más tarde` la deja lista en el panel.
 
 ### Atajos
 

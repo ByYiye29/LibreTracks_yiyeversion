@@ -84,7 +84,7 @@ export function SeparatorDock() {
             })}
           </span>
           {notice.kind === "ready" ? (
-            <button type="button" className="is-primary" onClick={() => openPreview(notice.localId)}>
+            <button type="button" className="lt-secondary-button is-primary" onClick={() => openPreview(notice.localId)}>
               {t("transport.separator.dock.viewTracks")}
             </button>
           ) : null}
@@ -175,7 +175,7 @@ function DockItem({
         ) : null}
         {item.phase === "ready" ? (
           <>
-            <button type="button" className="is-primary" onClick={() => openPreview(item.localId)}>
+            <button type="button" className="lt-secondary-button is-primary" onClick={() => openPreview(item.localId)}>
               {t("transport.separator.dock.viewTracks")}
             </button>
             <button

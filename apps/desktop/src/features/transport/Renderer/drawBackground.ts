@@ -360,14 +360,17 @@ export function drawGridLines(
   }
   const beatPath = grid.showBeatGridLines ? new Path2D() : null;
   const barPath = new Path2D();
-  const subdivisionPath = grid.subdivisions.length > 0 ? new Path2D() : null;
+  // Una rejilla construida a mano (o de antes del menú «Rejilla») puede no
+  // traer divisiones finas.
+  const subdivisions = grid.subdivisions ?? [];
+  const subdivisionPath = subdivisions.length > 0 ? new Path2D() : null;
   if (subdivisionPath) {
     for (
-      let index = firstIndexAtOrAfter(grid.subdivisions, visibleStartSeconds);
-      index < grid.subdivisions.length;
+      let index = firstIndexAtOrAfter(subdivisions, visibleStartSeconds);
+      index < subdivisions.length;
       index += 1
     ) {
-      const seconds = grid.subdivisions[index];
+      const seconds = subdivisions[index];
       if (seconds > visibleEndSeconds) break;
       const x = Math.round(secondsToScreenX(seconds, cameraX, pixelsPerSecond)) + 0.5;
       if (x < 0 || x > width) continue;

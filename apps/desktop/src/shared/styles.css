@@ -15992,7 +15992,7 @@ html.lt-mobile .lt-setlist-mixer.is-short > .lt-setlist-mixer-header > .lt-setli
   top: calc(100% + 6px);
   left: 0;
   z-index: 60;
-  width: 330px;
+  width: 470px;
   padding: 10px 12px;
   border: 1px solid rgb(var(--lt-c-bacac5, 186 202 197) / 0.25);
   border-radius: 6px;
@@ -16023,6 +16023,7 @@ html.lt-mobile .lt-setlist-mixer.is-short > .lt-setlist-mixer-header > .lt-setli
 .lt-grid-menu-options button,
 .lt-grid-menu-triplet {
   position: relative;
+  white-space: nowrap;
   padding: 3px 4px 3px 14px;
   border: 0;
   border-radius: 3px;
@@ -16333,4 +16334,10 @@ html.lt-mobile .lt-setlist-mixer.is-short > .lt-setlist-mixer-header > .lt-setli
 
 .lt-separator-background-hint {
   margin: 4px 0 0;
+}
+
+.lt-separator-dock .lt-secondary-button.is-primary {
+  border-color: rgb(var(--lt-accent-rgb) / 0.6);
+  background: rgb(var(--lt-accent-rgb) / 0.18);
+  color: rgb(var(--lt-accent-rgb));
 }

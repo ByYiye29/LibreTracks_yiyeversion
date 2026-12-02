@@ -178,6 +178,15 @@ This is the fastest way to adjust the arrangement without touching the original 
 
 Keep `Snap to Grid` enabled when you want clips, cursor moves, and edits to land on musical divisions. Disable it only when you need to place something freely outside the grid.
 
+Next to the magnet is the **Grid** menu (like Ableton's), which decides where clips snap when you move, trim or split them:
+
+- **Adaptive grid** (`Widest`, `Wide`, `Medium`, `Narrow`, `Narrowest`): the step follows the zoom; zoomed in it reaches eighths or sixteenths. `Medium` is the classic one.
+- **Fixed grid** (`8 Bars` … `1/32`): always the same step, whatever the zoom.
+- **Off**: move clips freely, no snapping (same as turning the magnet off).
+- **Triplet grid**: the step becomes triplets.
+
+With anything but `Off`, clips are **tied to the tempo**: they land on the song's real grid even when the tempo or time signature changes midway. The choice is remembered and applies in every view (DAW, Setlist…). Grid lines are more visible than before; to make them softer or stronger, use `Grid line intensity` in Settings.
+
 ![Snap to Grid button](../screenshots/Snap-To-Grid-Button.png)
 
 ## 5. Live Control: Navigation and Jumps
@@ -257,6 +266,13 @@ Drag the `.als` onto the timeline (or use `Import Reaper/Ableton`). It comes in 
 - **Time signature changes** from the master's automation → time signature changes (for example, a bridge in 3/4).
 
 It works with projects from Live 8 to Live 12. Afterwards you can edit everything on the tempo lane as usual.
+
+### Two tempo functions, kept apart
+
+Right-click the ruler, `Tempo & meter` section:
+
+- **`Fit the click to the track's tempo here…`**: tells LibreTracks the tempo the track was recorded at from that point. The grid, click and voice guide move; **the audio never changes**, even if the song has warp. Use it to make the click follow a recording with tempo changes.
+- **`Change the track's speed from here…`**: the audio speeds up or slows down from that point without changing pitch (a point on the tempo lane).
 
 ### Change tempo or key from any point (“From here”)
 
@@ -484,6 +500,10 @@ Use `Import song` from the top `File` section when you want to bring another Lib
 `Tools > Split song into stems…` sends a song (MP3, WAV, FLAC…) to the [stem separator](https://github.com/ByYiye29/separador_secuencias_xyiye), which splits it into tracks (lead vocals, backing vocals, each drum piece, percussion, bass, guitars, keys, effects…) and adds it to the setlist, ready to edit in any view.
 
 The separator is a separate program. If you do not have it installed, press `Open in Google Colab`: it runs for free on a Google GPU and takes no space on your computer. In Colab press `Ctrl+F9` (`⌘+F9` on a Mac), wait about 5 minutes and press `Copy link`. Paste it into the first box of the window: it connects by itself. Then choose the song and press `Split`. The link changes every time Colab starts; if the session has ended, the window says so when it opens. If it runs on this computer or another one on your network, type its address, for example `http://localhost:8000`.
+
+**In the background.** When you press `Split` the window closes and the separation keeps going on its own: you can keep using LibreTracks (edit, rehearse, play). A panel at the bottom right shows the progress; click it to see each stage or `Stop` to cancel. You can queue several songs (`+ Split another song`). If you close the app, the separation resumes when you open it again. When it finishes you get an in-app notice (and a system notification, if you allow it).
+
+**Preview before importing.** Press `View tracks`: a DAW-style view opens with every track, its colour and its waveform. Listen with the transport at the top (click a waveform to jump), use `M` (mute), `S` (solo) and each track's volume, and untick the ones you don't want. `Import into the setlist` brings in only the ticked ones, with the volume and mute you left. `Import all` (in the panel) brings them all in without the preview, and `Later` keeps it ready in the panel.
 
 ### Shortcuts
 
