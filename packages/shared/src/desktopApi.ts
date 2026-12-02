@@ -4024,6 +4024,15 @@ export async function discardStagedPackage(path: string): Promise<void> {
  * devuelve la ruta local. Se importa con el flujo de siempre y después se
  * borra con `discardStagedPackage`.
  */
+/** Una pista elegida en la vista previa del separador. */
+export type SeparatorTrackChoice = { key: string; volume: number; muted: boolean };
+
+/** Deja en el `.ltpkg` del separador solo las pistas elegidas, con su volumen
+ * y su silencio (lo reescribe en el mismo sitio). */
+export async function separatorFilterPackage(path: string, keep: SeparatorTrackChoice[]): Promise<void> {
+  await invokeCommand<void>("separator_filter_package", { path, keep });
+}
+
 export async function separatorDownloadPackage(
   url: string,
   fileName: string,

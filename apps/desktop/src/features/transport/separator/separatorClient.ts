@@ -20,9 +20,27 @@ export type SeparatorStage = {
   ended_at?: number;
 };
 
+/** Una pista del resultado (`stems` de un trabajo terminado). */
+export type SeparatorStem = {
+  key: string;
+  label: string;
+  name?: string;
+  group: string;
+  color?: string;
+  kind?: "stem" | "combined" | "extra";
+  silent?: boolean;
+  rms_db?: number;
+  /** MP3 ligero para escuchar. */
+  preview_url: string;
+  /** JSON `{ peaks: number[] }` con la forma de onda. */
+  peaks_url: string;
+};
+
 export type SeparatorJob = {
   id: string;
   title: string;
+  duration?: number;
+  stems?: SeparatorStem[];
   status: SeparatorJobStatus;
   /** 0..1 */
   progress: number;
@@ -114,6 +132,22 @@ export class SeparatorClient {
 
   cancelJob(id: string): Promise<unknown> {
     return this.request(`/jobs/${encodeURIComponent(id)}/cancel`, { method: "POST" });
+  }
+
+  /**
+   * URL para un `<audio>` o un `fetch` sin cabeceras: el separador acepta la
+   * clave también como `?token=`.
+   */
+  mediaUrl(path: string): string {
+    const url = this.url(path);
+    if (!this.token) return url;
+    return `${url}${url.includes("?") ? "&" : "?"}token=${encodeURIComponent(this.token)}`;
+  }
+
+  /** Forma de onda de una pista (0..1, unos 1200 valores). */
+  async peaks(stem: Pick<SeparatorStem, "peaks_url">): Promise<number[]> {
+    const body = await this.request<{ peaks?: unknown }>(stem.peaks_url);
+    return Array.isArray(body.peaks) ? body.peaks.map((value) => Number(value) || 0) : [];
   }
 
   /** Paquete de canción de LibreTracks con todas las pistas. */

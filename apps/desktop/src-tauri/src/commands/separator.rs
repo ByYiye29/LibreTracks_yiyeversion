@@ -102,9 +102,193 @@ pub async fn separator_download_package(
     Ok(dest.to_string_lossy().into_owned())
 }
 
+/// Una pista elegida en la vista previa del separador: su clave (la del
+/// separador, p. ej. `vocals`), su volumen y si entra silenciada.
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SeparatorTrackChoice {
+    pub key: String,
+    pub volume: f64,
+    pub muted: bool,
+}
+
+/// Deja en el `.ltpkg` del separador solo las pistas elegidas en la vista
+/// previa, con su volumen y su silencio, y quita el audio de las demás. Las
+/// carpetas que se quedan vacías también se van. El paquete se reescribe en el
+/// mismo sitio.
+#[tauri::command(async)]
+pub fn separator_filter_package(path: String, keep: Vec<SeparatorTrackChoice>) -> Result<(), String> {
+    filter_package(std::path::Path::new(&path), &keep)
+}
+
+fn filter_package(path: &std::path::Path, keep: &[SeparatorTrackChoice]) -> Result<(), String> {
+    use std::io::Read;
+
+    let file = fs::File::open(path).map_err(|e| format!("could not open the package: {e}"))?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("not a package: {e}"))?;
+    let mut manifest: serde_json::Value = {
+        let mut entry = archive
+            .by_name("manifest.json")
+            .map_err(|e| format!("the package has no manifest: {e}"))?;
+        let mut text = String::new();
+        entry
+            .read_to_string(&mut text)
+            .map_err(|e| format!("could not read the manifest: {e}"))?;
+        serde_json::from_str(&text).map_err(|e| format!("invalid manifest: {e}"))?
+    };
+
+    // La pista de un stem se llama `sep_<trabajo>_<clave>`.
+    let choice_for = |track_id: &str| keep.iter().find(|choice| track_id.ends_with(&format!("_{}", choice.key)));
+    let tracks = manifest["tracks"].as_array().cloned().unwrap_or_default();
+    let mut kept_tracks: Vec<serde_json::Value> = Vec::new();
+    for mut track in tracks.iter().cloned() {
+        if track["kind"] == "folder" {
+            continue;
+        }
+        let id = track["id"].as_str().unwrap_or_default().to_string();
+        if let Some(choice) = choice_for(&id) {
+            track["volume"] = serde_json::json!(choice.volume.clamp(0.0, 2.0));
+            track["muted"] = serde_json::json!(choice.muted);
+            kept_tracks.push(track);
+        }
+    }
+    if kept_tracks.is_empty() {
+        return Err("no track was chosen".to_string());
+    }
+    let used_folders: std::collections::HashSet<String> = kept_tracks
+        .iter()
+        .filter_map(|track| track["parentTrackId"].as_str().map(str::to_string))
+        .collect();
+    let mut tracks_out: Vec<serde_json::Value> = tracks
+        .iter()
+        .filter(|track| track["kind"] == "folder" && used_folders.contains(track["id"].as_str().unwrap_or_default()))
+        .cloned()
+        .collect();
+    tracks_out.extend(kept_tracks.iter().cloned());
+    let kept_ids: std::collections::HashSet<String> = kept_tracks
+        .iter()
+        .filter_map(|track| track["id"].as_str().map(str::to_string))
+        .collect();
+    let clips: Vec<serde_json::Value> = manifest["clips"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|clip| kept_ids.contains(clip["trackId"].as_str().unwrap_or_default()))
+        .collect();
+    let kept_files: std::collections::HashSet<String> = clips
+        .iter()
+        .filter_map(|clip| clip["filePath"].as_str())
+        .filter_map(|file_path| file_path.rsplit('/').next().map(str::to_string))
+        .collect();
+    manifest["tracks"] = serde_json::Value::Array(tracks_out);
+    manifest["clips"] = serde_json::Value::Array(clips);
+
+    let tmp = path.with_extension("ltpkg.filtered");
+    let result = (|| -> Result<(), String> {
+        let out = fs::File::create(&tmp).map_err(|e| format!("could not write the package: {e}"))?;
+        let mut writer = zip::ZipWriter::new(out);
+        let stored = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored)
+            .large_file(true);
+        let deflated =
+            zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        writer
+            .start_file("manifest.json", deflated)
+            .map_err(|e| format!("could not write the package: {e}"))?;
+        writer
+            .write_all(
+                serde_json::to_string_pretty(&manifest)
+                    .map_err(|e| e.to_string())?
+                    .as_bytes(),
+            )
+            .map_err(|e| format!("could not write the package: {e}"))?;
+        for index in 0..archive.len() {
+            let mut entry = archive.by_index(index).map_err(|e| e.to_string())?;
+            let name = entry.name().to_string();
+            let Some(file_name) = name.strip_prefix("audio/") else {
+                continue;
+            };
+            if !kept_files.contains(file_name) {
+                continue;
+            }
+            writer
+                .start_file(name.as_str(), stored)
+                .map_err(|e| format!("could not write the package: {e}"))?;
+            std::io::copy(&mut entry, &mut writer).map_err(|e| format!("could not write the package: {e}"))?;
+        }
+        writer.finish().map_err(|e| format!("could not write the package: {e}"))?;
+        Ok(())
+    })();
+    if let Err(error) = result {
+        let _ = fs::remove_file(&tmp);
+        return Err(error);
+    }
+    fs::rename(&tmp, path).map_err(|e| format!("could not finish the package: {e}"))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::package_file_name;
+    use super::{filter_package, package_file_name, SeparatorTrackChoice};
+    use std::io::{Read, Write};
+
+    fn write_package(path: &std::path::Path) {
+        let file = std::fs::File::create(path).unwrap();
+        let mut zip = zip::ZipWriter::new(file);
+        let options = zip::write::SimpleFileOptions::default();
+        zip.start_file("manifest.json", options).unwrap();
+        let manifest = serde_json::json!({
+            "songTitle": "Canción",
+            "tracks": [
+                {"id": "sep_j1_folder_vocals", "kind": "folder", "name": "Voces"},
+                {"id": "sep_j1_vocals", "kind": "audio", "parentTrackId": "sep_j1_folder_vocals", "volume": 1.0, "muted": false},
+                {"id": "sep_j1_folder_drums", "kind": "folder", "name": "Batería"},
+                {"id": "sep_j1_kick", "kind": "audio", "parentTrackId": "sep_j1_folder_drums", "volume": 1.0, "muted": false}
+            ],
+            "clips": [
+                {"id": "c1", "trackId": "sep_j1_vocals", "filePath": "separador-j1/Voz.wav"},
+                {"id": "c2", "trackId": "sep_j1_kick", "filePath": "separador-j1/Bombo.wav"}
+            ]
+        });
+        zip.write_all(manifest.to_string().as_bytes()).unwrap();
+        zip.start_file("audio/Voz.wav", options).unwrap();
+        zip.write_all(b"voz").unwrap();
+        zip.start_file("audio/Bombo.wav", options).unwrap();
+        zip.write_all(b"bombo").unwrap();
+        zip.finish().unwrap();
+    }
+
+    #[test]
+    fn filtering_keeps_only_the_chosen_tracks_with_their_mix() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cancion.ltpkg");
+        write_package(&path);
+        filter_package(
+            &path,
+            &[SeparatorTrackChoice { key: "vocals".into(), volume: 0.5, muted: true }],
+        )
+        .unwrap();
+
+        let mut archive = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
+        let mut text = String::new();
+        archive.by_name("manifest.json").unwrap().read_to_string(&mut text).unwrap();
+        let manifest: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let ids: Vec<&str> = manifest["tracks"].as_array().unwrap().iter().map(|t| t["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, vec!["sep_j1_folder_vocals", "sep_j1_vocals"]);
+        assert_eq!(manifest["tracks"][1]["volume"], serde_json::json!(0.5));
+        assert_eq!(manifest["tracks"][1]["muted"], serde_json::json!(true));
+        assert_eq!(manifest["clips"].as_array().unwrap().len(), 1);
+        assert!(archive.by_name("audio/Voz.wav").is_ok());
+        assert!(archive.by_name("audio/Bombo.wav").is_err(), "el audio descartado no viaja");
+    }
+
+    #[test]
+    fn choosing_nothing_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cancion.ltpkg");
+        write_package(&path);
+        assert!(filter_package(&path, &[]).is_err());
+    }
 
     #[test]
     fn the_file_name_is_safe_and_always_a_package() {

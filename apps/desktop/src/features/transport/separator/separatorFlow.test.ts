@@ -89,3 +89,12 @@ describe("separator errors and names", () => {
     );
   });
 });
+
+describe("túneles de Colab", () => {
+  it("reconoce Cloudflare, localhost.run y Pinggy", () => {
+    expect(isColabAddress("https://abc-def.trycloudflare.com")).toBe(true);
+    expect(isColabAddress("https://1a2b3c.lhr.life")).toBe(true);
+    expect(isColabAddress("https://xyz.a.free.pinggy.link")).toBe(true);
+    expect(isColabAddress("http://localhost:8000")).toBe(false);
+  });
+});

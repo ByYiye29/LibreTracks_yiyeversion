@@ -194,6 +194,8 @@ import { RenderSongModal } from "./render/RenderSongModal";
 import { openRenderSong } from "./render/renderStore";
 import { LevelSongsModal } from "./levelSongs/LevelSongsModal";
 import { SeparatorModal } from "./separator/SeparatorModal";
+import { SeparatorDock } from "./separator/SeparatorDock";
+import { SeparatorPreviewHost } from "./separator/SeparatorPreview";
 import { SongAnalysisModals } from "./songAnalysis/SongAnalysisModals";
 import { LevelSongsMenuItem } from "./levelSongs/LevelSongsMenuItem";
 import { BatchSongAnalysisMenuItem } from "./songAnalysis/BatchSongAnalysisMenuItem";
@@ -7810,6 +7812,8 @@ export function TransportPanelContent() {
             <RenderSongModal />
             <LevelSongsModal onApplied={applyPlaybackSnapshot} />
             <SeparatorModal onImportPackage={handleImportSongClick} />
+            <SeparatorDock />
+            <SeparatorPreviewHost />
             {FEATURE_FLAGS.songAnalysis ? (
               <SongAnalysisModals onApplied={applyPlaybackSnapshot} />
             ) : null}

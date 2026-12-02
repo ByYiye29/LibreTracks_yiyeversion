@@ -2,45 +2,32 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
-import { discardStagedPackage, separatorDownloadPackage } from "../desktopApi";
 import {
   SeparatorClient,
   type SeparatorInfo,
-  type SeparatorJob,
 } from "./separatorClient";
 import {
   DEFAULT_SEPARATOR_URL,
   SEPARATOR_MODES,
   SEPARATOR_PRESETS,
   errorMessage,
-  formatDuration,
   isColabAddress,
-  jobPercent,
   parseSeparatorAddress,
   readSeparatorPrefs,
-  runningStage,
   separatorErrorKind,
-  stageSecondsLeft,
   titleFromFileName,
   writeSeparatorPrefs,
   type SeparatorPrefs,
 } from "./separatorFlow";
+import { resumeSeparations, useSeparatorJobs } from "./separatorJobs";
 import { useSeparatorStore } from "./separatorStore";
 
 /** Cuaderno de Google Colab que arranca el separador gratis, con GPU. */
 export const SEPARATOR_COLAB_URL =
   "https://colab.research.google.com/github/ByYiye29/separador_secuencias_xyiye/blob/main/colab/Separador_Colab.ipynb";
 
-/** Sondeos seguidos sin respuesta (cada 2 s) antes de dar el servidor por caído. */
-const MAX_POLL_FAILURES = 60;
 
-type Phase =
-  | { kind: "setup"; notice: string | null }
-  | { kind: "uploading" }
-  | { kind: "processing"; job: SeparatorJob }
-  | { kind: "importing" }
-  | { kind: "done"; title: string }
-  | { kind: "error"; message: string };
+type Phase = { kind: "setup"; notice: string | null };
 
 type Connection =
   | { state: "idle" }
@@ -64,22 +51,34 @@ type Props = {
 export function SeparatorModal({ onImportPackage }: Props) {
   const open = useSeparatorStore((state) => state.open);
   const close = useSeparatorStore((state) => state.close);
+  const setImporter = useSeparatorStore((state) => state.setImporter);
+  // La vista previa y el aviso de fin importan con este mismo flujo.
+  useEffect(() => {
+    setImporter(onImportPackage);
+    return () => setImporter(null);
+  }, [onImportPackage, setImporter]);
+  // Las separaciones que seguían en marcha al cerrar la app.
+  useEffect(() => {
+    if (resumed) return;
+    resumed = true;
+    resumeSeparations();
+  }, []);
   if (!open) return null;
-  return <SeparatorDialog onClose={close} onImportPackage={onImportPackage} />;
+  return <SeparatorDialog onClose={close} />;
 }
 
-function SeparatorDialog({ onClose, onImportPackage }: Props & { onClose: () => void }) {
+let resumed = false;
+
+function SeparatorDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const [prefs, setPrefs] = useState<SeparatorPrefs>(() => readSeparatorPrefs());
   const [address, setAddress] = useState(prefs.url);
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
-  const [phase, setPhase] = useState<Phase>({ kind: "setup", notice: null });
+  const [phase] = useState<Phase>({ kind: "setup", notice: null });
   const [connection, setConnection] = useState<Connection>({ state: "idle" });
-  const [now, setNow] = useState(() => Date.now() / 1000);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
-  const jobIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     alive.current = true;
@@ -134,87 +133,17 @@ function SeparatorDialog({ onClose, onImportPackage }: Props & { onClose: () => 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function start() {
+  /** La separación sigue en segundo plano: la ventana se cierra y se puede
+   * seguir usando LibreTracks; un aviso dice cuándo está lista. */
+  function start() {
     if (!file) return;
-    const songTitle = title.trim() || titleFromFileName(file.name);
-    setPhase({ kind: "uploading" });
-    let job: SeparatorJob;
-    try {
-      const created = await client.createJob(file, file.name, prefs.preset, {
-        mode: prefs.mode,
-        names: prefs.names,
-        title: songTitle,
-      });
-      jobIdRef.current = created.id;
-      job = await client.getJob(created.id);
-    } catch (error) {
-      if (alive.current) setPhase({ kind: "error", message: describeError(error) });
-      return;
-    }
-    // Seguir el trabajo hasta que termine.
-    let failures = 0;
-    while (alive.current) {
-      setPhase({ kind: "processing", job });
-      setNow(Date.now() / 1000);
-      if (job.status === "done") break;
-      if (job.status === "error") {
-        setPhase({ kind: "error", message: t("transport.separator.errors.other", { error: job.error ?? "" }) });
-        return;
-      }
-      if (job.status === "canceled") {
-        setPhase({ kind: "setup", notice: t("transport.separator.canceled") });
-        return;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 2000));
-      if (!alive.current) return;
-      try {
-        job = await client.getJob(job.id);
-        failures = 0;
-      } catch (error) {
-        // Un corte puntual (Colab, wifi) no debe tirar la separación: se
-        // reintenta, pero no para siempre (unos 2 minutos sin respuesta).
-        failures += 1;
-        if (separatorErrorKind(error) !== "network" || failures >= MAX_POLL_FAILURES) {
-          setPhase({ kind: "error", message: describeError(error) });
-          return;
-        }
-      }
-    }
-    if (!alive.current) return;
-
-    // Bajar el paquete y meterlo en el setlist con el importador de siempre.
-    setPhase({ kind: "importing" });
-    let localPath: string | null = null;
-    try {
-      localPath = await separatorDownloadPackage(client.packageUrl(job), `${songTitle}.ltpkg`, prefs.token || undefined);
-      await onImportPackage(localPath);
-      if (alive.current) setPhase({ kind: "done", title: songTitle });
-    } catch (error) {
-      if (alive.current) setPhase({ kind: "error", message: describeError(error) });
-    } finally {
-      if (localPath) void discardStagedPackage(localPath).catch(() => undefined);
-    }
+    useSeparatorJobs.getState().start(file, file.name, title.trim() || titleFromFileName(file.name), prefs);
+    onClose();
   }
 
-  async function cancel() {
-    const id = jobIdRef.current;
-    if (id) {
-      try {
-        await client.cancelJob(id);
-      } catch {
-        // el sondeo mostrará el estado real
-      }
-    }
-  }
-
-  const busy = phase.kind === "uploading" || phase.kind === "processing" || phase.kind === "importing";
-  const processing = phase.kind === "processing" ? phase.job : null;
-  const percent = processing ? jobPercent(processing) : 0;
-  const stage = processing ? runningStage(processing) : null;
-  const secondsLeft = processing ? stageSecondsLeft(processing, now) : null;
 
   return (
-    <div className="lt-modal-backdrop" onClick={busy ? undefined : onClose}>
+    <div className="lt-modal-backdrop" onClick={onClose}>
       <section
         className="lt-settings-modal lt-export-modal lt-render-modal lt-separator-modal"
         role="dialog"
@@ -375,67 +304,7 @@ function SeparatorDialog({ onClose, onImportPackage }: Props & { onClose: () => 
           </div>
         ) : null}
 
-        {phase.kind === "uploading" ? (
-          <div className="lt-settings-modal-body lt-render-modal-body" aria-live="polite">
-            <p className="lt-render-status">{t("transport.separator.uploading")}</p>
-          </div>
-        ) : null}
-
-        {processing ? (
-          <div className="lt-settings-modal-body lt-render-modal-body" aria-live="polite">
-            <p className="lt-render-status">
-              {processing.status === "queued"
-                ? t("transport.separator.queued", { position: processing.queue_position || 1 })
-                : stage
-                  ? stage.label
-                  : t("transport.separator.processing")}
-            </p>
-            <div
-              className="lt-render-progress"
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={percent}
-            >
-              <div className="lt-render-progress-fill" style={{ width: `${Math.max(3, percent)}%` }} />
-            </div>
-            <p className="lt-render-hint">
-              {`${percent}%`}
-              {secondsLeft !== null
-                ? ` · ${t("transport.separator.stageLeft", { time: formatDuration(secondsLeft) })}`
-                : ""}
-              {processing.device ? ` · ${processing.device}` : ""}
-            </p>
-            <ol className="lt-separator-stages">
-              {processing.stages.map((item) => (
-                <li key={item.key} className={`is-${item.status}`}>
-                  <span aria-hidden="true">
-                    {item.status === "done" ? "✓" : item.status === "running" ? "◐" : item.status === "error" ? "✕" : "○"}
-                  </span>{" "}
-                  {item.label}
-                </li>
-              ))}
-            </ol>
-          </div>
-        ) : null}
-
-        {phase.kind === "importing" ? (
-          <div className="lt-settings-modal-body lt-render-modal-body" aria-live="polite">
-            <p className="lt-render-status">{t("transport.separator.importing")}</p>
-          </div>
-        ) : null}
-
-        {phase.kind === "done" ? (
-          <div className="lt-settings-modal-body lt-render-modal-body" aria-live="polite">
-            <p className="lt-render-status">{t("transport.separator.done", { title: phase.title })}</p>
-          </div>
-        ) : null}
-
-        {phase.kind === "error" ? (
-          <div className="lt-settings-modal-body lt-render-modal-body" aria-live="polite">
-            <p className="lt-render-warning">{phase.message}</p>
-          </div>
-        ) : null}
+        <p className="lt-render-hint lt-separator-background-hint">{t("transport.separator.backgroundHint")}</p>
 
         <div className="lt-inline-actions lt-export-modal-actions">
           {phase.kind === "setup" ? (
@@ -443,29 +312,8 @@ function SeparatorDialog({ onClose, onImportPackage }: Props & { onClose: () => 
               <button type="button" className="lt-secondary-button" onClick={onClose}>
                 {t("transport.separator.cancel")}
               </button>
-              <button type="button" className="is-primary" disabled={!file} onClick={() => void start()}>
+              <button type="button" className="is-primary" disabled={!file} onClick={() => start()}>
                 {t("transport.separator.start")}
-              </button>
-            </>
-          ) : null}
-          {phase.kind === "processing" ? (
-            <button type="button" className="lt-secondary-button" onClick={() => void cancel()}>
-              {t("transport.separator.stop")}
-            </button>
-          ) : null}
-          {phase.kind === "done" || phase.kind === "error" ? (
-            <>
-              {phase.kind === "error" ? (
-                <button
-                  type="button"
-                  className="lt-secondary-button"
-                  onClick={() => setPhase({ kind: "setup", notice: null })}
-                >
-                  {t("transport.separator.back")}
-                </button>
-              ) : null}
-              <button type="button" className="is-primary" onClick={onClose}>
-                {t("transport.separator.close")}
               </button>
             </>
           ) : null}

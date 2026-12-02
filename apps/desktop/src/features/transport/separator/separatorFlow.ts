@@ -83,10 +83,24 @@ export function parseSeparatorAddress(raw: string): { url: string; token: string
   }
 }
 
+/**
+ * Dominios de los túneles que abre el cuaderno de Colab: Cloudflare y, si este
+ * falla, localhost.run o Pinggy (cambian en cada sesión y se apagan solos).
+ */
+const COLAB_TUNNEL_SUFFIXES = [
+  ".trycloudflare.com",
+  ".lhr.life",
+  ".lhr.pro",
+  ".a.free.pinggy.link",
+  ".a.free.pinggy.online",
+  ".a.free.pinggy.io",
+];
+
 /** Dirección de un túnel de Colab (cambia en cada sesión y se apaga sola). */
 export function isColabAddress(url: string): boolean {
   try {
-    return new URL(url).hostname.toLowerCase().endsWith(".trycloudflare.com");
+    const host = new URL(url).hostname.toLowerCase();
+    return COLAB_TUNNEL_SUFFIXES.some((suffix) => host.endsWith(suffix));
   } catch {
     return false;
   }
