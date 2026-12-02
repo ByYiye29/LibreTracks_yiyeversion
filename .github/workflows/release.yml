@@ -788,7 +788,11 @@ jobs:
           args: '--verbose --target universal-apple-darwin'
 
       - name: Build Tauri bundles
+        id: tauri-bundles
         if: matrix.platform != 'macos' || steps.macos-signing.outputs.enabled != 'true'
+        # xYiye: en el Mac Intel `hdiutil` a veces falla con «Resource busy» al
+        # crear el DMG (fallo del runner, no del código). Se reintenta abajo.
+        continue-on-error: ${{ github.ref == 'refs/heads/xYiye' && matrix.platform == 'macos' }}
         uses: tauri-apps/tauri-action@v0.5
         env:
           APPIMAGE_EXTRACT_AND_RUN: 1
@@ -797,6 +801,24 @@ jobs:
         with:
           projectPath: 'apps/desktop'
           args: ${{ matrix.os == 'macos-latest' && '--verbose --target universal-apple-darwin' || matrix.os == 'macos-15-intel' && '--verbose --target x86_64-apple-darwin' || matrix.platform == 'linux' && '--verbose --bundles deb,rpm,appimage' || '--verbose' }}
+
+      - name: Retry the DMG after a busy hdiutil (xYiye)
+        if: github.ref == 'refs/heads/xYiye' && matrix.platform == 'macos' && steps.tauri-bundles.outcome == 'failure'
+        env:
+          LT_ENGINE_V2_LIB_DIR: ${{ env.LT_ENGINE_V2_LIB_DIR }}
+        working-directory: apps/desktop
+        run: |
+          set -euo pipefail
+          # La compilación ya está hecha: solo se vuelve a empaquetar.
+          for attempt in 1 2 3; do
+            hdiutil info >/dev/null 2>&1 || true
+            sleep 20
+            if npm run tauri build -- --verbose --target x86_64-apple-darwin; then
+              exit 0
+            fi
+            echo "::warning::intento $attempt del DMG fallido; se reintenta"
+          done
+          exit 1
 
       - name: Use system WebKitGTK in AppImage
         if: matrix.platform == 'linux'
