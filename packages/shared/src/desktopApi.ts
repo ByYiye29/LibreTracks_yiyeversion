@@ -1245,6 +1245,20 @@ export type MedleyInput = {
   closeGaps?: boolean;
 };
 
+/** Audio de la biblioteca que ninguna canción usa («Limpiar datos»). */
+export type UnusedLibraryAsset = { filePath: string; sizeBytes: number };
+
+export async function listUnusedLibraryAssets(): Promise<UnusedLibraryAsset[]> {
+  return invokeCommand<UnusedLibraryAsset[]>("list_unused_library_assets");
+}
+
+/** Borra el audio sin usar de `filePaths` (lo que siga sin usarse). */
+export async function deleteUnusedLibraryAssets(
+  filePaths: string[],
+): Promise<{ deleted: number; freedBytes: number }> {
+  return invokeCommand<{ deleted: number; freedBytes: number }>("delete_unused_library_assets", { filePaths });
+}
+
 /** Las secciones de una canción, sin capturar ni cambiar nada (asistente de
  * medley). */
 export async function getSongSectionsPreview(regionId: string): Promise<StructureSectionSummary[]> {

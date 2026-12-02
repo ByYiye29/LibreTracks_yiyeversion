@@ -15926,3 +15926,11 @@ html.lt-mobile .lt-setlist-mixer.is-short > .lt-setlist-mixer-header > .lt-setli
   opacity: 0.9;
   white-space: nowrap;
 }
+
+.lt-cleanup-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  max-height: 160px;
+  overflow-y: auto;
+}

@@ -266,6 +266,31 @@ When a new song without a key is loaded, LibreTracks asks for its **tempo**, **t
 
 To remove an extra bit or align a track: select the clip (or several), put the playhead where you want to cut and press **`S`** (or right-click → `Split At Cursor`). Select the leftover piece, delete it, and drag the rest into place. With `Snap` on, the playhead and clips align to the grid; turn it off to cut anywhere.
 
+You can also **trim by dragging**: move the mouse to a clip's left or right edge (the cursor turns into ↔) and drag it to shorten or lengthen the clip, without cutting.
+
+### Key lane (transpose by semitones)
+
+Like the tempo lane, but for pitch: raise or lower the key from any point (for example, the last chorus a whole step up) without changing the speed.
+
+1. Right-click the ruler → `Show key lane`. A lilac `Key` track appears at the top, above the tempo one.
+2. **Add a change:** double-click the lane at the height you want, or right-click → `Key change here` and pick the semitones (−2 to +2 directly, or `Other…` up to ±12).
+3. **From a section:** right-click the section marker (the chorus, say) → `Key from this section`.
+4. **Change it:** drag the point up or down one semitone at a time (you see the semitones and the key that will sound). Drag it sideways to move it.
+5. **Remove it:** right-click the point → `Remove this key change`.
+
+A change holds until the next point or the end of the song, and sounds the same in every view. Changing the whole song's transpose shifts its pitch changes with it. Arrangements keep each section's pitch: move the chorus and its pitch goes with it.
+
+### Per-track compressor and reverb
+
+Besides the equalizer, every audio track (and every folder) has a **compressor** and a **reverb**. They are set in the DAW view and sound in every view, live and on export.
+
+1. In the DAW view, open the track's `EQ` (the `EQ` button on its header).
+2. Under the bands, switch on **Compressor** and/or **Reverb**.
+3. **Compressor:** `Threshold` (the level it acts from), `Ratio` (how much it compresses), `Attack`, `Release` and `Makeup` (to win back level).
+4. **Reverb:** `Amount` (how much room is added), `Size` (small or large room) and `Damping` (darker or brighter).
+
+You hear a control while you move it; letting go saves it (one undo step). The `EQ` button lights up when the track has an equalizer, compressor or reverb. `Reset` and `Remove EQ` only touch the bands: the compressor and reverb stay.
+
 ### `Jump` modes
 
 Configure global jump behavior from `Jump`:
@@ -450,6 +475,14 @@ Use `Import song` from the top `File` section when you want to bring another Lib
 - `Shift + 0-9`: arm a jump to the selected song. `0` is the first song, `1` the second, `2` the third, and so on.
 
 If you arm the wrong section, press `Esc` immediately. If there is no marker for that slot, LibreTracks reports that no marker is available for that digit.
+
+### Compress the setlist, upload it to the cloud and import it again
+
+`Export session` saves the whole setlist (songs, arrangements, medleys, tempos, keys, EQ, compressor and reverb) in **one compressed `.ltset` file** (a zip inside). When exporting you can **upload it to your** Dropbox, OneDrive or Google Drive account. To get it back on another computer: `Import` → **choose from what you have uploaded** (or open the `.ltset` from disk).
+
+### Clean up session data
+
+`Settings` → `Storage` → **Clean up session data** shows the library audio no song uses (nor anything undo could bring back) and how much space it takes. `Delete unused audio…` shows the list and asks before deleting. That makes the session lighter to export or upload. Right above, `Clear cache` empties the decoded-audio cache.
 
 ## Video
 

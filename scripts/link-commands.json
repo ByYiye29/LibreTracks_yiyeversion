@@ -25,6 +25,8 @@
     "delete_drum_kit",
     "delete_eq_preset",
     "delete_library_asset",
+    "delete_unused_library_assets",
+    "list_unused_library_assets",
     "delete_library_folder",
     "delete_loop_pattern",
     "delete_pad",

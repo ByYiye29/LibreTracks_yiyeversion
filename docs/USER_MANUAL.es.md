@@ -268,6 +268,31 @@ Al cargar una canción nueva sin escala, LibreTracks pregunta su **tempo**, su *
 
 Para quitar un trozo que sobra o alinear una pista: selecciona el clip (o varios), pon el cabezal donde quieras cortar y pulsa **`S`** (o clic derecho → `Cortar en cursor`). Selecciona el trozo que sobra y bórralo con `Supr`, y arrastra el resto a su sitio. Con `Snap` encendido el cabezal y los clips se ajustan a la cuadrícula; apágalo para cortar en cualquier punto.
 
+También puedes **recortar deslizando**: acerca el ratón al borde izquierdo o derecho de un clip (el cursor cambia a ↔) y arrástralo para acortarlo o alargarlo, sin cortar.
+
+### Carril de tono (transposición por semitonos)
+
+Como el carril de tempo, pero para el tono: sube o baja el tono desde cualquier punto (por ejemplo, el último coro un tono más arriba) sin cambiar la velocidad.
+
+1. Clic derecho en la regla → `Mostrar carril de tono`. Aparece la pista lila `Tono` arriba, encima de la de tempo.
+2. **Añadir un cambio:** doble clic en el carril a la altura que quieras, o clic derecho → `Cambio de tono aquí` y elige los semitonos (−2 a +2 directos, u `Otro…` hasta ±12).
+3. **Desde una sección:** clic derecho en la marca de sección (el coro, por ejemplo) → `Tono desde esta sección`.
+4. **Cambiarlo:** arrastra el punto arriba o abajo, de semitono en semitono (ves los semitonos y la escala que sonará). Arrástralo a los lados para moverlo.
+5. **Quitarlo:** clic derecho en el punto → `Quitar este cambio de tono`.
+
+El cambio rige hasta el siguiente punto o hasta el final de la canción, y suena igual en todas las vistas. Si cambias la transposición de toda la canción, sus cambios de tono se desplazan con ella. Los arreglos conservan el tono de cada sección: si mueves el coro, se lleva su tono.
+
+### Compresor y reverb por pista
+
+Además del ecualizador, cada pista de audio (y cada carpeta) tiene un **compresor** y una **reverb**. Se ponen en la vista DAW y suenan en todas las vistas, en el directo y al exportar.
+
+1. En la vista DAW, abre el `EQ` de la pista (botón `EQ` de su cabecera).
+2. Debajo de las bandas, enciende **Compresor** y/o **Reverb**.
+3. **Compresor:** `Umbral` (desde qué nivel actúa), `Ratio` (cuánto comprime), `Ataque`, `Liberación` y `Ganancia` (para recuperar volumen).
+4. **Reverb:** `Cantidad` (cuánta sala se suma), `Tamaño` (sala pequeña o grande) y `Amortiguación` (más oscura o más brillante).
+
+Mientras mueves un control lo oyes; al soltarlo se guarda (un paso de deshacer). El botón `EQ` se ilumina si la pista tiene ecualizador, compresor o reverb. `Reiniciar` y `Quitar EQ` solo tocan las bandas: el compresor y la reverb se quedan.
+
 ### Modos de `Salto`
 
 Configura el comportamiento global desde `Salto`:
@@ -452,6 +477,14 @@ Usa `Importar cancion` desde la sección `Archivo` en la parte superior cuando q
 - `Shift + 0-9`: arma un salto hacia la canción seleccionada. El 0 se corresponde con la primera cación, 1 la segunda, 2 la tercera...
 
 Si armas la sección equivocada, pulsa `Esc` inmediatamente. Si no existe una marca para ese hueco, LibreTracks avisará de que no hay una marca disponible para ese dígito.
+
+### Comprimir el setlist, subirlo a la nube y volver a importarlo
+
+`Exportar sesión` guarda todo el setlist (canciones, arreglos, medleys, tempos, tonos, EQ, compresor y reverb) en **un solo archivo comprimido `.ltset`** (por dentro es un zip). Al exportar puedes elegir **subirlo a tu cuenta** de Dropbox, OneDrive o Google Drive. Para recuperarlo en otro equipo: `Importar` → **elegir de lo que tienes subido** (o abrir el `.ltset` desde el disco).
+
+### Limpiar datos de la sesión
+
+`Ajustes` → `Almacenamiento` → **Limpiar datos de la sesión** muestra el audio de la biblioteca que ninguna canción usa (ni lo que se podría recuperar con deshacer) y cuánto ocupa. `Borrar audio sin usar…` te enseña la lista y pide confirmación antes de borrar. Así la sesión pesa menos al exportarla o subirla a la nube. Justo encima, `Vaciar caché` borra la caché de audio decodificado.
 
 ## Vídeo
 

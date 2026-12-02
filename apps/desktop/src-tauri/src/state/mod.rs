@@ -74,6 +74,8 @@ mod midi_edit;
 mod midi_runtime;
 mod lead_runtime;
 mod medley;
+mod library_cleanup;
+pub(crate) use library_cleanup::{LibraryCleanupResult, UnusedLibraryAsset};
 pub(crate) use medley::MedleyPlan;
 pub(crate) mod lyrics_runtime;
 mod video_edit;

@@ -554,6 +554,8 @@ pub fn run() {
             commands::project::remove_missing_file,
             commands::project::get_missing_media,
             commands::library::delete_library_asset,
+            commands::library::list_unused_library_assets,
+            commands::library::delete_unused_library_assets,
             commands::library::forget_library_assets,
             commands::library::move_library_asset,
             commands::library::create_library_folder,

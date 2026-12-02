@@ -166,7 +166,7 @@ fn abandoned_jump_fade_gives_the_master_back() {
     assert!(!session.pending_jump_fade_started, "stop gives the level back");
 }
 
-fn demo_song() -> Song {
+pub(crate) fn demo_song() -> Song {
     Song {
         id: "song_move".into(),
         title: "Move Demo".into(),
@@ -530,7 +530,7 @@ fn demo_song_with_folder_track() -> Song {
     song
 }
 
-pub(super) fn write_silent_test_wav(path: &Path, duration_seconds: u32) {
+pub(crate) fn write_silent_test_wav(path: &Path, duration_seconds: u32) {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).expect("wav parent dir should exist");
     }
