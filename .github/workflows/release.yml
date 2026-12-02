@@ -6,8 +6,8 @@ on:
       - 'v*'
     branches:
       - 'test/macos-audio-dropout'
-      # Versión propia (fork ByYiye29): cada push compila el DMG de macOS
-      # como artefacto de la ejecución, sin publicar nada.
+      # Versión propia (fork ByYiye29): cada push compila el DMG de macOS y
+      # el instalador de Windows como artefactos de la ejecución, sin publicar.
       - 'xYiye'
   # Manual runs are private macOS test builds. Android lives in
   # android-release.yml, like iOS, so the desktop release never waits for (or
@@ -319,7 +319,7 @@ jobs:
       # slices step 4c already checks) and never launched it, yet the draft
       # waited ~27 extra minutes for it on every tag. Run it by hand when a
       # change could break building on an Intel host.
-      matrix: ${{ fromJSON(startsWith(github.ref, 'refs/tags/v') && '{"include":[{"os":"windows-latest","platform":"windows","publish":true},{"os":"macos-latest","platform":"macos","publish":true},{"os":"ubuntu-22.04","platform":"linux","publish":true}]}' || (inputs.macos_intel || github.ref == 'refs/heads/xYiye') && '{"include":[{"os":"macos-15-intel","platform":"macos","publish":false}]}' || '{"include":[{"os":"macos-latest","platform":"macos","publish":true}]}') }}
+      matrix: ${{ fromJSON(startsWith(github.ref, 'refs/tags/v') && '{"include":[{"os":"windows-latest","platform":"windows","publish":true},{"os":"macos-latest","platform":"macos","publish":true},{"os":"ubuntu-22.04","platform":"linux","publish":true}]}' || github.ref == 'refs/heads/xYiye' && '{"include":[{"os":"macos-15-intel","platform":"macos","publish":false},{"os":"windows-latest","platform":"windows","publish":false}]}' || inputs.macos_intel && '{"include":[{"os":"macos-15-intel","platform":"macos","publish":false}]}' || '{"include":[{"os":"macos-latest","platform":"macos","publish":true}]}') }}
     runs-on: ${{ matrix.os }}
     continue-on-error: ${{ matrix.publish == false }}
 
@@ -1248,11 +1248,12 @@ jobs:
           rm -f "${APPLE_API_KEY_PATH:-}" || true
 
       - name: Upload release assets
-        # xYiye: el DMG Intel (sin firmar) también se guarda para descargarlo.
+        # xYiye: el DMG Intel y el instalador de Windows (sin firmar) también
+        # se guardan para descargarlos.
         if: matrix.publish || github.ref == 'refs/heads/xYiye'
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ startsWith(github.ref, 'refs/tags/v') && format('libretracks-{0}-assets', matrix.platform) || format('libretracks-macos-test-{0}', github.sha) }}
+          name: ${{ startsWith(github.ref, 'refs/tags/v') && format('libretracks-{0}-assets', matrix.platform) || format('libretracks-{0}-test-{1}', matrix.platform, github.sha) }}
           path: target-desktop-native/**/bundle/**/*
           if-no-files-found: error
 
