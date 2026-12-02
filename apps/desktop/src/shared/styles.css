@@ -15958,3 +15958,106 @@ html.lt-mobile .lt-setlist-mixer.is-short > .lt-setlist-mixer-header > .lt-setli
   max-height: 160px;
   overflow-y: auto;
 }
+
+/* Menú «Rejilla» (como el de Ableton) */
+.lt-grid-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.lt-grid-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid rgb(var(--lt-c-bacac5, 186 202 197) / 0.18);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.lt-grid-menu-trigger.is-active {
+  border-color: rgb(var(--lt-accent-rgb) / 0.55);
+}
+
+.lt-grid-menu-trigger .material-symbols-outlined {
+  font-size: 16px;
+}
+
+.lt-grid-menu-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 60;
+  width: 330px;
+  padding: 10px 12px;
+  border: 1px solid rgb(var(--lt-c-bacac5, 186 202 197) / 0.25);
+  border-radius: 6px;
+  background: rgb(var(--lt-c-201f1f, 32 31 31));
+  box-shadow: 0 10px 28px rgb(var(--lt-shadow-rgb, 0 0 0) / calc(0.45 * var(--lt-shadow-alpha, 1)));
+}
+
+.lt-grid-menu-heading {
+  margin: 4px 0 2px;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.lt-grid-menu-options {
+  display: grid;
+  gap: 2px 8px;
+  padding-left: 10px;
+}
+
+.lt-grid-menu-options.is-adaptive {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.lt-grid-menu-options.is-fixed {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.lt-grid-menu-options button,
+.lt-grid-menu-triplet {
+  position: relative;
+  padding: 3px 4px 3px 14px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lt-grid-menu-options button:hover,
+.lt-grid-menu-triplet:hover:not(:disabled) {
+  background: rgb(var(--lt-c-ffffff, 255 255 255) / 0.08);
+}
+
+.lt-grid-menu-options button.is-checked::before,
+.lt-grid-menu-triplet.is-checked::before {
+  content: "✓";
+  position: absolute;
+  left: 2px;
+}
+
+.lt-grid-menu-separator {
+  height: 1px;
+  margin: 8px 0 4px;
+  background: rgb(var(--lt-c-bacac5, 186 202 197) / 0.2);
+}
+
+.lt-grid-menu-triplet:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.lt-grid-menu-hint {
+  margin: 6px 0 0;
+  font-size: 11px;
+  opacity: 0.7;
+}
