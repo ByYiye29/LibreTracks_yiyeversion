@@ -1,0 +1,440 @@
+/* Vista Performance: todo para tocar un set en una pantalla. Comparte las
+   piezas de la vista Setlist (onda, secciones, faders, pads), así que define
+   sus mismas variables. Sin sombras ni blur caros (corre en teléfonos). */
+
+.lt-performance-view {
+  --lt-setlist-bg: rgb(var(--lt-c-090b0a, 9 11 10));
+  --lt-setlist-surface: rgb(var(--lt-c-151817, 21 24 23));
+  --lt-setlist-surface-raised: rgb(var(--lt-c-1c201f, 28 32 31));
+  --lt-setlist-border: rgb(var(--lt-c-bacac5, 186 202 197) / 0.13);
+  --lt-setlist-text: rgb(var(--lt-c-e9f1ee, 233 241 238));
+  --lt-setlist-text-muted: rgb(var(--lt-c-e9f1ee, 233 241 238) / 0.62);
+  --lt-setlist-accent: var(--lt-accent);
+  --lt-setlist-gap: 0.5rem;
+  --lt-setlist-label-height: 1.6rem;
+  --lt-performance-side-width: clamp(16rem, 24vw, 22rem);
+  position: relative;
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--lt-performance-side-width);
+  gap: var(--lt-setlist-gap);
+  padding: clamp(0.4rem, 0.8vw, 0.75rem);
+  overflow: hidden;
+  color: var(--lt-setlist-text);
+  background: var(--lt-setlist-bg);
+}
+
+.lt-performance-view.is-medium {
+  --lt-performance-side-width: clamp(13rem, 28vw, 17rem);
+  --lt-setlist-gap: 0.35rem;
+}
+
+.lt-performance-view.is-short {
+  grid-template-columns: minmax(0, 1fr) auto;
+  --lt-setlist-gap: 0.3rem;
+  padding: 0.3rem;
+  padding-right: max(0.3rem, var(--lt-safe-area-right, 0px));
+  padding-bottom: max(0.3rem, var(--lt-safe-area-bottom, 0px));
+}
+
+.lt-performance-main {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(5.5rem, 0.9fr) minmax(0, 2fr);
+  gap: var(--lt-setlist-gap);
+}
+
+.lt-performance-view.is-short .lt-performance-main {
+  grid-template-rows: auto minmax(4.5rem, 0.8fr) minmax(0, 2fr);
+}
+
+/* Cabecera: canción, tono • BPM y herramientas. */
+.lt-performance-song-head {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.lt-performance-song-title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 1.05rem;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lt-performance-song-meta {
+  flex: 0 0 auto;
+  color: var(--lt-setlist-text-muted);
+  font-size: 0.82rem;
+}
+
+.lt-performance-tools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.lt-performance-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.1rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--lt-setlist-border);
+  border-radius: 0.45rem;
+  background: var(--lt-setlist-surface-raised);
+  color: var(--lt-setlist-text);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.lt-performance-tool .material-symbols-outlined {
+  font-size: 1.15rem;
+}
+
+.lt-performance-tool.is-active {
+  border-color: rgb(var(--lt-accent-rgb) / 0.75);
+  background: rgb(var(--lt-accent-rgb) / 0.22);
+}
+
+.lt-performance-grid {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.lt-performance-tool-caption {
+  color: var(--lt-setlist-text-muted);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* Onda + mixer. «Tempo y tono» empuja el mixer hacia abajo y aparecen los
+   carriles encima. */
+.lt-performance-stage {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--lt-setlist-gap);
+}
+
+.lt-performance-lanes-slot {
+  flex: 0 0 auto;
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.22s ease-out;
+}
+
+.lt-performance-view.is-editing .lt-performance-lanes-slot {
+  max-height: 20rem;
+  overflow: auto;
+}
+
+/* Teléfono: los carriles hacen scroll y el mixer asoma abajo. */
+.lt-performance-view.is-short.is-editing .lt-performance-lanes-slot {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.lt-performance-view.is-short .lt-performance-stage > .lt-setlist-zone.is-mixer {
+  min-height: 4.5rem;
+}
+
+.lt-performance-stage > .lt-setlist-zone.is-mixer {
+  flex: 1 1 auto;
+  min-height: 6rem;
+  transition: transform 0.22s ease-out;
+}
+
+.lt-performance-view.is-editing .lt-performance-stage > .lt-setlist-zone.is-mixer {
+  animation: lt-performance-mixer-down 0.22s ease-out;
+}
+
+@keyframes lt-performance-mixer-down {
+  from {
+    transform: translateY(-1.5rem);
+  }
+  to {
+    transform: none;
+  }
+}
+
+.lt-performance-console {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  gap: 0.35rem;
+  padding: 0.35rem;
+}
+
+.lt-performance-lanes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.lt-performance-lane {
+  border: 1px solid var(--lt-setlist-border);
+  border-radius: 0.5rem;
+  background: var(--lt-setlist-surface);
+  overflow: hidden;
+}
+
+.lt-performance-lane-label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.5rem;
+  color: var(--lt-setlist-text-muted);
+  font-size: 0.75rem;
+  border-bottom: 1px solid var(--lt-setlist-border);
+}
+
+.lt-performance-lane-label .material-symbols-outlined {
+  font-size: 1rem;
+}
+
+.lt-performance-lane-body {
+  position: relative;
+  width: 100%;
+  touch-action: none;
+}
+
+.lt-performance-lane-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.lt-performance-lane-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: rgb(var(--lt-accent-rgb));
+  pointer-events: none;
+  z-index: 2;
+}
+
+.lt-performance-lanes-hint {
+  margin: 0;
+  color: var(--lt-setlist-text-muted);
+  font-size: 0.72rem;
+}
+
+/* Derecha (ordenador): setlist arriba, pads abajo. */
+.lt-performance-side {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: var(--lt-setlist-gap);
+}
+
+.lt-performance-panel {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--lt-setlist-border);
+  border-radius: 0.55rem;
+  background: var(--lt-setlist-surface);
+  overflow: hidden;
+}
+
+.lt-performance-panel-title {
+  margin: 0;
+  padding: 0.5rem 0.7rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--lt-setlist-text-muted);
+  border-bottom: 1px solid var(--lt-setlist-border);
+}
+
+.lt-performance-panel.is-pads {
+  max-height: 55%;
+  overflow: auto;
+}
+
+.lt-performance-setlist {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: auto;
+}
+
+.lt-performance-setlist-empty,
+.lt-performance-empty {
+  margin: 0;
+  padding: 1rem;
+  color: var(--lt-setlist-text-muted);
+  font-size: 0.85rem;
+}
+
+.lt-performance-song {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding-right: 0.25rem;
+  border-bottom: 1px solid var(--lt-setlist-border);
+}
+
+.lt-performance-song.is-shown {
+  background: rgb(var(--lt-accent-rgb) / 0.14);
+}
+
+.lt-performance-song.is-playing .lt-performance-song-index {
+  background: rgb(var(--lt-accent-rgb));
+  color: rgb(var(--lt-c-090b0a, 9 11 10));
+}
+
+.lt-performance-song.is-pending .lt-performance-song-index {
+  outline: 2px dashed rgb(var(--lt-accent-rgb));
+}
+
+.lt-performance-song-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.6rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lt-performance-song-index {
+  flex: 0 0 auto;
+  min-width: 1.6rem;
+  height: 1.6rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.35rem;
+  background: var(--lt-setlist-surface-raised);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.lt-performance-song-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.lt-performance-song-name {
+  overflow: hidden;
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lt-performance-song-details {
+  color: var(--lt-setlist-text-muted);
+  font-size: 0.75rem;
+}
+
+.lt-performance-icon-button {
+  flex: 0 0 auto;
+  width: 2rem;
+  height: 2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 0.4rem;
+  background: none;
+  color: var(--lt-setlist-text-muted);
+  cursor: pointer;
+}
+
+.lt-performance-icon-button:hover {
+  background: var(--lt-setlist-surface-raised);
+  color: var(--lt-setlist-text);
+}
+
+/* Teléfono: rail de botones a la derecha (como Playback). */
+.lt-performance-rail {
+  min-height: 0;
+  display: flex;
+  overflow: auto;
+}
+
+.lt-performance-rail .lt-performance-tools {
+  margin: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.3rem;
+}
+
+.lt-performance-rail .lt-performance-tool {
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 3.6rem;
+  padding: 0.35rem 0.3rem;
+}
+
+.lt-performance-rail .lt-performance-tool-label {
+  font-size: 0.65rem;
+}
+
+.lt-performance-rail .lt-performance-grid {
+  flex-direction: column;
+  padding: 0.3rem;
+  border: 1px solid var(--lt-setlist-border);
+  border-radius: 0.45rem;
+  background: var(--lt-setlist-surface-raised);
+}
+
+.lt-performance-sheet {
+  position: absolute;
+  inset: 0.3rem 5.6rem 0.3rem 0.3rem;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--lt-setlist-border);
+  border-radius: 0.6rem;
+  background: var(--lt-setlist-surface);
+  overflow: hidden;
+}
+
+.lt-performance-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.35rem 0.5rem 0.35rem 0.8rem;
+  font-weight: 700;
+  border-bottom: 1px solid var(--lt-setlist-border);
+}
+
+.lt-performance-sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}

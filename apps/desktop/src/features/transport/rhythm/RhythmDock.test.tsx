@@ -49,7 +49,7 @@ describe("RhythmDock in the four views", () => {
 
   it("each view keeps its own open state", () => {
     useRhythmStore.getState().setOpen("live", true);
-    expect(useRhythmStore.getState().openByView).toEqual({ daw: false, setlist: false, compact: false, live: true });
+    expect(useRhythmStore.getState().openByView).toEqual({ daw: false, setlist: false, compact: false, live: true, performance: false });
   });
 
   it("Android back closes only the sheet", async () => {

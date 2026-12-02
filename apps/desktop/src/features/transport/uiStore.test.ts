@@ -52,7 +52,7 @@ describe("useTimelineUIStore", () => {
   });
 
   describe("view mode", () => {
-    it("cycles the keyboard toggle through DAW, Setlist, Compact and Live", () => {
+    it("cycles the keyboard toggle through DAW, Setlist, Compact, Live and Performance", () => {
       get().toggleViewMode();
       expect(get().viewMode).toBe("setlist");
       get().toggleViewMode();
@@ -60,10 +60,14 @@ describe("useTimelineUIStore", () => {
       get().toggleViewMode();
       expect(get().viewMode).toBe("live");
       get().toggleViewMode();
+      expect(get().viewMode).toBe("performance");
+      get().toggleViewMode();
       expect(get().viewMode).toBe("daw");
     });
 
-    it("cycles backward through DAW, Live, Compact and Setlist", () => {
+    it("cycles backward through DAW, Performance, Live, Compact and Setlist", () => {
+      get().toggleViewModeBackward();
+      expect(get().viewMode).toBe("performance");
       get().toggleViewModeBackward();
       expect(get().viewMode).toBe("live");
       get().toggleViewModeBackward();

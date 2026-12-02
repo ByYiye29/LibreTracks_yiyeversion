@@ -9,6 +9,7 @@ const VIEW_NAME_KEYS: Record<ViewMode, string> = {
   setlist: "liveView.setlistView",
   compact: "liveView.compact",
   live: "liveView.live",
+  performance: "liveView.performance",
 };
 
 /** La vista en la que se abren las sesiones. No cambia la vista actual. */

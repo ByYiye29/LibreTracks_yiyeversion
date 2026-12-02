@@ -6,7 +6,7 @@ import type { ViewMode } from "./uiStore";
  */
 const DEFAULT_VIEW_MODE_STORAGE_KEY = "lt.defaultViewMode";
 
-const VIEW_MODES: readonly ViewMode[] = ["daw", "setlist", "compact", "live"];
+const VIEW_MODES: readonly ViewMode[] = ["daw", "setlist", "compact", "live", "performance"];
 
 export function isViewMode(value: unknown): value is ViewMode {
   return typeof value === "string" && (VIEW_MODES as readonly string[]).includes(value);

@@ -139,6 +139,7 @@ import { settlePerfCommits } from "./perf/perfMetrics";
 import { useRenderCounter } from "./perf/useRenderCounter";
 import { CompactView } from "./compact/CompactView";
 import { LivePerformanceView } from "./live/LivePerformanceView";
+import { PerformanceView } from "./performance/PerformanceView";
 import { BusyOverlay } from "./shell/BusyOverlay";
 import { MissingMidiWarningModal } from "./shell/MissingMidiWarningModal";
 import { StructureGuardDialog } from "./structure/StructureGuardDialog";
@@ -7627,6 +7628,10 @@ export function TransportPanelContent() {
                       dragPreview={compactDragPreview} videoLanes={video.lanes} />
                   ) : null}
 
+                  {viewMode === "performance" && songBindings && performanceBindings ? (
+                    <PerformanceView {...songBindings} performance={performanceBindings} menus={timelineMenus}
+                      tempoLaneActions={tempoLaneActions} pitchLaneActions={pitchLaneActions} />
+                  ) : null}
                   {viewMode === "live" && performanceBindings ? (
                     <LivePerformanceView
                       {...performanceBindings}

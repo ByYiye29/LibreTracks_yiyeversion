@@ -9,11 +9,11 @@ import { create } from "zustand";
 import type { LoopRowMeter, RhythmLibrary, RhythmMeterPayload } from "@libretracks/shared/models";
 
 export type RhythmSurface = "loops" | "oneShots";
-export type RhythmView = "daw" | "setlist" | "compact" | "live";
+export type RhythmView = "daw" | "setlist" | "compact" | "live" | "performance";
 type OpenByView = Record<RhythmView, boolean>;
 
 const OPEN_KEY = "lt.rhythm.panelOpen";
-const CLOSED: OpenByView = { daw: false, setlist: false, compact: false, live: false };
+const CLOSED: OpenByView = { daw: false, setlist: false, compact: false, live: false, performance: false };
 
 function readOpenByView(): OpenByView {
   try {
@@ -25,6 +25,7 @@ function readOpenByView(): OpenByView {
       setlist: parsed.setlist === true,
       compact: parsed.compact === true,
       live: parsed.live === true,
+      performance: parsed.performance === true,
     };
   } catch {
     return { ...CLOSED };

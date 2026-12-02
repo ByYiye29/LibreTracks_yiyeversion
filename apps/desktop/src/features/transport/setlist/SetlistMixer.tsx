@@ -84,7 +84,7 @@ const formatMaster = (position: number) =>
   `${formatDb(positionToDb(position, TRACK_FADER_SCALE))} dB`;
 
 /** The pads panel, inline: same controls and manager as the DAW's popover. */
-function SetlistPadsPanel({
+export function SetlistPadsPanel({
   appSettings,
   audioRoutingOptions,
   auxHandlers,
@@ -114,6 +114,45 @@ function SetlistPadsPanel({
         onCatalogChanged={refreshCatalog}
       />
     </div>
+  );
+}
+
+/** The song's Master fader (the region master-gain handlers), shared with
+ * the Performance view. */
+export function SetlistMasterStrip({
+  region,
+  onMasterGainChange,
+  onMasterGainCommit,
+}: Pick<SetlistMixerProps, "onMasterGainChange" | "onMasterGainCommit"> & { region: SongRegionSummary }) {
+  const { t } = useTranslation();
+  const optimisticMaster = useTransportStore((state) => state.optimisticRegionMaster[region.id]);
+  const masterGain = optimisticMaster ?? region.master?.gain ?? 1;
+  return (
+    <NetworkControls permission="edit">
+    <SetlistConsoleStrip
+      name={t("setlistView.mixer.master")}
+      title={t("setlistView.mixer.masterTitle")}
+      midiTarget="mixer:song_master:volume"
+      position={gainToPosition(masterGain, TRACK_FADER_SCALE)}
+      ariaLabel={t("setlistView.mixer.masterAria", { name: region.name })}
+      formatValue={formatMaster}
+      onChange={(position) =>
+        onMasterGainChange(
+          region.id,
+          Math.min(
+            MASTER_MAX_GAIN,
+            positionToGain(snapPositionToUnity(position, TRACK_FADER_SCALE, false), TRACK_FADER_SCALE),
+          ),
+        )
+      }
+      onCommit={() => onMasterGainCommit(region.id)}
+      onDoubleClick={() => {
+        onMasterGainChange(region.id, 1);
+        onMasterGainCommit(region.id);
+      }}
+      meter={<SongMasterMeter regionId={region.id} orientation="vertical" />}
+    />
+    </NetworkControls>
   );
 }
 
@@ -159,9 +198,6 @@ function SetlistMixerComponent({
   const showAllTracks = !useMixerFilterStore((state) => state.filterActiveSong);
   const toggleFilterActiveSong = useMixerFilterStore((state) => state.toggleFilterActiveSong);
   const [hintDismissed, setHintDismissed] = useState(readHintDismissed);
-  const optimisticMaster = useTransportStore((state) =>
-    region ? state.optimisticRegionMaster[region.id] : undefined,
-  );
 
   const songTrackIds = useMemo(
     () => (region ? computeSongTrackContent(song, region).trackIds : null),
@@ -169,33 +205,12 @@ function SetlistMixerComponent({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [song.clips, song.midiClips, song.videoClips, song.regions, region?.startSeconds, region?.endSeconds],
   );
-  const masterGain = optimisticMaster ?? region?.master?.gain ?? 1;
   const masterStrip = region ? (
-    <NetworkControls permission="edit">
-    <SetlistConsoleStrip
-      name={t("setlistView.mixer.master")}
-      title={t("setlistView.mixer.masterTitle")}
-      midiTarget="mixer:song_master:volume"
-      position={gainToPosition(masterGain, TRACK_FADER_SCALE)}
-      ariaLabel={t("setlistView.mixer.masterAria", { name: region.name })}
-      formatValue={formatMaster}
-      onChange={(position) =>
-        onMasterGainChange(
-          region.id,
-          Math.min(
-            MASTER_MAX_GAIN,
-            positionToGain(snapPositionToUnity(position, TRACK_FADER_SCALE, false), TRACK_FADER_SCALE),
-          ),
-        )
-      }
-      onCommit={() => onMasterGainCommit(region.id)}
-      onDoubleClick={() => {
-        onMasterGainChange(region.id, 1);
-        onMasterGainCommit(region.id);
-      }}
-      meter={<SongMasterMeter regionId={region.id} orientation="vertical" />}
+    <SetlistMasterStrip
+      region={region}
+      onMasterGainChange={onMasterGainChange}
+      onMasterGainCommit={onMasterGainCommit}
     />
-    </NetworkControls>
   ) : null;
 
   const tabs: Array<{ tab: SetlistBottomTab; label: string; icon: string }> = [

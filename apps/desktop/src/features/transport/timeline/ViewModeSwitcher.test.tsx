@@ -17,7 +17,7 @@ describe("ViewModeSwitcher", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
-  it("opens the four views in a menu, Setlist second, and switches to the one picked", async () => {
+  it("opens the five views in a menu, Setlist second, and switches to the one picked", async () => {
     const onChange = vi.fn();
     render(<ViewModeSwitcher value="daw" onChange={onChange} />);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "liveView.chooseView" })));
@@ -28,6 +28,7 @@ describe("ViewModeSwitcher", () => {
       "liveView.openSetlist",
       "liveView.openCompact",
       "liveView.open",
+      "liveView.openPerformance",
     ]);
     expect(items[0].getAttribute("aria-checked")).toBe("true");
 

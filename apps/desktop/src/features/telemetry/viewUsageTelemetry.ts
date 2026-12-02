@@ -17,7 +17,8 @@ export function startViewUsageTracking(): () => void {
     if (!(target instanceof Element)) return;
     if (target.closest(`[${VIEW_USAGE_IGNORE_ATTRIBUTE}]`)) return;
     const view = target.closest(`[${VIEW_USAGE_ATTRIBUTE}]`)?.getAttribute(VIEW_USAGE_ATTRIBUTE);
-    if (isViewMode(view)) recordProductEvent(`feature_${view}_view`);
+    // Performance aún no es un evento que el servidor acepte: no se cuenta.
+    if (isViewMode(view) && view !== "performance") recordProductEvent(`feature_${view}_view`);
   };
   document.addEventListener("pointerdown", onPointerDown, true);
   return () => document.removeEventListener("pointerdown", onPointerDown, true);

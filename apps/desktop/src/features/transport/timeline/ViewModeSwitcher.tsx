@@ -21,6 +21,7 @@ const VIEW_MODES: Array<{
   { mode: "setlist", icon: "queue_music", labelKey: "liveView.openSetlist", nameKey: "liveView.setlistView" },
   { mode: "compact", icon: "view_module", labelKey: "liveView.openCompact", nameKey: "liveView.compact" },
   { mode: "live", icon: "stadium", labelKey: "liveView.open", nameKey: "liveView.live" },
+  { mode: "performance", icon: "tune", labelKey: "liveView.openPerformance", nameKey: "liveView.performance" },
 ];
 
 // One button shows the current view and opens the four views in a menu. It

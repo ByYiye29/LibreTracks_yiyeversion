@@ -16,7 +16,7 @@ export type SongTransitionMode = "instant" | "fade_out";
 export type VampMode = "section" | "section_marker" | "cue" | "bars";
 
 /** Top-level view mode: linear DAW, song-grid Compact, or stage-ready Live. */
-export type ViewMode = "daw" | "setlist" | "compact" | "live";
+export type ViewMode = "daw" | "setlist" | "compact" | "live" | "performance";
 
 /** Tab order of the views; Shift+Tab walks it backwards. */
 export const VIEW_MODE_CYCLE: readonly ViewMode[] = [
@@ -24,6 +24,7 @@ export const VIEW_MODE_CYCLE: readonly ViewMode[] = [
   "setlist",
   "compact",
   "live",
+  "performance",
 ];
 
 export const TIMELINE_DEFAULT_ZOOM_LEVEL = 7;
