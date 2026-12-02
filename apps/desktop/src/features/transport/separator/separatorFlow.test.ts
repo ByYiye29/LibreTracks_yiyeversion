@@ -4,6 +4,7 @@ import { SeparatorClient, SeparatorError } from "./separatorClient";
 import {
   DEFAULT_SEPARATOR_PREFS,
   formatDuration,
+  isColabAddress,
   jobPercent,
   parseSeparatorAddress,
   readSeparatorPrefs,
@@ -19,6 +20,12 @@ describe("separator address", () => {
       url: "https://abc-def.trycloudflare.com",
       token: "s3cret",
     });
+  });
+
+  it("recognises a Colab tunnel", () => {
+    expect(isColabAddress("https://abc-def.trycloudflare.com")).toBe(true);
+    expect(isColabAddress("http://localhost:8000")).toBe(false);
+    expect(isColabAddress("not a url")).toBe(false);
   });
 
   it("drops paths, trailing slashes and fills in the scheme", () => {

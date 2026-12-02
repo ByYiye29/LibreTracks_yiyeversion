@@ -483,7 +483,7 @@ Use `Import song` from the top `File` section when you want to bring another Lib
 
 `Tools > Split song into stems…` sends a song (MP3, WAV, FLAC…) to the [stem separator](https://github.com/ByYiye29/separador_secuencias_xyiye), which splits it into tracks (lead vocals, backing vocals, each drum piece, percussion, bass, guitars, keys, effects…) and adds it to the setlist, ready to edit in any view.
 
-The separator is a separate program. If you do not have it installed, press `Open in Google Colab`: it runs for free on a Google GPU, takes no space on your computer and shows a link when it starts. Paste it into `Separator address` (the access key is filled in for you) and press `Split`. If it runs on this computer or another one on your network, type its address, for example `http://localhost:8000`.
+The separator is a separate program. If you do not have it installed, press `Open in Google Colab`: it runs for free on a Google GPU and takes no space on your computer. In Colab press `Ctrl+F9` (`⌘+F9` on a Mac), wait about 5 minutes and press `Copy link`. Paste it into the first box of the window: it connects by itself. Then choose the song and press `Split`. The link changes every time Colab starts; if the session has ended, the window says so when it opens. If it runs on this computer or another one on your network, type its address, for example `http://localhost:8000`.
 
 ### Shortcuts
 

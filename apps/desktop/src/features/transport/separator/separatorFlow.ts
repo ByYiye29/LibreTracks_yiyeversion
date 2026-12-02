@@ -83,6 +83,15 @@ export function parseSeparatorAddress(raw: string): { url: string; token: string
   }
 }
 
+/** Dirección de un túnel de Colab (cambia en cada sesión y se apaga sola). */
+export function isColabAddress(url: string): boolean {
+  try {
+    return new URL(url).hostname.toLowerCase().endsWith(".trycloudflare.com");
+  } catch {
+    return false;
+  }
+}
+
 /** Progreso global 0..100 de un trabajo. */
 export function jobPercent(job: Pick<SeparatorJob, "progress" | "status">): number {
   if (job.status === "done") return 100;

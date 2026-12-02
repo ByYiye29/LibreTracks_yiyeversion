@@ -485,7 +485,7 @@ Usa `Importar cancion` desde la sección `Archivo` en la parte superior cuando q
 
 `Herramientas > Separar canción en pistas…` manda una canción (MP3, WAV, FLAC…) al [separador de secuencias](https://github.com/ByYiye29/separador_secuencias_xyiye), que la divide en pistas (voz principal, coros, cada pieza de la batería, percusiones, bajo, guitarras, teclados, efectos…) y la añade al setlist lista para editar en cualquier vista.
 
-El separador es un programa aparte. Si no lo tienes instalado, pulsa `Abrir en Google Colab`: corre gratis en una GPU de Google, no ocupa espacio en tu equipo y al arrancar te muestra un enlace. Pégalo en `Dirección del separador` (la clave de acceso se rellena sola) y pulsa `Separar`. Si lo tienes en este equipo o en otro de la red, escribe su dirección, por ejemplo `http://localhost:8000`.
+El separador es un programa aparte. Si no lo tienes instalado, pulsa `Abrir en Google Colab`: corre gratis en una GPU de Google y no ocupa espacio en tu equipo. En Colab pulsa `Ctrl+F9` (en Mac, `⌘+F9`), espera unos 5 minutos y pulsa `Copiar enlace`. Pégalo en la primera casilla de la ventana: se conecta solo. Después elige la canción y pulsa `Separar`. El enlace cambia cada vez que arrancas Colab; si la sesión terminó, la ventana lo avisa al abrirse. Si lo tienes en este equipo o en otro de la red, escribe su dirección, por ejemplo `http://localhost:8000`.
 
 ### Atajos
 

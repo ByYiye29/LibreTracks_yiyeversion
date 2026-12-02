@@ -9,10 +9,12 @@ import {
   type SeparatorJob,
 } from "./separatorClient";
 import {
+  DEFAULT_SEPARATOR_URL,
   SEPARATOR_MODES,
   SEPARATOR_PRESETS,
   errorMessage,
   formatDuration,
+  isColabAddress,
   jobPercent,
   parseSeparatorAddress,
   readSeparatorPrefs,
@@ -96,28 +98,41 @@ function SeparatorDialog({ onClose, onImportPackage }: Props & { onClose: () => 
     });
   }
 
-  function commitAddress() {
-    const parsed = parseSeparatorAddress(address);
+  /** Guarda la dirección escrita o pegada y devuelve a dónde conectarse. */
+  function commitAddress(raw: string = address): { url: string; token: string } {
+    const parsed = parseSeparatorAddress(raw);
+    const token = parsed.token ?? prefs.token;
     setAddress(parsed.url);
-    update(parsed.token ? { url: parsed.url, token: parsed.token } : { url: parsed.url });
-    setConnection({ state: "idle" });
+    update({ url: parsed.url, token });
+    return { url: parsed.url, token };
   }
 
-  function describeError(error: unknown): string {
+  function describeError(error: unknown, url: string = prefs.url): string {
     const kind = separatorErrorKind(error);
+    // Colab cambia de dirección cada vez que se arranca y se apaga solo: decirlo
+    // claro en vez de un "no se pudo conectar" genérico.
+    if (kind === "network" && isColabAddress(url)) return t("transport.separator.errors.colabGone");
     if (kind === "other") return t("transport.separator.errors.other", { error: errorMessage(error) });
-    return t(`transport.separator.errors.${kind}`, { url: prefs.url });
+    return t(`transport.separator.errors.${kind}`, { url });
   }
 
-  async function testConnection() {
+  async function testConnection(target: { url: string; token: string } = prefs) {
     setConnection({ state: "testing" });
     try {
-      const info = await client.info();
+      const info = await new SeparatorClient(target.url, target.token || undefined).info();
       if (alive.current) setConnection({ state: "ok", info });
     } catch (error) {
-      if (alive.current) setConnection({ state: "fail", message: describeError(error) });
+      if (alive.current) setConnection({ state: "fail", message: describeError(error, target.url) });
     }
   }
+
+  // Si ya había un separador guardado, comprobarlo al abrir: así se ve al
+  // momento si sigue encendido (o si la sesión de Colab terminó).
+  useEffect(() => {
+    if (prefs.url !== DEFAULT_SEPARATOR_URL || prefs.token) void testConnection();
+    // solo al abrir la ventana
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function start() {
     if (!file) return;
@@ -221,6 +236,16 @@ function SeparatorDialog({ onClose, onImportPackage }: Props & { onClose: () => 
 
             <fieldset className="lt-render-section">
               <legend className="lt-settings-field-label">{t("transport.separator.server")}</legend>
+              <p className="lt-render-hint">
+                {t("transport.separator.colabHint")}{" "}
+                <button
+                  type="button"
+                  className="lt-secondary-button"
+                  onClick={() => void openUrl(SEPARATOR_COLAB_URL).catch(() => undefined)}
+                >
+                  {t("transport.separator.openColab")}
+                </button>
+              </p>
               <div className="lt-render-grid">
                 <label className="lt-settings-field">
                   <span className="lt-settings-field-label">{t("transport.separator.address")}</span>
@@ -230,7 +255,17 @@ function SeparatorDialog({ onClose, onImportPackage }: Props & { onClose: () => 
                     spellCheck={false}
                     placeholder="http://localhost:8000"
                     onChange={(event) => setAddress(event.target.value)}
-                    onBlur={commitAddress}
+                    onPaste={(event) => {
+                      // Pegar el enlace de Colab basta: se guarda y se conecta solo.
+                      const pasted = event.clipboardData.getData("text").trim();
+                      if (!pasted) return;
+                      event.preventDefault();
+                      void testConnection(commitAddress(pasted));
+                    }}
+                    onBlur={() => {
+                      const target = commitAddress();
+                      if (target.url !== prefs.url) void testConnection(target);
+                    }}
                   />
                 </label>
                 <label className="lt-settings-field">
@@ -241,6 +276,7 @@ function SeparatorDialog({ onClose, onImportPackage }: Props & { onClose: () => 
                     spellCheck={false}
                     placeholder={t("transport.separator.tokenPlaceholder")}
                     onChange={(event) => update({ token: event.target.value.trim() })}
+                    onBlur={() => void testConnection()}
                   />
                 </label>
               </div>
@@ -263,16 +299,6 @@ function SeparatorDialog({ onClose, onImportPackage }: Props & { onClose: () => 
                 ) : null}
               </div>
               {connection.state === "fail" ? <p className="lt-render-warning">{connection.message}</p> : null}
-              <p className="lt-render-hint">
-                {t("transport.separator.colabHint")}{" "}
-                <button
-                  type="button"
-                  className="lt-secondary-button"
-                  onClick={() => void openUrl(SEPARATOR_COLAB_URL).catch(() => undefined)}
-                >
-                  {t("transport.separator.openColab")}
-                </button>
-              </p>
             </fieldset>
 
             <fieldset className="lt-render-section">
