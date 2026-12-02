@@ -4044,6 +4044,11 @@ export async function youtubeDownloadAudio(url: string, wav: boolean): Promise<Y
 }
 
 /** Los bytes de un audio descargado (para mandarlo al separador). */
+/** Copia una descarga a la carpeta elegida (sin pisar nada); devuelve la ruta. */
+export async function youtubeSaveTo(path: string, dir: string): Promise<string> {
+  return invokeCommand<string>("youtube_save_to", { path, dir });
+}
+
 export async function youtubeReadFile(path: string): Promise<ArrayBuffer> {
   return invokeCommand<ArrayBuffer>("youtube_read_file", { path });
 }
@@ -4060,6 +4065,12 @@ export type SeparatorTrackChoice = { key: string; volume: number; muted: boolean
  * y su silencio (lo reescribe en el mismo sitio). */
 export async function separatorFilterPackage(path: string, keep: SeparatorTrackChoice[]): Promise<void> {
   await invokeCommand<void>("separator_filter_package", { path, keep });
+}
+
+/** Guarda el audio de un `.ltpkg` del separador en una carpeta nueva dentro
+ * de `dir`; devuelve la carpeta creada. */
+export async function separatorExtractStems(path: string, dir: string, folderName: string): Promise<string> {
+  return invokeCommand<string>("separator_extract_stems", { path, dir, folderName });
 }
 
 export async function separatorDownloadPackage(

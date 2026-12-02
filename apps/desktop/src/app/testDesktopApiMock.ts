@@ -1422,6 +1422,8 @@ export const testDesktopApiMock = {
   youtubePrepareTools: async () => ({ ready: true, ytDlp: true, deno: true }),
   youtubeDownloadAudio: async () => ({ path: "/tmp/cancion.wav", fileName: "cancion.wav", title: "Canción", converted: true }),
   youtubeReadFile: async () => new ArrayBuffer(8),
+  youtubeSaveTo: async (_path: string, dir: string) => `${dir}/download.wav`,
+  separatorExtractStems: async (_path: string, dir: string, folderName: string) => `${dir}/${folderName}`,
   listenToYoutubeProgress: async () => () => undefined,
   setSongClickTempoAt: async () => clone(buildSnapshot()),
   listUnusedLibraryAssets: async () => [] as Array<{ filePath: string; sizeBytes: number }>,

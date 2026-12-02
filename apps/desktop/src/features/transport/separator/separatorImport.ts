@@ -1,11 +1,15 @@
 /**
  * Meter una separación terminada en el setlist: bajar el `.ltpkg`, dejar solo
  * las pistas elegidas en la vista previa (con su volumen y su silencio) e
- * importarlo con el flujo de siempre.
+ * importarlo con el flujo de siempre. Antes se pregunta en qué carpeta guardar
+ * también las pistas como archivos (cancelar = no guardarlas aparte).
  */
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+
 import {
   discardStagedPackage,
   separatorDownloadPackage,
+  separatorExtractStems,
   separatorFilterPackage,
   type SeparatorTrackChoice,
 } from "../desktopApi";
@@ -14,15 +18,38 @@ import { errorMessage } from "./separatorFlow";
 import { useSeparatorJobs } from "./separatorJobs";
 import { useSeparatorStore } from "./separatorStore";
 
-/** `choices` = null: todas las pistas tal como vienen. */
-export async function importSeparation(localId: string, choices: SeparatorTrackChoice[] | null): Promise<void> {
+/** Pregunta la carpeta donde guardar las pistas; null si se cancela. */
+export async function chooseStemsFolder(title: string): Promise<string | null> {
+  try {
+    const folder = await openDialog({ directory: true, multiple: false, title });
+    return typeof folder === "string" && folder ? folder : null;
+  } catch {
+    return null;
+  }
+}
+
+type SeparationOptions = {
+  /** Carpeta elegida para guardar las pistas como archivos. */
+  saveTo?: string | null;
+  /** Meterla en el setlist (si no, solo se guardan las pistas). */
+  importToSetlist?: boolean;
+};
+
+/** Resultado: la carpeta donde quedaron guardadas las pistas, si se pidió. */
+export async function importSeparation(
+  localId: string,
+  choices: SeparatorTrackChoice[] | null,
+  { saveTo = null, importToSetlist = true }: SeparationOptions = {},
+): Promise<string | null> {
   const jobs = useSeparatorJobs.getState();
   const item = jobs.items.find((candidate) => candidate.localId === localId);
   const importer = useSeparatorStore.getState().importer;
-  if (!item?.jobId || !importer) return;
-  jobs.setPhase(localId, "importing");
+  if (!item?.jobId || (importToSetlist && !importer)) return null;
+  const previous = item.phase;
+  jobs.setPhase(localId, importToSetlist ? "importing" : "saving");
   const client = new SeparatorClient(item.url, item.token || undefined);
   let localPath: string | null = null;
+  let savedTo: string | null = null;
   try {
     localPath = await separatorDownloadPackage(
       client.packageUrl({ id: item.jobId, ltpkg_url: item.job?.ltpkg_url }),
@@ -30,10 +57,20 @@ export async function importSeparation(localId: string, choices: SeparatorTrackC
       item.token || undefined,
     );
     if (choices) await separatorFilterPackage(localPath, choices);
-    await importer(localPath);
-    useSeparatorJobs.getState().setPhase(localId, "imported");
+    if (saveTo) {
+      savedTo = await separatorExtractStems(localPath, saveTo, item.title);
+      useSeparatorJobs.getState().setSavedTo(localId, savedTo);
+    }
+    if (importToSetlist && importer) {
+      await importer(localPath);
+      useSeparatorJobs.getState().setPhase(localId, "imported");
+    } else {
+      useSeparatorJobs.getState().setPhase(localId, previous);
+    }
+    return savedTo;
   } catch (error) {
-    useSeparatorJobs.getState().setPhase(localId, "error", errorMessage(error));
+    if (importToSetlist) useSeparatorJobs.getState().setPhase(localId, "error", errorMessage(error));
+    else useSeparatorJobs.getState().setPhase(localId, previous);
     throw error;
   } finally {
     if (localPath) void discardStagedPackage(localPath).catch(() => undefined);

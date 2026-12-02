@@ -16382,3 +16382,94 @@ html.lt-mobile .lt-setlist-mixer.is-short > .lt-setlist-mixer-header > .lt-setli
     margin-left: 65%;
   }
 }
+
+/* Ventanas y panel en segundo plano que se pueden minimizar. */
+.lt-minimizable-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lt-minimize-button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid rgb(var(--lt-c-bacac5, 186 202 197) / 0.25);
+  border-radius: 6px;
+  background: transparent;
+  color: rgb(var(--lt-c-e5e2e1, 229 226 225));
+  cursor: pointer;
+}
+
+.lt-minimize-button:hover {
+  background: rgb(var(--lt-c-bacac5, 186 202 197) / 0.12);
+}
+
+.lt-minimize-button .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.lt-separator-dock-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px 4px 10px;
+  border: 1px solid rgb(var(--lt-c-bacac5, 186 202 197) / 0.25);
+  border-radius: 8px;
+  background: rgb(var(--lt-c-201f1f, 32 31 31));
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgb(var(--lt-c-bacac5, 186 202 197));
+}
+
+.lt-separator-dock-bar-head .lt-minimize-button {
+  width: 26px;
+  height: 26px;
+}
+
+.lt-separator-dock.is-minimized {
+  width: auto;
+  justify-items: end;
+}
+
+.lt-separator-dock-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid rgb(var(--lt-c-bacac5, 186 202 197) / 0.3);
+  border-radius: 999px;
+  background: rgb(var(--lt-c-201f1f, 32 31 31));
+  color: rgb(var(--lt-c-e5e2e1, 229 226 225));
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgb(var(--lt-shadow-rgb, 0 0 0) / calc(0.45 * var(--lt-shadow-alpha, 1)));
+}
+
+.lt-separator-dock-pill .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.lt-separator-dock-pill.is-attention {
+  border-color: rgb(var(--lt-accent-rgb));
+  color: rgb(var(--lt-accent-rgb));
+}
+
+.lt-separator-dock-pill.is-error {
+  border-color: rgb(var(--lt-c-ff8f8f, 255 143 143));
+  color: rgb(var(--lt-c-ff8f8f, 255 143 143));
+}
+
+.lt-separator-dock-saved {
+  margin: 0;
+  padding: 0 12px 6px;
+  overflow-wrap: anywhere;
+}

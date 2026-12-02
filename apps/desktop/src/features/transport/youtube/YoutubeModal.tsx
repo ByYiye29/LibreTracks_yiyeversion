@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { create } from "zustand";
 import type { LibraryAssetSummary } from "@libretracks/shared/models";
 
@@ -9,6 +10,7 @@ import {
   youtubeDownloadAudio,
   youtubePrepareTools,
   youtubeReadFile,
+  youtubeSaveTo,
   youtubeToolsStatus,
   type YoutubeDownloadResult,
   type YoutubeProgress,
@@ -16,11 +18,50 @@ import {
 import { readSeparatorPrefs } from "../separator/separatorFlow";
 import { useSeparatorJobs } from "../separator/separatorJobs";
 
-/** Si la ventana «Descargar audio de YouTube» está abierta. */
-export const useYoutubeStore = create<{ open: boolean; show: () => void; close: () => void }>()((set) => ({
+export type YoutubePhase =
+  | { kind: "idle" }
+  | { kind: "working"; progress: YoutubeProgress | null }
+  | {
+      kind: "done";
+      result: YoutubeDownloadResult;
+      added: boolean;
+      savedTo: string | null;
+      /** Ya se preguntó dónde guardarla (al terminar o al volver a abrir). */
+      asked: boolean;
+    }
+  | { kind: "error"; message: string };
+
+type YoutubeState = {
+  /** La ventana se ve (minimizada, la descarga sigue igual). */
+  open: boolean;
+  url: string;
+  wav: boolean;
+  toolsReady: boolean | null;
+  phase: YoutubePhase;
+  show: () => void;
+  /** Cierra o minimiza la ventana; lo que esté en marcha sigue. */
+  close: () => void;
+  setUrl: (url: string) => void;
+  setWav: (wav: boolean) => void;
+  setPhase: (phase: YoutubePhase) => void;
+};
+
+/**
+ * La descarga vive aquí y no en la ventana: se puede minimizar y seguir
+ * usando LibreTracks mientras baja. El panel de abajo a la derecha la muestra
+ * y la vuelve a abrir.
+ */
+export const useYoutubeStore = create<YoutubeState>()((set) => ({
   open: false,
+  url: "",
+  wav: true,
+  toolsReady: null,
+  phase: { kind: "idle" },
   show: () => set({ open: true }),
   close: () => set({ open: false }),
+  setUrl: (url) => set({ url }),
+  setWav: (wav) => set({ wav }),
+  setPhase: (phase) => set({ phase }),
 }));
 
 export const openYoutubeDownload = () => useYoutubeStore.getState().show();
@@ -36,16 +77,59 @@ export function looksLikeYoutubeUrl(raw: string): boolean {
   }
 }
 
+let progressListening = false;
+async function listenProgressOnce() {
+  if (progressListening) return;
+  progressListening = true;
+  try {
+    await listenToYoutubeProgress((progress) => {
+      const { phase, setPhase } = useYoutubeStore.getState();
+      if (phase.kind === "working") setPhase({ kind: "working", progress });
+    });
+  } catch {
+    progressListening = false;
+  }
+}
+
+/** Pregunta en qué carpeta guardar el audio descargado y lo copia allí. */
+export async function askWhereToSave(result: YoutubeDownloadResult): Promise<string | null> {
+  const folder = await openDialog({ directory: true, multiple: false });
+  if (typeof folder !== "string" || !folder) return null;
+  return youtubeSaveTo(result.path, folder);
+}
+
+async function promptSave(result: YoutubeDownloadResult) {
+  const savedTo = await askWhereToSave(result).catch(() => null);
+  const phase = useYoutubeStore.getState().phase;
+  if (savedTo && phase.kind === "done") useYoutubeStore.getState().setPhase({ ...phase, savedTo });
+}
+
+/** La descarga entera, fuera de React: sigue aunque se minimice la ventana. */
+export async function startYoutubeDownload(): Promise<void> {
+  const store = useYoutubeStore.getState();
+  if (!looksLikeYoutubeUrl(store.url) || store.phase.kind === "working") return;
+  store.setPhase({ kind: "working", progress: null });
+  void listenProgressOnce();
+  try {
+    if (!useYoutubeStore.getState().toolsReady) {
+      await youtubePrepareTools();
+      useYoutubeStore.setState({ toolsReady: true });
+    }
+    const result = await youtubeDownloadAudio(store.url.trim(), store.wav);
+    const open = useYoutubeStore.getState().open;
+    useYoutubeStore.getState().setPhase({ kind: "done", result, added: false, savedTo: null, asked: open });
+    // Al terminar, si la ventana está a la vista, preguntar dónde guardarla
+    // (minimizada, se pregunta al volver a abrirla).
+    if (open) await promptSave(result);
+  } catch (cause) {
+    useYoutubeStore.getState().setPhase({ kind: "error", message: String(cause) });
+  }
+}
+
 type LibraryDeps = {
   mergeLibraryAssets: (assets: LibraryAssetSummary[]) => void;
   refreshLibraryState: (options?: { preserveAssets?: LibraryAssetSummary[] }) => Promise<unknown> | unknown;
 };
-
-type Phase =
-  | { kind: "idle" }
-  | { kind: "working"; progress: YoutubeProgress | null }
-  | { kind: "done"; result: YoutubeDownloadResult; added: boolean }
-  | { kind: "error"; message: string };
 
 /**
  * Herramientas › «Descargar audio de YouTube…»: pegar un enlace y bajar el
@@ -60,57 +144,44 @@ export function YoutubeModal({ library }: { library: LibraryDeps }) {
 
 function YoutubeDialog({ library }: { library: LibraryDeps }) {
   const { t } = useTranslation();
-  const close = useYoutubeStore((state) => state.close);
-  const [url, setUrl] = useState("");
-  const [wav, setWav] = useState(true);
-  const [toolsReady, setToolsReady] = useState<boolean | null>(null);
-  const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+  const { url, wav, toolsReady, phase, close, setUrl, setWav, setPhase } = useYoutubeStore();
 
   useEffect(() => {
+    if (useYoutubeStore.getState().toolsReady !== null) return;
     void youtubeToolsStatus()
-      .then((status) => setToolsReady(status.ready))
-      .catch(() => setToolsReady(false));
+      .then((status) => useYoutubeStore.setState({ toolsReady: status.ready }))
+      .catch(() => useYoutubeStore.setState({ toolsReady: false }));
   }, []);
 
+  // Terminó con la ventana minimizada: al volver a abrirla, preguntar dónde
+  // guardarla (una sola vez; después queda el botón «Guardar en…»).
   useEffect(() => {
-    let dispose: (() => void) | null = null;
-    let active = true;
-    void listenToYoutubeProgress((progress) => {
-      setPhase((current) => (current.kind === "working" ? { kind: "working", progress } : current));
-    }).then((unlisten) => {
-      if (active) dispose = unlisten;
-      else unlisten();
-    });
-    return () => {
-      active = false;
-      dispose?.();
-    };
+    const current = useYoutubeStore.getState().phase;
+    if (current.kind !== "done" || current.asked) return;
+    useYoutubeStore.getState().setPhase({ ...current, asked: true });
+    void promptSave(current.result);
   }, []);
 
   const valid = looksLikeYoutubeUrl(url);
   const working = phase.kind === "working";
-
-  const download = async () => {
-    if (!valid) return;
-    setPhase({ kind: "working", progress: null });
-    try {
-      if (!toolsReady) {
-        await youtubePrepareTools();
-        setToolsReady(true);
-      }
-      const result = await youtubeDownloadAudio(url.trim(), wav);
-      setPhase({ kind: "done", result, added: false });
-    } catch (cause) {
-      setPhase({ kind: "error", message: String(cause) });
-    }
-  };
 
   const addToLibrary = async (result: YoutubeDownloadResult) => {
     try {
       const { assets } = await importAudioFilesFromPaths([{ fileName: result.fileName, sourcePath: result.path }]);
       library.mergeLibraryAssets(assets);
       await library.refreshLibraryState({ preserveAssets: assets });
-      setPhase({ kind: "done", result, added: true });
+      const current = useYoutubeStore.getState().phase;
+      if (current.kind === "done") setPhase({ ...current, added: true });
+    } catch (cause) {
+      setPhase({ kind: "error", message: String(cause) });
+    }
+  };
+
+  const save = async (result: YoutubeDownloadResult) => {
+    try {
+      const savedTo = await askWhereToSave(result);
+      const current = useYoutubeStore.getState().phase;
+      if (savedTo && current.kind === "done") setPhase({ ...current, savedTo });
     } catch (cause) {
       setPhase({ kind: "error", message: String(cause) });
     }
@@ -122,6 +193,7 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
       useSeparatorJobs
         .getState()
         .start(new Blob([bytes]), result.fileName, result.title, readSeparatorPrefs());
+      setPhase({ kind: "idle" });
       close();
     } catch (cause) {
       setPhase({ kind: "error", message: String(cause) });
@@ -149,12 +221,23 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
         aria-labelledby="lt-youtube-title"
         onClick={(event) => event.stopPropagation()}
       >
-        <header className="lt-settings-modal-header">
+        <header className="lt-settings-modal-header lt-minimizable-header">
           <div>
             <span className="lt-settings-modal-eyebrow">{t("youtube.eyebrow")}</span>
             <h2 id="lt-youtube-title">{t("youtube.title")}</h2>
             <p>{t("youtube.intro")}</p>
           </div>
+          <button
+            type="button"
+            className="lt-minimize-button"
+            title={t("youtube.minimize")}
+            aria-label={t("youtube.minimize")}
+            onClick={close}
+          >
+            <span className="material-symbols-outlined" aria-hidden="true">
+              minimize
+            </span>
+          </button>
         </header>
 
         <div className="lt-settings-modal-body lt-render-modal-body">
@@ -168,7 +251,7 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
               disabled={working}
               onChange={(event) => setUrl(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === "Enter") void download();
+                if (event.key === "Enter") void startYoutubeDownload();
               }}
             />
           </label>
@@ -205,7 +288,10 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
                   style={{ width: `${percent === null ? 35 : Math.max(3, percent)}%` }}
                 />
               </div>
-              {percent !== null ? <p className="lt-render-hint">{`${percent}%`}</p> : null}
+              <p className="lt-render-hint">
+                {percent !== null ? `${percent}% · ` : ""}
+                {t("youtube.minimizeHint")}
+              </p>
             </div>
           ) : null}
 
@@ -215,6 +301,7 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
               <p className="lt-render-hint">
                 {phase.result.converted ? t("youtube.doneWav") : t("youtube.doneOriginal")}
               </p>
+              {phase.savedTo ? <p className="lt-render-hint">{t("youtube.savedTo", { path: phase.savedTo })}</p> : null}
               {phase.added ? <p className="lt-render-hint">{t("youtube.added")}</p> : null}
             </div>
           ) : null}
@@ -230,6 +317,9 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
               <button type="button" className="lt-secondary-button" onClick={() => setPhase({ kind: "idle" })}>
                 {t("youtube.another")}
               </button>
+              <button type="button" className="lt-secondary-button" onClick={() => void save(phase.result)}>
+                {t("youtube.saveTo")}
+              </button>
               {!phase.added ? (
                 <button type="button" className="lt-secondary-button" onClick={() => void addToLibrary(phase.result)}>
                   {t("youtube.addToLibrary")}
@@ -241,10 +331,15 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
             </>
           ) : (
             <>
-              <button type="button" className="lt-secondary-button" disabled={working} onClick={close}>
-                {t("youtube.close")}
+              <button type="button" className="lt-secondary-button" onClick={close}>
+                {t(working ? "youtube.minimize" : "youtube.close")}
               </button>
-              <button type="button" className="is-primary" disabled={!valid || working} onClick={() => void download()}>
+              <button
+                type="button"
+                className="is-primary"
+                disabled={!valid || working}
+                onClick={() => void startYoutubeDownload()}
+              >
                 {t("youtube.download")}
               </button>
             </>

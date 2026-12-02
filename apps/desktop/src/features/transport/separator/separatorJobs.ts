@@ -22,6 +22,7 @@ export type SeparationPhase =
   | "processing"
   | "ready"
   | "importing"
+  | "saving"
   | "imported"
   | "error"
   | "canceled";
@@ -38,6 +39,8 @@ export type BackgroundSeparation = {
   error: string | null;
   /** Clave del mensaje de error para traducir (network, auth…). */
   errorKind: string | null;
+  /** Carpeta donde se guardaron las pistas como archivos. */
+  savedTo?: string | null;
   createdAt: number;
 };
 
@@ -49,6 +52,9 @@ type SeparatorJobsState = {
   previewId: string | null;
   /** Aviso en pantalla (separación lista o fallida). */
   notice: SeparatorNotice | null;
+  /** Panel de abajo a la derecha recogido en una píldora. */
+  minimized: boolean;
+  setMinimized: (minimized: boolean) => void;
   start: (file: Blob, fileName: string, title: string, prefs: SeparatorPrefs) => string;
   cancel: (localId: string) => Promise<void>;
   dismiss: (localId: string) => void;
@@ -56,6 +62,7 @@ type SeparatorJobsState = {
   closePreview: () => void;
   clearNotice: () => void;
   setPhase: (localId: string, phase: SeparationPhase, error?: string | null) => void;
+  setSavedTo: (localId: string, savedTo: string) => void;
 };
 
 const STORAGE_KEY = "libretracks.separator.jobs";
@@ -111,6 +118,8 @@ export const useSeparatorJobs = create<SeparatorJobsState>((set, get) => {
     items: [],
     previewId: null,
     notice: null,
+    minimized: false,
+    setMinimized: (minimized) => set({ minimized }),
 
     start: (file, fileName, title, prefs) => {
       const localId = newLocalId();
@@ -162,6 +171,7 @@ export const useSeparatorJobs = create<SeparatorJobsState>((set, get) => {
     closePreview: () => set({ previewId: null }),
     clearNotice: () => set({ notice: null }),
     setPhase: (localId, phase, error = null) => patch(localId, { phase, error }),
+    setSavedTo: (localId, savedTo) => patch(localId, { savedTo }),
   };
 });
 

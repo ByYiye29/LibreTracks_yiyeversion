@@ -507,6 +507,10 @@ El separador es un programa aparte. Si no lo tienes instalado, pulsa `Abrir en G
 
 **Vista previa antes de importar.** Pulsa `Ver pistas`: se abre una vista tipo DAW con todas las pistas, su color y su forma de onda. Escúchalas con el transporte de arriba (clic en la onda para saltar), usa `M` (silenciar), `S` (solo) y el volumen de cada una, y desmarca las que no quieras. `Importar al setlist` mete solo las marcadas, con el volumen y el silencio que dejaste. `Importar todo` (en el panel) las mete todas sin abrir la vista previa, y `Más tarde` la deja lista en el panel.
 
+**Guardar las pistas en una carpeta.** Al importar (`Importar al setlist` o `Importar todo`) LibreTracks te pregunta en qué carpeta guardar también las pistas como archivos WAV; elige una y se crea dentro una carpeta con el nombre de la canción (nunca se pisa nada: si ya existe, sale `Canción (2)`). `Cancelar` = solo importar. `Guardar pistas…` (en el panel) o `Guardar en carpeta` (en la vista previa) las guardan sin importarlas.
+
+**Minimizar.** El panel de abajo a la derecha tiene un botón `—` que lo recoge en una píldora pequeña con el progreso; cuando algo termina, la píldora se ilumina (`¡Lista! Ver`). Tócala para volver a abrir el panel. La vista previa también tiene `—`, incluso mientras importa: la importación sigue y el panel muestra cómo va.
+
 ### Descargar audio de YouTube
 
 `Herramientas > Descargar audio de YouTube…`: pega el enlace de un vídeo (youtube.com o youtu.be) y pulsa `Descargar`.
@@ -514,7 +518,7 @@ El separador es un programa aparte. Si no lo tienes instalado, pulsa `Abrir en G
 - **WAV 24 bits (recomendado):** baja el mejor audio que tenga el vídeo, sin recomprimir, y lo pasa a WAV a su frecuencia original. El WAV no añade calidad (YouTube guarda el audio comprimido, unos 128–160 kbps), pero no pierde nada más y queda listo para editar.
 - **Original, sin convertir:** el archivo tal cual lo da YouTube; ocupa menos y suena igual.
 
-Al terminar: `Añadir a la biblioteca` o `Separar en pistas` (va directo al separador, en segundo plano). La primera vez se descargan las herramientas necesarias (yt-dlp y Deno, unos 100 MB, de sus páginas oficiales); solo una vez. Necesita conexión a internet. Descarga solo audio que tengas derecho a usar: las condiciones de YouTube no permiten descargar contenido de otros sin autorización.
+Al terminar te pregunta en qué carpeta guardar el archivo (`Cancelar` = no guardarlo aparte; luego tienes `Guardar en…`). La ventana se puede minimizar con `—` mientras descarga: la descarga sigue, aparece en el panel de abajo a la derecha y, al volver a abrirla, te pregunta dónde guardarla. Después: `Añadir a la biblioteca` o `Separar en pistas` (va directo al separador, en segundo plano). La primera vez se descargan las herramientas necesarias (yt-dlp y Deno, unos 100 MB, de sus páginas oficiales); solo una vez. Necesita conexión a internet. Descarga solo audio que tengas derecho a usar: las condiciones de YouTube no permiten descargar contenido de otros sin autorización.
 
 ### Atajos
 

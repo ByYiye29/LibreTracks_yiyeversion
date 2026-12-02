@@ -231,6 +231,8 @@ vi.mock("../features/transport/desktopApi", async (importOriginal) => {
     youtubePrepareTools: vi.fn(testDesktopApiMock.youtubePrepareTools),
     youtubeDownloadAudio: vi.fn(testDesktopApiMock.youtubeDownloadAudio),
     youtubeReadFile: vi.fn(testDesktopApiMock.youtubeReadFile),
+    youtubeSaveTo: vi.fn(testDesktopApiMock.youtubeSaveTo),
+    separatorExtractStems: vi.fn(testDesktopApiMock.separatorExtractStems),
     listenToYoutubeProgress: vi.fn(testDesktopApiMock.listenToYoutubeProgress),
     setSongClickTempoAt: vi.fn(testDesktopApiMock.setSongClickTempoAt),
     listUnusedLibraryAssets: vi.fn(testDesktopApiMock.listUnusedLibraryAssets),

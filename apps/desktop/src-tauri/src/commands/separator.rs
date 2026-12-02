@@ -227,6 +227,80 @@ fn filter_package(path: &std::path::Path, keep: &[SeparatorTrackChoice]) -> Resu
     fs::rename(&tmp, path).map_err(|e| format!("could not finish the package: {e}"))
 }
 
+/// Nombre seguro para un archivo o carpeta dentro de la carpeta elegida.
+pub(crate) fn safe_name(raw: &str, fallback: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| {
+            !c.is_control() && !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+        })
+        .take(120)
+        .collect();
+    let cleaned = cleaned.trim().trim_matches('.').trim();
+    if cleaned.is_empty() {
+        fallback.to_string()
+    } else {
+        cleaned.to_string()
+    }
+}
+
+/// `dir/name`, o `dir/name (2)`, `dir/name (3)`… si ya existe: nunca pisa nada.
+pub(crate) fn unique_path(dir: &std::path::Path, name: &str) -> PathBuf {
+    let first = dir.join(name);
+    if !first.exists() {
+        return first;
+    }
+    let path = std::path::Path::new(name);
+    let stem = path.file_stem().and_then(|v| v.to_str()).unwrap_or(name);
+    let ext = path.extension().and_then(|v| v.to_str());
+    (2..)
+        .map(|n| match ext {
+            Some(ext) => dir.join(format!("{stem} ({n}).{ext}")),
+            None => dir.join(format!("{stem} ({n})")),
+        })
+        .find(|candidate| !candidate.exists())
+        .expect("a free name")
+}
+
+/// Guarda las pistas (el audio) de un `.ltpkg` del separador en una carpeta
+/// nueva `folder_name` dentro de `dir`, la que eligió el usuario. Devuelve la
+/// carpeta creada.
+#[tauri::command(async)]
+pub fn separator_extract_stems(path: String, dir: String, folder_name: String) -> Result<String, String> {
+    extract_stems(std::path::Path::new(&path), std::path::Path::new(&dir), &folder_name)
+        .map(|folder| folder.to_string_lossy().into_owned())
+}
+
+fn extract_stems(package: &std::path::Path, dir: &std::path::Path, folder_name: &str) -> Result<PathBuf, String> {
+    if !dir.is_dir() {
+        return Err("the chosen folder does not exist".to_string());
+    }
+    let file = fs::File::open(package).map_err(|e| format!("could not open the package: {e}"))?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("not a package: {e}"))?;
+    let folder = unique_path(dir, &safe_name(folder_name, "Pistas"));
+    fs::create_dir_all(&folder).map_err(|e| format!("could not create the folder: {e}"))?;
+    let mut saved = 0;
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index).map_err(|e| e.to_string())?;
+        let Some(file_name) = entry.name().strip_prefix("audio/").map(str::to_string) else {
+            continue;
+        };
+        let name = safe_name(file_name.rsplit('/').next().unwrap_or_default(), "");
+        if name.is_empty() {
+            continue;
+        }
+        let dest = unique_path(&folder, &name);
+        let mut out = fs::File::create(&dest).map_err(|e| format!("could not save {name}: {e}"))?;
+        std::io::copy(&mut entry, &mut out).map_err(|e| format!("could not save {name}: {e}"))?;
+        saved += 1;
+    }
+    if saved == 0 {
+        let _ = fs::remove_dir(&folder);
+        return Err("the package has no audio".to_string());
+    }
+    Ok(folder)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{filter_package, package_file_name, SeparatorTrackChoice};
@@ -300,5 +374,27 @@ mod tests {
         assert_eq!(package_file_name("../../etc/passwd"), "etcpasswd.ltpkg");
         assert_eq!(package_file_name("  "), "separacion.ltpkg");
         assert_eq!(package_file_name("a:b*c?"), "abc.ltpkg");
+    }
+
+    #[test]
+    fn stems_are_saved_in_a_new_folder_without_overwriting() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cancion.ltpkg");
+        write_package(&path);
+        let out = tempfile::tempdir().unwrap();
+        let first = super::extract_stems(&path, out.path(), "Canción: en vivo").unwrap();
+        assert_eq!(first.file_name().unwrap(), "Canción en vivo");
+        assert_eq!(std::fs::read(first.join("Voz.wav")).unwrap(), b"voz");
+        assert_eq!(std::fs::read(first.join("Bombo.wav")).unwrap(), b"bombo");
+        let second = super::extract_stems(&path, out.path(), "Canción: en vivo").unwrap();
+        assert_eq!(second.file_name().unwrap(), "Canción en vivo (2)");
+    }
+
+    #[test]
+    fn unique_paths_keep_the_extension() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.wav"), b"").unwrap();
+        assert_eq!(super::unique_path(dir.path(), "a.wav"), dir.path().join("a (2).wav"));
+        assert_eq!(super::unique_path(dir.path(), "b.wav"), dir.path().join("b.wav"));
     }
 }

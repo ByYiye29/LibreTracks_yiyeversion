@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import { useTranslation } from "react-i18next";
 
 import { SeparatorClient, type SeparatorStem } from "./separatorClient";
-import { importSeparation } from "./separatorImport";
+import { chooseStemsFolder, importSeparation } from "./separatorImport";
 import { useSeparatorJobs } from "./separatorJobs";
 
 type StemMix = { include: boolean; muted: boolean; solo: boolean; volume: number };
@@ -59,6 +59,7 @@ function SeparatorPreview({ localId }: { localId: string }) {
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(item.job?.duration ?? 0);
   const [importing, setImporting] = useState(false);
+  const [savedTo, setSavedTo] = useState<string | null>(item.savedTo ?? null);
   const [error, setError] = useState<string | null>(null);
   const audios = useRef<Record<string, HTMLAudioElement>>({});
   const frame = useRef<number | null>(null);
@@ -152,15 +153,18 @@ function SeparatorPreview({ localId }: { localId: string }) {
 
   const chosen = stems.filter((stem) => mix[stem.key]?.include);
 
+  const choices = () =>
+    chosen.map((stem) => ({ key: stem.key, volume: mix[stem.key].volume, muted: mix[stem.key].muted }));
+  const folderTitle = () => t("transport.separator.dock.saveDialogTitle", { title: item.title });
+
+  /** Importar: antes, ¿dónde guardo también las pistas? (cancelar = no). */
   const runImport = async () => {
     pause();
+    const folder = await chooseStemsFolder(folderTitle());
     setImporting(true);
     setError(null);
     try {
-      await importSeparation(
-        localId,
-        chosen.map((stem) => ({ key: stem.key, volume: mix[stem.key].volume, muted: mix[stem.key].muted })),
-      );
+      await importSeparation(localId, choices(), { saveTo: folder });
       closePreview();
     } catch (cause) {
       setError(String(cause));
@@ -169,17 +173,50 @@ function SeparatorPreview({ localId }: { localId: string }) {
     }
   };
 
+  /** Solo guardar las pistas elegidas en una carpeta, sin importarlas. */
+  const runSave = async () => {
+    const folder = await chooseStemsFolder(folderTitle());
+    if (!folder) return;
+    setImporting(true);
+    setError(null);
+    try {
+      setSavedTo(await importSeparation(localId, choices(), { saveTo: folder, importToSetlist: false }));
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  /** Minimizar: se cierra la ventana y lo que esté en marcha sigue (el panel
+   * de abajo a la derecha lo muestra y «Ver pistas» la vuelve a abrir). */
+  const minimize = () => {
+    pause();
+    closePreview();
+  };
+
   const playheadLeft = duration > 0 ? `${(position / duration) * 100}%` : "0%";
 
   return (
     <div className="lt-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="lt-separator-preview-title">
       <section className="lt-settings-modal lt-separator-preview" onClick={(event) => event.stopPropagation()}>
-        <header className="lt-settings-modal-header">
+        <header className="lt-settings-modal-header lt-minimizable-header">
           <div>
             <span className="lt-settings-modal-eyebrow">{t("transport.separator.preview.eyebrow")}</span>
             <h2 id="lt-separator-preview-title">{item.title}</h2>
-            <p>{t("transport.separator.preview.intro")}</p>
+            <p>{t(importing ? "transport.separator.preview.importingHint" : "transport.separator.preview.intro")}</p>
           </div>
+          <button
+            type="button"
+            className="lt-minimize-button"
+            title={t("transport.separator.preview.minimize")}
+            aria-label={t("transport.separator.preview.minimize")}
+            onClick={minimize}
+          >
+            <span className="material-symbols-outlined" aria-hidden="true">
+              minimize
+            </span>
+          </button>
         </header>
 
         <div className="lt-separator-preview-transport">
@@ -286,6 +323,7 @@ function SeparatorPreview({ localId }: { localId: string }) {
         </div>
 
         {error ? <p className="lt-render-warning">{error}</p> : null}
+        {savedTo ? <p className="lt-render-hint">{t("transport.separator.dock.savedTo", { path: savedTo })}</p> : null}
 
         <div className="lt-inline-actions lt-export-modal-actions">
           <button
@@ -298,6 +336,14 @@ function SeparatorPreview({ localId }: { localId: string }) {
             }}
           >
             {t("transport.separator.preview.later")}
+          </button>
+          <button
+            type="button"
+            className="lt-secondary-button"
+            disabled={importing || chosen.length === 0}
+            onClick={() => void runSave()}
+          >
+            {t("transport.separator.preview.save", { count: chosen.length })}
           </button>
           <button
             type="button"

@@ -12,10 +12,13 @@ const api = vi.hoisted(() => ({
     converted: true,
   })),
   youtubeReadFile: vi.fn(async () => new ArrayBuffer(4)),
+  youtubeSaveTo: vi.fn(async (_path: string, dir: string) => `${dir}/Grande es tu fidelidad [abc].wav`),
   listenToYoutubeProgress: vi.fn(async () => () => undefined),
   importAudioFilesFromPaths: vi.fn(async () => ({ assets: [{ filePath: "audio/x.wav" }], skipped: [] })),
 }));
 vi.mock("../desktopApi", () => api);
+const dialog = vi.hoisted(() => ({ open: vi.fn(async (_options?: unknown): Promise<string | null> => null) }));
+vi.mock("@tauri-apps/plugin-dialog", () => dialog);
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
@@ -25,7 +28,7 @@ import { useSeparatorJobs } from "../separator/separatorJobs";
 
 afterEach(() => {
   cleanup();
-  act(() => useYoutubeStore.getState().close());
+  act(() => useYoutubeStore.setState({ open: false, url: "", wav: true, toolsReady: null, phase: { kind: "idle" } }));
   vi.clearAllMocks();
 });
 
@@ -73,5 +76,57 @@ describe("descargar audio de YouTube", () => {
     await waitFor(() => expect(start).toHaveBeenCalled());
     expect(start.mock.calls[0][2]).toBe("Grande es tu fidelidad");
     expect(useYoutubeStore.getState().open).toBe(false);
+  });
+
+  it("al terminar pregunta en qué carpeta guardarla y la copia allí", async () => {
+    dialog.open.mockResolvedValueOnce("/Users/yo/Música");
+    render(<YoutubeModal library={{ mergeLibraryAssets: vi.fn(), refreshLibraryState: vi.fn() }} />);
+    act(() => openYoutubeDownload());
+    fireEvent.change(screen.getByPlaceholderText("https://www.youtube.com/watch?v=…"), {
+      target: { value: "https://youtu.be/abc" },
+    });
+    fireEvent.click(screen.getByText("youtube.download"));
+    await screen.findByText("youtube.savedTo");
+    expect(dialog.open).toHaveBeenCalledWith({ directory: true, multiple: false });
+    expect(api.youtubeSaveTo).toHaveBeenCalledWith(
+      "/cache/youtube/Grande es tu fidelidad [abc].wav",
+      "/Users/yo/Música",
+    );
+  });
+
+  it("se puede minimizar: la descarga sigue y queda lista sin la ventana", async () => {
+    let finish: () => void = () => undefined;
+    api.youtubeDownloadAudio.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () =>
+            resolve({
+              path: "/cache/youtube/a.wav",
+              fileName: "a.wav",
+              title: "A",
+              converted: true,
+            });
+        }),
+    );
+    render(<YoutubeModal library={{ mergeLibraryAssets: vi.fn(), refreshLibraryState: vi.fn() }} />);
+    act(() => openYoutubeDownload());
+    fireEvent.change(screen.getByPlaceholderText("https://www.youtube.com/watch?v=…"), {
+      target: { value: "https://youtu.be/abc" },
+    });
+    fireEvent.click(screen.getByText("youtube.download"));
+    await waitFor(() => expect(api.youtubeDownloadAudio).toHaveBeenCalled());
+    fireEvent.click(screen.getAllByLabelText("youtube.minimize")[0]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => finish());
+    await waitFor(() => expect(useYoutubeStore.getState().phase.kind).toBe("done"));
+    // Minimizada no salta el selector de carpeta; se pregunta al volver a abrirla.
+    expect(dialog.open).not.toHaveBeenCalled();
+    act(() => openYoutubeDownload());
+    await waitFor(() => expect(dialog.open).toHaveBeenCalledTimes(1));
+    expect(screen.getByText("youtube.saveTo")).toBeTruthy();
+    // Solo una vez.
+    act(() => useYoutubeStore.getState().close());
+    act(() => openYoutubeDownload());
+    expect(dialog.open).toHaveBeenCalledTimes(1);
   });
 });

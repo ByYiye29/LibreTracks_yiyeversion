@@ -505,6 +505,10 @@ The separator is a separate program. If you do not have it installed, press `Ope
 
 **Preview before importing.** Press `View tracks`: a DAW-style view opens with every track, its colour and its waveform. Listen with the transport at the top (click a waveform to jump), use `M` (mute), `S` (solo) and each track's volume, and untick the ones you don't want. `Import into the setlist` brings in only the ticked ones, with the volume and mute you left. `Import all` (in the panel) brings them all in without the preview, and `Later` keeps it ready in the panel.
 
+**Saving the tracks to a folder.** When you import (`Import into the setlist` or `Import all`) LibreTracks asks which folder should also get the tracks as WAV files; a folder named after the song is created inside it (nothing is overwritten: if it exists you get `Song (2)`). `Cancel` = just import. `Save tracks…` (in the panel) or `Save to folder` (in the preview) save them without importing.
+
+**Minimizing.** The panel at the bottom right has a `—` button that folds it into a small pill with the progress; when something finishes, the pill lights up (`Ready! View`). Click it to open the panel again. The preview also has `—`, even while importing: the import keeps going and the panel shows how it is doing.
+
 ### Download audio from YouTube
 
 `Tools > Download audio from YouTube…`: paste a video link (youtube.com or youtu.be) and press `Download`.
@@ -512,7 +516,7 @@ The separator is a separate program. If you do not have it installed, press `Ope
 - **24-bit WAV (recommended):** downloads the video's best audio without re-compressing it and turns it into a WAV at its original sample rate. WAV adds no quality (YouTube stores audio compressed, about 128–160 kbps), but nothing more is lost and it is ready to edit.
 - **Original, not converted:** the file exactly as YouTube serves it; smaller and sounds the same.
 
-When done: `Add to the library` or `Split into stems` (goes straight to the separator, in the background). The first time, the required tools are downloaded (yt-dlp and Deno, about 100 MB, from their official pages); only once. It needs an internet connection. Only download audio you have the right to use: YouTube's terms do not allow downloading other people's content without permission.
+When it finishes it asks which folder to save the file in (`Cancel` = don't save a separate copy; `Save to…` stays available). You can minimize the window with `—` while it downloads: the download keeps going, shows up in the panel at the bottom right and, when you open the window again, it asks where to save it. Then: `Add to the library` or `Split into stems` (goes straight to the separator, in the background). The first time, the required tools are downloaded (yt-dlp and Deno, about 100 MB, from their official pages); only once. It needs an internet connection. Only download audio you have the right to use: YouTube's terms do not allow downloading other people's content without permission.
 
 ### Shortcuts
 

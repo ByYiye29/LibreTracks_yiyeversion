@@ -350,6 +350,31 @@ pub fn youtube_read_file(app: AppHandle, path: String) -> Result<tauri::ipc::Res
     Ok(tauri::ipc::Response::new(bytes))
 }
 
+/// Copia un archivo descargado a la carpeta que eligió el usuario, sin pisar
+/// nada de lo que ya haya. Devuelve la ruta final.
+#[tauri::command(async)]
+pub fn youtube_save_to(app: AppHandle, path: String, dir: String) -> Result<String, String> {
+    let staging = staging_dir(&app)?;
+    save_to(&staging, Path::new(&path), Path::new(&dir)).map(|dest| dest.to_string_lossy().into_owned())
+}
+
+pub(crate) fn save_to(staging: &Path, path: &Path, dir: &Path) -> Result<PathBuf, String> {
+    let canonical = path.canonicalize().map_err(|e| e.to_string())?;
+    if !canonical.starts_with(staging.canonicalize().map_err(|e| e.to_string())?) {
+        return Err("only downloaded files can be saved".to_string());
+    }
+    if !dir.is_dir() {
+        return Err("the chosen folder does not exist".to_string());
+    }
+    let name = canonical
+        .file_name()
+        .and_then(|v| v.to_str())
+        .ok_or_else(|| "invalid file name".to_string())?;
+    let dest = super::separator::unique_path(dir, name);
+    fs::copy(&canonical, &dest).map_err(|e| format!("could not save the file: {e}"))?;
+    Ok(dest)
+}
+
 /// Decodifica (AAC/MP3/FLAC/…) a WAV de 24 bits a la frecuencia original.
 pub(crate) fn decode_to_wav24(src: &Path, dst: &Path) -> Result<(), String> {
     use symphonia::core::audio::SampleBuffer;
@@ -485,5 +510,19 @@ mod tests {
         assert_eq!(reader.spec().bits_per_sample, 24);
         assert_eq!(reader.spec().sample_rate, 44_100);
         assert_eq!(reader.duration(), 4410);
+    }
+
+    #[test]
+    fn saving_copies_only_downloads_and_never_overwrites() {
+        let staging = tempfile::tempdir().unwrap();
+        let file = staging.path().join("Canción.wav");
+        std::fs::write(&file, b"audio").unwrap();
+        let out = tempfile::tempdir().unwrap();
+        let first = super::save_to(staging.path(), &file, out.path()).unwrap();
+        assert_eq!(first, out.path().join("Canción.wav"));
+        let second = super::save_to(staging.path(), &file, out.path()).unwrap();
+        assert_eq!(second, out.path().join("Canción (2).wav"));
+        let outside = out.path().join("Canción.wav");
+        assert!(super::save_to(staging.path(), &outside, out.path()).is_err());
     }
 }

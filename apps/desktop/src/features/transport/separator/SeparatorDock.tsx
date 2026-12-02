@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 
 import type { SeparatorJob } from "./separatorClient";
 import { formatDuration, jobPercent, runningStage, stageSecondsLeft } from "./separatorFlow";
-import { importSeparation } from "./separatorImport";
+import { useYoutubeStore } from "../youtube/YoutubeModal";
+import { chooseStemsFolder, importSeparation } from "./separatorImport";
 import { useSeparatorJobs, type BackgroundSeparation } from "./separatorJobs";
 import { openSeparator } from "./separatorStore";
 
@@ -52,9 +53,10 @@ export function SeparationProgress({ job, compact = false }: { job: SeparatorJob
 }
 
 /**
- * Las separaciones en segundo plano, abajo a la derecha: progreso mientras se
- * separan y, al terminar, «Ver pistas» (vista previa) o «Importar todo». Se ve
- * en todas las vistas; la ventana del separador no hace falta tenerla abierta.
+ * Las tareas en segundo plano, abajo a la derecha: separaciones (progreso y,
+ * al terminar, «Ver pistas», «Importar todo» o «Guardar pistas…») y la descarga
+ * de YouTube cuando su ventana está minimizada. El panel se recoge en una
+ * píldora con «—» para no tapar nada; la píldora avisa cuando algo termina.
  */
 export function SeparatorDock() {
   const { t } = useTranslation();
@@ -62,20 +64,77 @@ export function SeparatorDock() {
   const notice = useSeparatorJobs((state) => state.notice);
   const clearNotice = useSeparatorJobs((state) => state.clearNotice);
   const openPreview = useSeparatorJobs((state) => state.openPreview);
+  const minimized = useSeparatorJobs((state) => state.minimized);
+  const setMinimized = useSeparatorJobs((state) => state.setMinimized);
+  const youtubeOpen = useYoutubeStore((state) => state.open);
+  const youtubePhase = useYoutubeStore((state) => state.phase);
   const [expanded, setExpanded] = useState<string | null>(null);
 
   // El aviso de fin se va solo a los 12 s (la separación sigue en el panel).
   useEffect(() => {
-    if (!notice) return;
+    if (!notice || minimized) return;
     const timer = window.setTimeout(() => clearNotice(), 12000);
     return () => window.clearTimeout(timer);
-  }, [notice, clearNotice]);
+  }, [notice, minimized, clearNotice]);
 
   const visible = items.filter((item) => item.phase !== "imported" && item.phase !== "canceled");
-  if (visible.length === 0 && !notice) return null;
+  const showYoutube = !youtubeOpen && (youtubePhase.kind === "working" || youtubePhase.kind === "done");
+  const taskCount = visible.length + (showYoutube ? 1 : 0);
+  if (taskCount === 0 && !notice) return null;
+
+  if (minimized) {
+    const busy = visible.filter((item) => item.phase === "uploading" || item.phase === "processing");
+    const percents = busy.filter((item) => item.job).map((item) => jobPercent(item.job!));
+    const ytPercent =
+      showYoutube && youtubePhase.kind === "working" && youtubePhase.progress && youtubePhase.progress.percent >= 0
+        ? Math.round(youtubePhase.progress.percent)
+        : null;
+    if (ytPercent !== null) percents.push(ytPercent);
+    const ready =
+      visible.some((item) => item.phase === "ready") || (showYoutube && youtubePhase.kind === "done");
+    const percent = percents.length ? Math.round(percents.reduce((a, b) => a + b, 0) / percents.length) : null;
+    const label = notice
+      ? t(notice.kind === "ready" ? "transport.separator.dock.pillReady" : "transport.separator.dock.pillError")
+      : busy.length > 0 || (showYoutube && youtubePhase.kind === "working")
+        ? percent !== null
+          ? t("transport.separator.dock.pillWorking", { count: taskCount, percent })
+          : t("transport.separator.dock.pillCount", { count: taskCount })
+        : ready
+          ? t("transport.separator.dock.pillReady")
+          : t("transport.separator.dock.pillCount", { count: taskCount });
+    return (
+      <div className="lt-separator-dock is-minimized" aria-live="polite">
+        <button
+          type="button"
+          className={`lt-separator-dock-pill ${notice || ready ? "is-attention" : ""} ${notice?.kind === "error" ? "is-error" : ""}`}
+          title={t("transport.separator.dock.restore")}
+          onClick={() => setMinimized(false)}
+        >
+          <span className="material-symbols-outlined" aria-hidden="true">
+            {notice?.kind === "error" ? "error" : ready || notice ? "check_circle" : "graphic_eq"}
+          </span>
+          <span>{label}</span>
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="lt-separator-dock" aria-live="polite">
+      <div className="lt-separator-dock-bar-head">
+        <span>{t("transport.separator.dock.heading")}</span>
+        <button
+          type="button"
+          className="lt-minimize-button"
+          title={t("transport.separator.dock.minimize")}
+          aria-label={t("transport.separator.dock.minimize")}
+          onClick={() => setMinimized(true)}
+        >
+          <span className="material-symbols-outlined" aria-hidden="true">
+            minimize
+          </span>
+        </button>
+      </div>
       {notice ? (
         <div className={`lt-separator-notice is-${notice.kind}`} role="status">
           <span>
@@ -98,6 +157,7 @@ export function SeparatorDock() {
           </button>
         </div>
       ) : null}
+      {showYoutube ? <YoutubeDockItem /> : null}
       {visible.map((item) => (
         <DockItem
           key={item.localId}
@@ -111,6 +171,50 @@ export function SeparatorDock() {
           {t("transport.separator.dock.newSeparation")}
         </button>
       ) : null}
+    </div>
+  );
+}
+
+/** La descarga de YouTube con la ventana minimizada. */
+function YoutubeDockItem() {
+  const { t } = useTranslation();
+  const phase = useYoutubeStore((state) => state.phase);
+  const show = useYoutubeStore((state) => state.show);
+  const setPhase = useYoutubeStore((state) => state.setPhase);
+  const percent =
+    phase.kind === "working" && phase.progress && phase.progress.percent >= 0 ? Math.round(phase.progress.percent) : null;
+  const title =
+    phase.kind === "done"
+      ? phase.result.title
+      : phase.kind === "working" && phase.progress?.detail && phase.progress.stage === "download"
+        ? phase.progress.detail
+        : t("youtube.title");
+  return (
+    <div className={`lt-separator-dock-item ${phase.kind === "done" ? "is-ready" : "is-processing"}`}>
+      <button type="button" className="lt-separator-dock-head" onClick={show}>
+        <span className="material-symbols-outlined" aria-hidden="true">
+          {phase.kind === "done" ? "check_circle" : "download"}
+        </span>
+        <span className="lt-separator-dock-title">{title}</span>
+        <span className="lt-separator-dock-status">
+          {phase.kind === "done" ? t("youtube.dockReady") : percent !== null ? `${percent}%` : t("youtube.downloading")}
+        </span>
+      </button>
+      {phase.kind === "working" ? (
+        <div className="lt-separator-dock-bar" aria-hidden="true">
+          <div style={{ width: `${Math.max(3, percent ?? 3)}%` }} />
+        </div>
+      ) : null}
+      <div className="lt-separator-dock-actions">
+        <button type="button" className="lt-secondary-button is-primary" onClick={show}>
+          {t("youtube.dockOpen")}
+        </button>
+        {phase.kind === "done" ? (
+          <button type="button" className="lt-secondary-button" onClick={() => setPhase({ kind: "idle" })}>
+            {t("transport.separator.dock.discard")}
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -139,7 +243,20 @@ function DockItem({
           ? t("transport.separator.dock.ready")
           : item.phase === "importing"
             ? t("transport.separator.importing")
-            : t("transport.separator.dock.failed");
+            : item.phase === "saving"
+              ? t("transport.separator.dock.saving")
+              : t("transport.separator.dock.failed");
+
+  const importAll = async () => {
+    const folder = await chooseStemsFolder(t("transport.separator.dock.saveDialogTitle", { title: item.title }));
+    await importSeparation(item.localId, null, { saveTo: folder }).catch(() => undefined);
+  };
+
+  const saveOnly = async () => {
+    const folder = await chooseStemsFolder(t("transport.separator.dock.saveDialogTitle", { title: item.title }));
+    if (!folder) return;
+    await importSeparation(item.localId, null, { saveTo: folder, importToSetlist: false }).catch(() => undefined);
+  };
 
   return (
     <div className={`lt-separator-dock-item is-${item.phase}`}>
@@ -154,6 +271,11 @@ function DockItem({
         <div className="lt-separator-dock-bar" aria-hidden="true">
           <div style={{ width: `${Math.max(3, percent)}%` }} />
         </div>
+      ) : null}
+      {item.savedTo ? (
+        <p className="lt-render-hint lt-separator-dock-saved">
+          {t("transport.separator.dock.savedTo", { path: item.savedTo })}
+        </p>
       ) : null}
       {expanded ? (
         <div className="lt-separator-dock-body">
@@ -178,12 +300,11 @@ function DockItem({
             <button type="button" className="lt-secondary-button is-primary" onClick={() => openPreview(item.localId)}>
               {t("transport.separator.dock.viewTracks")}
             </button>
-            <button
-              type="button"
-              className="lt-secondary-button"
-              onClick={() => void importSeparation(item.localId, null).catch(() => undefined)}
-            >
+            <button type="button" className="lt-secondary-button" onClick={() => void importAll()}>
               {t("transport.separator.dock.importAll")}
+            </button>
+            <button type="button" className="lt-secondary-button" onClick={() => void saveOnly()}>
+              {t("transport.separator.dock.saveStems")}
             </button>
           </>
         ) : null}
