@@ -248,6 +248,18 @@ Como la envolvente de tempo de Ableton: sube o baja el tempo en cualquier punto 
 
 El cuadrado al principio de cada canción es su tempo de arranque. Los puntos rellenos cambian la velocidad del audio. Los huecos son marcas que solo describen el tempo grabado (por ejemplo, las del análisis de la canción) y no la cambian; si arrastras uno, pasa a cambiar la velocidad. `Volver a la velocidad anterior` deja el punto como marca descriptiva y el audio recupera el ritmo que traía. Fuera de las canciones no hay curva: el audio solo se estira dentro de ellas. Cada cambio se deshace en un solo paso.
 
+### Importar un proyecto de Ableton (`.als`) o Reaper (`.rpp`)
+
+Arrastra el `.als` a la línea de tiempo (o usa `Importar Reaper/Ableton`). Entra como una canción con sus pistas y clips, y además:
+
+- **Marcadores (Locators)** → secciones, con su nombre.
+- **Automatización de tempo** del máster → puntos del **carril de tempo**, con sus escalones y rampas. Clips y marcadores caen en el mismo segundo que en Ableton.
+  - Si las pistas de Ableton están **en warp** (siguen el tempo), la canción entra con warp y **puntos de velocidad**: el audio acelera y frena igual que en Ableton.
+  - Si están **sin warp** (suenan tal cual), los puntos solo mueven la cuadrícula, el clic y la voz guía al tempo de la grabación; el audio no se estira.
+- **Cambios de compás** de la automatización del máster → cambios de compás (por ejemplo, un puente en 3/4).
+
+Funciona con proyectos de Live 8 a Live 12. Después puedes editar todo en el carril de tempo como siempre.
+
 ### Cambiar el tempo o el tono desde cualquier punto («Desde aquí»)
 
 Una opción aparte de las de siempre: el BPM de la barra superior y la transposición de la canción siguen funcionando igual.

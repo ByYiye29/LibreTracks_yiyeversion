@@ -246,6 +246,18 @@ Like Ableton's tempo envelope: raise or lower the tempo anywhere in a song and t
 
 The square at the start of each song is its starting tempo. Filled points change the audio speed. Hollow ones are markers that only describe the recorded tempo (for example, the song analysis ones) and do not change it; dragging one turns it into a speed point. `Go back to the previous speed` turns the point back into a describing marker and the audio returns to its previous pace. There is no curve outside songs: audio is only stretched inside them. Every change undoes in one step.
 
+### Import an Ableton (`.als`) or Reaper (`.rpp`) project
+
+Drag the `.als` onto the timeline (or use `Import Reaper/Ableton`). It comes in as one song with its tracks and clips, plus:
+
+- **Markers (Locators)** → sections, with their names.
+- The master's **tempo automation** → points on the **tempo lane**, with its steps and ramps. Clips and markers land on the same second as in Ableton.
+  - If the Ableton tracks are **warped** (they follow the tempo), the song comes in with warp and **speed points**: the audio speeds up and slows down just like in Ableton.
+  - If they are **unwarped** (they play as recorded), the points only move the grid, click and voice guide to the recording's tempo; the audio is not stretched.
+- **Time signature changes** from the master's automation → time signature changes (for example, a bridge in 3/4).
+
+It works with projects from Live 8 to Live 12. Afterwards you can edit everything on the tempo lane as usual.
+
 ### Change tempo or key from any point (“From here”)
 
 A separate option; the topbar BPM and the song transpose keep working as before.

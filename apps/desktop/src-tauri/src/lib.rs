@@ -7,6 +7,7 @@
 
 mod audio;
 mod commands;
+mod ableton_tempo;
 mod external_project;
 mod infra;
 mod link;
