@@ -2526,7 +2526,7 @@ html.lt-ios body {
 }
 
 .lt-separator-stages .is-error {
-  color: var(--lt-danger, #e5484d);
+  color: rgb(var(--lt-c-ff8f8f, 255 143 143));
 }
 
 /* "Nivelar canciones": the render modal's frame and track picker, plus the
