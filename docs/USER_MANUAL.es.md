@@ -507,6 +507,15 @@ El separador es un programa aparte. Si no lo tienes instalado, pulsa `Abrir en G
 
 **Vista previa antes de importar.** Pulsa `Ver pistas`: se abre una vista tipo DAW con todas las pistas, su color y su forma de onda. Escúchalas con el transporte de arriba (clic en la onda para saltar), usa `M` (silenciar), `S` (solo) y el volumen de cada una, y desmarca las que no quieras. `Importar al setlist` mete solo las marcadas, con el volumen y el silencio que dejaste. `Importar todo` (en el panel) las mete todas sin abrir la vista previa, y `Más tarde` la deja lista en el panel.
 
+### Descargar audio de YouTube
+
+`Herramientas > Descargar audio de YouTube…`: pega el enlace de un vídeo (youtube.com o youtu.be) y pulsa `Descargar`.
+
+- **WAV 24 bits (recomendado):** baja el mejor audio que tenga el vídeo, sin recomprimir, y lo pasa a WAV a su frecuencia original. El WAV no añade calidad (YouTube guarda el audio comprimido, unos 128–160 kbps), pero no pierde nada más y queda listo para editar.
+- **Original, sin convertir:** el archivo tal cual lo da YouTube; ocupa menos y suena igual.
+
+Al terminar: `Añadir a la biblioteca` o `Separar en pistas` (va directo al separador, en segundo plano). La primera vez se descargan las herramientas necesarias (yt-dlp y Deno, unos 100 MB, de sus páginas oficiales); solo una vez. Necesita conexión a internet. Descarga solo audio que tengas derecho a usar: las condiciones de YouTube no permiten descargar contenido de otros sin autorización.
+
 ### Atajos
 
 - `Espacio`: alterna `Reproducir` / `Pausar`

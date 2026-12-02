@@ -16341,3 +16341,44 @@ html.lt-mobile .lt-setlist-mixer.is-short > .lt-setlist-mixer-header > .lt-setli
   background: rgb(var(--lt-accent-rgb) / 0.18);
   color: rgb(var(--lt-accent-rgb));
 }
+
+/* Descargar audio de YouTube */
+.lt-youtube-modal {
+  width: min(620px, calc(100vw - 32px));
+}
+
+.lt-youtube-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 0;
+  cursor: pointer;
+}
+
+.lt-youtube-option span {
+  display: grid;
+  gap: 2px;
+}
+
+.lt-youtube-option small {
+  opacity: 0.75;
+}
+
+.lt-youtube-legal {
+  margin-top: 10px;
+  font-size: 11px;
+  opacity: 0.7;
+}
+
+.lt-render-progress-fill.is-indeterminate {
+  animation: lt-youtube-indeterminate 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes lt-youtube-indeterminate {
+  from {
+    margin-left: 0;
+  }
+  to {
+    margin-left: 65%;
+  }
+}

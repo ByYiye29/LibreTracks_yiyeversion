@@ -505,6 +505,15 @@ The separator is a separate program. If you do not have it installed, press `Ope
 
 **Preview before importing.** Press `View tracks`: a DAW-style view opens with every track, its colour and its waveform. Listen with the transport at the top (click a waveform to jump), use `M` (mute), `S` (solo) and each track's volume, and untick the ones you don't want. `Import into the setlist` brings in only the ticked ones, with the volume and mute you left. `Import all` (in the panel) brings them all in without the preview, and `Later` keeps it ready in the panel.
 
+### Download audio from YouTube
+
+`Tools > Download audio from YouTube…`: paste a video link (youtube.com or youtu.be) and press `Download`.
+
+- **24-bit WAV (recommended):** downloads the video's best audio without re-compressing it and turns it into a WAV at its original sample rate. WAV adds no quality (YouTube stores audio compressed, about 128–160 kbps), but nothing more is lost and it is ready to edit.
+- **Original, not converted:** the file exactly as YouTube serves it; smaller and sounds the same.
+
+When done: `Add to the library` or `Split into stems` (goes straight to the separator, in the background). The first time, the required tools are downloaded (yt-dlp and Deno, about 100 MB, from their official pages); only once. It needs an internet connection. Only download audio you have the right to use: YouTube's terms do not allow downloading other people's content without permission.
+
 ### Shortcuts
 
 - `Space`: toggle `Play` / `Pause`

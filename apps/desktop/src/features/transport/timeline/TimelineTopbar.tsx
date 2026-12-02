@@ -30,6 +30,7 @@ import { requestAppClose } from "../../appClose/appCloseService";
 import { FadeStopButton } from "./FadeStopButton";
 import { openLevelSongs } from "../levelSongs/levelSongsStore";
 import { openSeparator } from "../separator/separatorStore";
+import { openYoutubeDownload } from "../youtube/YoutubeModal";
 import { openBatchSongAnalysis } from "../songAnalysis/songAnalysisStore";
 import { FEATURE_FLAGS } from "@libretracks/shared/featureFlags";
 import { openMixSceneEditor } from "../panels/mixScenes/mixSceneEditorStore";
@@ -528,6 +529,11 @@ export function TimelineTopbar({
                 >
                   <span>{t("transport.menu.separator")}</span>
                 </button>
+                {!isMobileApp ? (
+                  <button type="button" role="menuitem" onClick={() => onTopMenuAction(openYoutubeDownload)}>
+                    <span>{t("transport.menu.youtube")}</span>
+                  </button>
+                ) : null}
                 {FEATURE_FLAGS.songAnalysis ? (
                   <button
                     type="button"

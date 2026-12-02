@@ -1,0 +1,489 @@
+//! «Descargar audio de YouTube»: baja el audio de un vídeo a la mejor calidad
+//! que da YouTube y lo deja como WAV listo para la biblioteca o el separador.
+//!
+//! Lo hace `yt-dlp` (el programa libre de siempre para esto) con `Deno` como
+//! motor de JavaScript, que YouTube exige desde finales de 2025 para dar todos
+//! los formatos. Ninguno de los dos viaja en el instalador: se bajan una sola
+//! vez, la primera vez que se usa, de sus páginas oficiales en GitHub, a la
+//! carpeta de datos de la app.
+//!
+//! Calidad: se pide el mejor audio que haya (`bestaudio`, prefiriendo AAC en
+//! `.m4a`, que es el que la app sabe decodificar) y se descarga SIN
+//! recomprimir. Después se pasa a WAV de 24 bits a su frecuencia original: el
+//! WAV no añade calidad (YouTube guarda el audio comprimido), pero no pierde
+//! nada más y queda listo para editar.
+
+use std::{
+    fs,
+    io::{BufRead, BufReader, Write},
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+};
+
+use futures_util::StreamExt;
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager};
+
+const PROGRESS_EVENT: &str = "youtube:progress";
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct YoutubeToolsStatus {
+    pub ready: bool,
+    pub yt_dlp: bool,
+    pub deno: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct YoutubeProgress {
+    /// "tools" (bajando yt-dlp/Deno), "download" o "convert".
+    pub stage: String,
+    /// 0..100, o -1 si aún no se sabe.
+    pub percent: f64,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct YoutubeDownloadResult {
+    /// El archivo final (WAV, o el original si se pidió así).
+    pub path: String,
+    pub file_name: String,
+    pub title: String,
+    /// Se convirtió a WAV (si no, es el archivo original de YouTube).
+    pub converted: bool,
+}
+
+fn emit(app: &AppHandle, stage: &str, percent: f64, detail: impl Into<String>) {
+    let _ = app.emit(
+        PROGRESS_EVENT,
+        YoutubeProgress {
+            stage: stage.to_string(),
+            percent,
+            detail: detail.into(),
+        },
+    );
+}
+
+fn tools_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("no data directory available: {e}"))?
+        .join("tools");
+    fs::create_dir_all(&dir).map_err(|e| format!("could not create the tools directory: {e}"))?;
+    Ok(dir)
+}
+
+fn staging_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| format!("no cache directory available: {e}"))?
+        .join("youtube");
+    fs::create_dir_all(&dir).map_err(|e| format!("could not create the download directory: {e}"))?;
+    Ok(dir)
+}
+
+/// Nombre del ejecutable de yt-dlp y del zip de Deno para este equipo.
+pub(crate) fn platform_assets(os: &str, arch: &str) -> Option<(&'static str, &'static str)> {
+    match (os, arch) {
+        ("macos", "aarch64") => Some(("yt-dlp_macos", "deno-aarch64-apple-darwin.zip")),
+        ("macos", _) => Some(("yt-dlp_macos", "deno-x86_64-apple-darwin.zip")),
+        ("windows", _) => Some(("yt-dlp.exe", "deno-x86_64-pc-windows-msvc.zip")),
+        ("linux", "aarch64") => Some(("yt-dlp_linux_aarch64", "deno-aarch64-unknown-linux-gnu.zip")),
+        ("linux", _) => Some(("yt-dlp_linux", "deno-x86_64-unknown-linux-gnu.zip")),
+        _ => None,
+    }
+}
+
+fn exe(name: &str) -> String {
+    if cfg!(windows) {
+        format!("{name}.exe")
+    } else {
+        name.to_string()
+    }
+}
+
+fn yt_dlp_path(dir: &Path) -> PathBuf {
+    dir.join(exe("yt-dlp"))
+}
+
+fn deno_path(dir: &Path) -> PathBuf {
+    dir.join(exe("deno"))
+}
+
+#[tauri::command(async)]
+pub fn youtube_tools_status(app: AppHandle) -> Result<YoutubeToolsStatus, String> {
+    let dir = tools_dir(&app)?;
+    let yt_dlp = yt_dlp_path(&dir).is_file();
+    let deno = deno_path(&dir).is_file();
+    Ok(YoutubeToolsStatus {
+        ready: yt_dlp && deno,
+        yt_dlp,
+        deno,
+    })
+}
+
+async fn download_to(app: &AppHandle, url: &str, dest: &Path, label: &str) -> Result<(), String> {
+    let client = reqwest::Client::builder()
+        .user_agent(format!("LibreTracks/{}", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|e| format!("http client build failed: {e}"))?;
+    let response = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|e| format!("could not download {label}: {e}"))?;
+    if !response.status().is_success() {
+        return Err(format!("could not download {label}: HTTP {}", response.status()));
+    }
+    let total = response.content_length().unwrap_or(0);
+    let part = dest.with_extension("part");
+    let mut file = fs::File::create(&part).map_err(|e| format!("could not write {label}: {e}"))?;
+    let mut stream = response.bytes_stream();
+    let mut done: u64 = 0;
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| format!("download of {label} interrupted: {e}"))?;
+        file.write_all(&chunk)
+            .map_err(|e| format!("could not write {label}: {e}"))?;
+        done += chunk.len() as u64;
+        let percent = if total > 0 { done as f64 * 100.0 / total as f64 } else { -1.0 };
+        emit(app, "tools", percent, label);
+    }
+    drop(file);
+    fs::rename(&part, dest).map_err(|e| format!("could not finish {label}: {e}"))
+}
+
+#[cfg(unix)]
+fn make_executable(path: &Path) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    let mut permissions = fs::metadata(path).map_err(|e| e.to_string())?.permissions();
+    permissions.set_mode(0o755);
+    fs::set_permissions(path, permissions).map_err(|e| e.to_string())
+}
+
+#[cfg(not(unix))]
+fn make_executable(_path: &Path) -> Result<(), String> {
+    Ok(())
+}
+
+/// Baja yt-dlp y Deno (lo que falte). Una sola vez por equipo.
+#[tauri::command]
+pub async fn youtube_prepare_tools(app: AppHandle) -> Result<YoutubeToolsStatus, String> {
+    let dir = tools_dir(&app)?;
+    let (yt_asset, deno_asset) = platform_assets(std::env::consts::OS, std::env::consts::ARCH)
+        .ok_or_else(|| "this system is not supported".to_string())?;
+
+    let yt = yt_dlp_path(&dir);
+    if !yt.is_file() {
+        let url = format!("https://github.com/yt-dlp/yt-dlp/releases/latest/download/{yt_asset}");
+        download_to(&app, &url, &yt, "yt-dlp").await?;
+        make_executable(&yt)?;
+    }
+
+    let deno = deno_path(&dir);
+    if !deno.is_file() {
+        let zip_path = dir.join(deno_asset);
+        let url = format!("https://github.com/denoland/deno/releases/latest/download/{deno_asset}");
+        download_to(&app, &url, &zip_path, "Deno").await?;
+        let file = fs::File::open(&zip_path).map_err(|e| e.to_string())?;
+        let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("invalid Deno archive: {e}"))?;
+        let mut entry = archive
+            .by_name(&exe("deno"))
+            .map_err(|e| format!("Deno archive without deno: {e}"))?;
+        let mut out = fs::File::create(&deno).map_err(|e| e.to_string())?;
+        std::io::copy(&mut entry, &mut out).map_err(|e| e.to_string())?;
+        drop(out);
+        let _ = fs::remove_file(&zip_path);
+        make_executable(&deno)?;
+    }
+    youtube_tools_status(app)
+}
+
+/// Solo enlaces de YouTube (y youtu.be / music.youtube.com).
+pub(crate) fn is_youtube_url(raw: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(raw.trim()) else {
+        return false;
+    };
+    if !matches!(url.scheme(), "http" | "https") {
+        return false;
+    }
+    let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
+    let host = host.strip_prefix("www.").unwrap_or(&host);
+    matches!(host, "youtube.com" | "m.youtube.com" | "music.youtube.com" | "youtu.be")
+}
+
+/// Porcentaje de una línea de progreso de yt-dlp (`LTPROG  42.3%`).
+pub(crate) fn parse_progress(line: &str) -> Option<f64> {
+    let rest = line.trim().strip_prefix("LTPROG")?.trim();
+    rest.trim_end_matches('%').trim().parse::<f64>().ok()
+}
+
+/// Descarga el audio de `url`. `wav` = convertirlo a WAV de 24 bits (si no,
+/// se queda el archivo original, sin tocar).
+#[tauri::command]
+pub async fn youtube_download_audio(
+    app: AppHandle,
+    url: String,
+    wav: bool,
+) -> Result<YoutubeDownloadResult, String> {
+    if !is_youtube_url(&url) {
+        return Err("not a YouTube link".to_string());
+    }
+    let tools = tools_dir(&app)?;
+    let yt = yt_dlp_path(&tools);
+    let deno = deno_path(&tools);
+    if !yt.is_file() || !deno.is_file() {
+        return Err("tools not ready".to_string());
+    }
+    let out_dir = staging_dir(&app)?;
+    let app_for_thread = app.clone();
+    let url = url.trim().to_string();
+
+    // yt-dlp corre en un hilo aparte: su salida trae el progreso línea a línea.
+    let downloaded = tauri::async_runtime::spawn_blocking(move || -> Result<(PathBuf, String), String> {
+        let mut child = Command::new(&yt)
+            .args([
+                "--no-playlist",
+                "--no-warnings",
+                "--newline",
+                "-f",
+                "bestaudio[ext=m4a]/bestaudio",
+                "--js-runtimes",
+                &format!("deno:{}", deno.to_string_lossy()),
+                "--progress-template",
+                "download:LTPROG %(progress._percent_str)s",
+                "--print",
+                "before_dl:LTTITLE %(title)s",
+                "--print",
+                "after_move:LTFILE %(filepath)s",
+                "-o",
+                &out_dir.join("%(title).120B [%(id)s].%(ext)s").to_string_lossy(),
+                &url,
+            ])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("could not start yt-dlp: {e}"))?;
+        let stdout = child.stdout.take().ok_or("no output from yt-dlp")?;
+        let mut title = String::new();
+        let mut file: Option<PathBuf> = None;
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if let Some(percent) = parse_progress(&line) {
+                emit(&app_for_thread, "download", percent, "");
+            } else if let Some(rest) = line.strip_prefix("LTTITLE ") {
+                title = rest.trim().to_string();
+                emit(&app_for_thread, "download", 0.0, title.clone());
+            } else if let Some(rest) = line.strip_prefix("LTFILE ") {
+                file = Some(PathBuf::from(rest.trim()));
+            }
+        }
+        let mut stderr = String::new();
+        if let Some(mut err) = child.stderr.take() {
+            let _ = std::io::Read::read_to_string(&mut err, &mut stderr);
+        }
+        let status = child.wait().map_err(|e| e.to_string())?;
+        if !status.success() {
+            let last = stderr.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or("");
+            return Err(format!("yt-dlp failed: {last}"));
+        }
+        let file = file.ok_or("yt-dlp did not report the file")?;
+        Ok((file, title))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+
+    let (file, title) = downloaded;
+    // A WAV si se puede; si YouTube solo dio un formato que la app no sabe
+    // decodificar aquí (Opus), se queda el original: el motor lo lee igual.
+    let mut converted = false;
+    let final_path = if wav {
+        emit(&app, "convert", -1.0, "");
+        let target = file.with_extension("wav");
+        let source = file.clone();
+        let destination = target.clone();
+        let result = tauri::async_runtime::spawn_blocking(move || decode_to_wav24(&source, &destination))
+            .await
+            .map_err(|e| e.to_string())?;
+        if result.is_ok() {
+            converted = true;
+            let _ = fs::remove_file(&file);
+            target
+        } else {
+            let _ = fs::remove_file(&target);
+            file
+        }
+    } else {
+        file
+    };
+    let file_name = final_path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Ok(YoutubeDownloadResult {
+        path: final_path.to_string_lossy().into_owned(),
+        file_name,
+        title: if title.is_empty() {
+            final_path
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        } else {
+            title
+        },
+        converted,
+    })
+}
+
+/// Los bytes de un archivo descargado (para mandarlo al separador).
+#[tauri::command(async)]
+pub fn youtube_read_file(app: AppHandle, path: String) -> Result<tauri::ipc::Response, String> {
+    let staging = staging_dir(&app)?;
+    let path = PathBuf::from(path);
+    let canonical = path.canonicalize().map_err(|e| e.to_string())?;
+    if !canonical.starts_with(staging.canonicalize().map_err(|e| e.to_string())?) {
+        return Err("only downloaded files can be read".to_string());
+    }
+    let bytes = fs::read(&canonical).map_err(|e| e.to_string())?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+/// Decodifica (AAC/MP3/FLAC/…) a WAV de 24 bits a la frecuencia original.
+pub(crate) fn decode_to_wav24(src: &Path, dst: &Path) -> Result<(), String> {
+    use symphonia::core::audio::SampleBuffer;
+    use symphonia::core::codecs::{DecoderOptions, CODEC_TYPE_NULL};
+    use symphonia::core::formats::FormatOptions;
+    use symphonia::core::io::MediaSourceStream;
+    use symphonia::core::meta::MetadataOptions;
+    use symphonia::core::probe::Hint;
+
+    let file = fs::File::open(src).map_err(|e| format!("open {src:?}: {e}"))?;
+    let mut hint = Hint::new();
+    if let Some(ext) = src.extension().and_then(|v| v.to_str()) {
+        hint.with_extension(ext);
+    }
+    let probed = symphonia::default::get_probe()
+        .format(
+            &hint,
+            MediaSourceStream::new(Box::new(file), Default::default()),
+            &FormatOptions::default(),
+            &MetadataOptions::default(),
+        )
+        .map_err(|_| "this audio format cannot be converted to WAV; download it as original".to_string())?;
+    let mut format = probed.format;
+    let track = format
+        .tracks()
+        .iter()
+        .find(|t| t.codec_params.codec != CODEC_TYPE_NULL)
+        .ok_or_else(|| format!("no audio track in {src:?}"))?;
+    let track_id = track.id;
+    let sample_rate = track.codec_params.sample_rate.unwrap_or(48_000);
+    let channels = track
+        .codec_params
+        .channels
+        .map(|c| c.count() as u16)
+        .unwrap_or(2)
+        .clamp(1, 2);
+    let mut decoder = symphonia::default::get_codecs()
+        .make(&track.codec_params.clone(), &DecoderOptions::default())
+        .map_err(|_| "this audio format cannot be converted to WAV; download it as original".to_string())?;
+    let mut writer = hound::WavWriter::create(
+        dst,
+        hound::WavSpec {
+            channels,
+            sample_rate,
+            bits_per_sample: 24,
+            sample_format: hound::SampleFormat::Int,
+        },
+    )
+    .map_err(|e| format!("create wav {dst:?}: {e}"))?;
+    const MAX_24: f32 = 8_388_607.0;
+    loop {
+        let packet = match format.next_packet() {
+            Ok(packet) => packet,
+            Err(symphonia::core::errors::Error::IoError(e))
+                if e.kind() == std::io::ErrorKind::UnexpectedEof =>
+            {
+                break;
+            }
+            Err(e) => return Err(format!("decode {src:?}: {e}")),
+        };
+        if packet.track_id() != track_id {
+            continue;
+        }
+        let decoded = match decoder.decode(&packet) {
+            Ok(decoded) => decoded,
+            Err(symphonia::core::errors::Error::DecodeError(_)) => continue,
+            Err(e) => return Err(format!("decode packet {src:?}: {e}")),
+        };
+        let spec = *decoded.spec();
+        let source_channels = spec.channels.count().max(1);
+        let mut buffer = SampleBuffer::<f32>::new(decoded.capacity() as u64, spec);
+        buffer.copy_interleaved_ref(decoded);
+        for frame in buffer.samples().chunks(source_channels) {
+            for channel in 0..channels as usize {
+                let sample = frame[channel.min(source_channels - 1)];
+                writer
+                    .write_sample((sample.clamp(-1.0, 1.0) * MAX_24).round() as i32)
+                    .map_err(|e| format!("write sample: {e}"))?;
+            }
+        }
+    }
+    writer.finalize().map_err(|e| format!("finish wav: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{decode_to_wav24, is_youtube_url, parse_progress, platform_assets};
+
+    #[test]
+    fn only_youtube_links_are_accepted() {
+        assert!(is_youtube_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ"));
+        assert!(is_youtube_url("https://youtu.be/dQw4w9WgXcQ"));
+        assert!(is_youtube_url("https://music.youtube.com/watch?v=abc"));
+        assert!(!is_youtube_url("https://example.com/watch?v=abc"));
+        assert!(!is_youtube_url("file:///etc/passwd"));
+        assert!(!is_youtube_url("--exec rm"));
+    }
+
+    #[test]
+    fn progress_lines_are_read() {
+        assert_eq!(parse_progress("LTPROG  42.3%"), Some(42.3));
+        assert_eq!(parse_progress("LTPROG 100.0%"), Some(100.0));
+        assert_eq!(parse_progress("[download] something"), None);
+    }
+
+    #[test]
+    fn every_desktop_system_has_its_tools() {
+        assert_eq!(platform_assets("macos", "aarch64").unwrap().1, "deno-aarch64-apple-darwin.zip");
+        assert_eq!(platform_assets("macos", "x86_64").unwrap().0, "yt-dlp_macos");
+        assert_eq!(platform_assets("windows", "x86_64").unwrap().0, "yt-dlp.exe");
+        assert!(platform_assets("ios", "aarch64").is_none());
+    }
+
+    #[test]
+    fn audio_converts_to_a_24_bit_wav() {
+        // Un WAV de 16 bits de entrada (el decodificador es el mismo para AAC).
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("in.wav");
+        let mut writer = hound::WavWriter::create(
+            &src,
+            hound::WavSpec { channels: 2, sample_rate: 44_100, bits_per_sample: 16, sample_format: hound::SampleFormat::Int },
+        )
+        .unwrap();
+        for i in 0..4410 {
+            let v = ((i as f32 / 20.0).sin() * 16000.0) as i16;
+            writer.write_sample(v).unwrap();
+            writer.write_sample(v).unwrap();
+        }
+        writer.finalize().unwrap();
+        let dst = dir.path().join("out.wav");
+        decode_to_wav24(&src, &dst).unwrap();
+        let reader = hound::WavReader::open(&dst).unwrap();
+        assert_eq!(reader.spec().bits_per_sample, 24);
+        assert_eq!(reader.spec().sample_rate, 44_100);
+        assert_eq!(reader.duration(), 4410);
+    }
+}

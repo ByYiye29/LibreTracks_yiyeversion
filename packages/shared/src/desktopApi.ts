@@ -4024,6 +4024,35 @@ export async function discardStagedPackage(path: string): Promise<void> {
  * devuelve la ruta local. Se importa con el flujo de siempre y después se
  * borra con `discardStagedPackage`.
  */
+/** «Descargar audio de YouTube». */
+export type YoutubeToolsStatus = { ready: boolean; ytDlp: boolean; deno: boolean };
+export type YoutubeProgress = { stage: "tools" | "download" | "convert"; percent: number; detail: string };
+export type YoutubeDownloadResult = { path: string; fileName: string; title: string; converted: boolean };
+
+export async function youtubeToolsStatus(): Promise<YoutubeToolsStatus> {
+  return invokeCommand<YoutubeToolsStatus>("youtube_tools_status");
+}
+
+/** Baja yt-dlp y Deno la primera vez (unos 100 MB, una sola vez). */
+export async function youtubePrepareTools(): Promise<YoutubeToolsStatus> {
+  return invokeCommand<YoutubeToolsStatus>("youtube_prepare_tools");
+}
+
+/** Descarga el audio a la mejor calidad que da YouTube; `wav` lo convierte a WAV de 24 bits. */
+export async function youtubeDownloadAudio(url: string, wav: boolean): Promise<YoutubeDownloadResult> {
+  return invokeCommand<YoutubeDownloadResult>("youtube_download_audio", { url, wav });
+}
+
+/** Los bytes de un audio descargado (para mandarlo al separador). */
+export async function youtubeReadFile(path: string): Promise<ArrayBuffer> {
+  return invokeCommand<ArrayBuffer>("youtube_read_file", { path });
+}
+
+export async function listenToYoutubeProgress(handler: (progress: YoutubeProgress) => void): Promise<() => void> {
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<YoutubeProgress>("youtube:progress", (event) => handler(event.payload));
+}
+
 /** Una pista elegida en la vista previa del separador. */
 export type SeparatorTrackChoice = { key: string; volume: number; muted: boolean };
 

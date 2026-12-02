@@ -1,0 +1,77 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const api = vi.hoisted(() => ({
+  youtubeToolsStatus: vi.fn(async () => ({ ready: false, ytDlp: false, deno: false })),
+  youtubePrepareTools: vi.fn(async () => ({ ready: true, ytDlp: true, deno: true })),
+  youtubeDownloadAudio: vi.fn(async () => ({
+    path: "/cache/youtube/Grande es tu fidelidad [abc].wav",
+    fileName: "Grande es tu fidelidad [abc].wav",
+    title: "Grande es tu fidelidad",
+    converted: true,
+  })),
+  youtubeReadFile: vi.fn(async () => new ArrayBuffer(4)),
+  listenToYoutubeProgress: vi.fn(async () => () => undefined),
+  importAudioFilesFromPaths: vi.fn(async () => ({ assets: [{ filePath: "audio/x.wav" }], skipped: [] })),
+}));
+vi.mock("../desktopApi", () => api);
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
+
+import { looksLikeYoutubeUrl, openYoutubeDownload, useYoutubeStore, YoutubeModal } from "./YoutubeModal";
+import { useSeparatorJobs } from "../separator/separatorJobs";
+
+afterEach(() => {
+  cleanup();
+  act(() => useYoutubeStore.getState().close());
+  vi.clearAllMocks();
+});
+
+describe("descargar audio de YouTube", () => {
+  it("reconoce los enlaces de YouTube", () => {
+    expect(looksLikeYoutubeUrl("https://www.youtube.com/watch?v=abc")).toBe(true);
+    expect(looksLikeYoutubeUrl("https://youtu.be/abc")).toBe(true);
+    expect(looksLikeYoutubeUrl("https://vimeo.com/123")).toBe(false);
+    expect(looksLikeYoutubeUrl("no es un enlace")).toBe(false);
+  });
+
+  it("la primera vez prepara las herramientas, descarga en WAV y la añade a la biblioteca", async () => {
+    const library = { mergeLibraryAssets: vi.fn(), refreshLibraryState: vi.fn(async () => undefined) };
+    render(<YoutubeModal library={library} />);
+    act(() => openYoutubeDownload());
+    await waitFor(() => expect(api.youtubeToolsStatus).toHaveBeenCalled());
+
+    fireEvent.change(screen.getByPlaceholderText("https://www.youtube.com/watch?v=…"), {
+      target: { value: "https://youtu.be/abc" },
+    });
+    fireEvent.click(screen.getByText("youtube.download"));
+    await screen.findByText("youtube.done");
+    expect(api.youtubePrepareTools).toHaveBeenCalled();
+    expect(api.youtubeDownloadAudio).toHaveBeenCalledWith("https://youtu.be/abc", true);
+
+    fireEvent.click(screen.getByText("youtube.addToLibrary"));
+    await screen.findByText("youtube.added");
+    expect(api.importAudioFilesFromPaths).toHaveBeenCalledWith([
+      { fileName: "Grande es tu fidelidad [abc].wav", sourcePath: "/cache/youtube/Grande es tu fidelidad [abc].wav" },
+    ]);
+    expect(library.mergeLibraryAssets).toHaveBeenCalled();
+  });
+
+  it("«Separar en pistas» la manda al separador en segundo plano", async () => {
+    const start = vi.fn(() => "sep-1");
+    useSeparatorJobs.setState({ start } as never);
+    render(<YoutubeModal library={{ mergeLibraryAssets: vi.fn(), refreshLibraryState: vi.fn() }} />);
+    act(() => openYoutubeDownload());
+    fireEvent.change(screen.getByPlaceholderText("https://www.youtube.com/watch?v=…"), {
+      target: { value: "https://www.youtube.com/watch?v=abc" },
+    });
+    fireEvent.click(screen.getByText("youtube.download"));
+    await screen.findByText("youtube.done");
+    fireEvent.click(screen.getByText("youtube.separate"));
+    await waitFor(() => expect(start).toHaveBeenCalled());
+    expect(start.mock.calls[0][2]).toBe("Grande es tu fidelidad");
+    expect(useYoutubeStore.getState().open).toBe(false);
+  });
+});
