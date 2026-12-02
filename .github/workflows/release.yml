@@ -48,6 +48,8 @@ env:
 
 jobs:
   test:
+    # xYiye: las pruebas van en xyiye-tests.yml, en paralelo con la compilación.
+    if: github.ref != 'refs/heads/xYiye'
     strategy:
       fail-fast: false
       # xYiye (fork ByYiye29): los Mac Apple Silicon de GitHub nunca llegan a
@@ -308,6 +310,9 @@ jobs:
 
   build-release-assets:
     needs: test
+    # En xYiye `test` se salta (sus pruebas van en xyiye-tests.yml): compilar
+    # igual. En el resto, solo si las pruebas pasaron, como siempre.
+    if: ${{ !cancelled() && (needs.test.result == 'success' || (needs.test.result == 'skipped' && github.ref == 'refs/heads/xYiye')) }}
     strategy:
       fail-fast: false
       # Tags build exactly what gets published. Every non-tag invocation is
