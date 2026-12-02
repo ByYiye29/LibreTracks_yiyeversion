@@ -3510,6 +3510,12 @@ const es = {
     grid: "Rejilla",
     pads: "Pads",
     close: "Cerrar",
+    zoom: {
+      label: "Zoom de la canción",
+      in: "Acercar",
+      out: "Alejar",
+      bar: "Zoom",
+    },
     lanes: {
       label: "Carriles de tempo y tono",
       hint: "Arrastra un punto para cambiarlo, doble clic para añadir uno, clic derecho para su menú. Los puntos caen en la rejilla elegida (libres con «Off»).",

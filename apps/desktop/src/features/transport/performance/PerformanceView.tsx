@@ -20,6 +20,8 @@ import type { TempoLaneActions } from "../tempo/TempoLaneOverlay";
 import { MarkerPositionEditor } from "../timeline/MarkerPositionEditor";
 import { PerformanceLanes } from "./PerformanceLanes";
 import { PerformanceSetlist } from "./PerformanceSetlist";
+import { PerformanceZoom, ZoomWindowBridge } from "./PerformanceZoom";
+import type { ZoomWindow } from "../setlist/OverviewZoom";
 import { snapPerformanceSeconds } from "./performanceSnap";
 import { usePerformanceStore } from "./performanceStore";
 import "../setlist/setlist.css";
@@ -95,6 +97,13 @@ function PerformanceViewComponent({
   lastShownRegionIdRef.current = shownRegionId;
   const shownRegion = regions.find((region) => region.id === shownRegionId) ?? null;
   const song = performance.song;
+  // The waveform's zoom window, shared with the lanes and the zoom buttons.
+  const zoomWindowRef = useRef<ZoomWindow | null>(null);
+  const playheadFraction = () => {
+    if (!shownRegion) return 0;
+    const duration = Math.max(0.001, shownRegion.endSeconds - shownRegion.startSeconds);
+    return (performance.positionSecondsRef.current - shownRegion.startSeconds) / duration;
+  };
 
   const songTrackIds = useMemo(
     () => (shownRegion ? computeSongTrackContent(song, shownRegion).trackIds : null),
@@ -153,6 +162,7 @@ function PerformanceViewComponent({
             />
           }
         >
+          <ZoomWindowBridge target={zoomWindowRef} />
           <SongOverviewStrip
             region={shownRegion}
             clips={song.clips}
@@ -256,6 +266,7 @@ function PerformanceViewComponent({
   );
   const tools = (
     <div className="lt-performance-tools" role="toolbar" aria-label={t("performanceView.tools")}>
+      <PerformanceZoom zoomWindowRef={zoomWindowRef} getFocusFraction={playheadFraction} compact={short} />
       {toolButton("edit", "timeline", t("performanceView.tempoPitch"), editing, toggleEditing)}
       <div className="lt-performance-grid">
         <span className="lt-performance-tool-caption">{t("performanceView.grid")}</span>
@@ -292,6 +303,7 @@ function PerformanceViewComponent({
                 pitchLaneActions={pitchLaneActions}
                 positionSecondsRef={performance.positionSecondsRef}
                 onSeek={performance.onSeek}
+                zoomWindowRef={zoomWindowRef}
               />
             ) : null}
           </div>

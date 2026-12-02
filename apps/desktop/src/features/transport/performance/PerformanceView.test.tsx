@@ -8,6 +8,7 @@ import { useTimelineUIStore } from "../uiStore";
 import { PerformanceView } from "./PerformanceView";
 import { snapPerformanceSeconds } from "./performanceSnap";
 import { usePerformanceStore } from "./performanceStore";
+import { useSetlistStore } from "../setlist/setlistStore";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -61,6 +62,7 @@ function props(overrides: Record<string, unknown> = {}) {
 
 afterEach(() => {
   usePerformanceStore.setState({ editing: false, sheet: null });
+  useSetlistStore.getState().setOverviewZoom(1);
   useTimelineUIStore.getState().setSnapEnabled(true);
 });
 
@@ -110,6 +112,31 @@ describe("Vista Performance", () => {
     expect(onSelectRegion).toHaveBeenCalledWith("song-2");
     fireEvent.click(screen.getAllByRole("button", { name: "performanceView.setlist.play" })[1]);
     expect(onPlaySong).toHaveBeenCalledWith("song-2", "Segunda");
+  });
+});
+
+describe("zoom de Performance", () => {
+  it("− y + cambian el zoom de la canción y la barra lo sigue", () => {
+    render(<PerformanceView {...props()} layoutClass="wide" />);
+    const zoomOut = screen.getByRole("button", { name: "performanceView.zoom.out" }) as HTMLButtonElement;
+    const zoomIn = screen.getByRole("button", { name: "performanceView.zoom.in" });
+    const bar = screen.getByRole("slider", { name: "performanceView.zoom.bar" }) as HTMLInputElement;
+    expect(zoomOut.disabled).toBe(true);
+    fireEvent.click(zoomIn);
+    expect(useSetlistStore.getState().overviewZoom).toBeCloseTo(1.5);
+    fireEvent.click(zoomIn);
+    expect(useSetlistStore.getState().overviewZoom).toBeCloseTo(2.25);
+    expect(Number(bar.value)).toBeCloseTo(Math.log2(2.25));
+    fireEvent.click(zoomOut);
+    expect(useSetlistStore.getState().overviewZoom).toBeCloseTo(1.5);
+    fireEvent.change(bar, { target: { value: "3" } });
+    expect(useSetlistStore.getState().overviewZoom).toBeCloseTo(8);
+  });
+
+  it("móvil: solo los botones, en el rail", () => {
+    const { container } = render(<PerformanceView {...props()} layoutClass="short" />);
+    expect(container.querySelector(".lt-performance-rail .lt-performance-zoom")).not.toBeNull();
+    expect(screen.queryByRole("slider", { name: "performanceView.zoom.bar" })).toBeNull();
   });
 });
 

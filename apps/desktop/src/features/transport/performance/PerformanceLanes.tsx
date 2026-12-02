@@ -9,6 +9,8 @@ import {
 } from "@libretracks/shared/models";
 
 import { useThemeId } from "../../../shared/theme";
+import type { ZoomWindow } from "../setlist/OverviewZoom";
+import { useSetlistStore } from "../setlist/setlistStore";
 import { drawGridLines } from "../Renderer/drawBackground";
 import { drawPitchLane } from "../Renderer/drawPitchLane";
 import { drawTempoLane } from "../Renderer/drawTempoLane";
@@ -25,6 +27,9 @@ export type PerformanceLanesProps = {
   pitchLaneActions: PitchLaneActions;
   positionSecondsRef: { readonly current: number };
   onSeek: (seconds: number) => void;
+  /** The waveform's zoom window (offset and width, mutated per frame): the
+   * lanes show the same stretch of the song as the waveform above. */
+  zoomWindowRef?: { readonly current: ZoomWindow | null };
 };
 
 const LANE_HEIGHT = 96;
@@ -72,6 +77,7 @@ function PerformanceLane({
   pitchLaneActions,
   positionSecondsRef,
   onSeek,
+  zoomWindowRef,
 }: PerformanceLanesProps & { kind: LaneKind; width: number }) {
   const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -79,25 +85,34 @@ function PerformanceLane({
   const gridKey = useGridSettingStore((state) => state.key);
   const themeId = useThemeId();
 
+  const zoom = useSetlistStore((state) => state.overviewZoom);
   const duration = Math.max(0.001, region.endSeconds - region.startSeconds);
-  const pixelsPerSecond = width > 0 ? width / duration : 1;
-  const cameraX = region.startSeconds * pixelsPerSecond;
+  /** The lane's camera: the song at the waveform's zoom, slid as far as the
+   * waveform is (its offset is in its own pixels; the widths can differ). */
+  const computeView = () => {
+    const zoomWindow = zoomWindowRef?.current ?? null;
+    const pixelsPerSecond = width > 0 ? (width * zoom) / duration : 1;
+    const viewportWidth = zoomWindow?.width || width;
+    const offset = zoomWindow && zoom > 1 ? zoomWindow.offset * (viewportWidth > 0 ? width / viewportWidth : 1) : 0;
+    return { cameraX: region.startSeconds * pixelsPerSecond + offset, pixelsPerSecond };
+  };
   // La cámara viva, para la capa de puntos (lee al vuelo, no en el render).
-  const viewRef = useRef({ cameraX, pixelsPerSecond });
-  viewRef.current = { cameraX, pixelsPerSecond };
+  const viewRef = useRef(computeView());
+  viewRef.current = computeView();
 
-  useEffect(() => {
+  const draw = (cameraX: number, pixelsPerSecond: number) => {
     const canvas = canvasRef.current;
     if (!canvas || width <= 0) return;
     const ratio = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
-    canvas.width = Math.round(width * ratio);
-    canvas.height = Math.round(LANE_HEIGHT * ratio);
+    if (canvas.width !== Math.round(width * ratio)) canvas.width = Math.round(width * ratio);
+    if (canvas.height !== Math.round(LANE_HEIGHT * ratio)) canvas.height = Math.round(LANE_HEIGHT * ratio);
     canvas.style.width = `${width}px`;
     canvas.style.height = `${LANE_HEIGHT}px`;
     const context = canvas.getContext?.("2d");
     if (!context) return;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.clearRect(0, 0, width, LANE_HEIGHT);
+    const viewportStartSeconds = cameraX / pixelsPerSecond;
     const grid = buildVisibleTimelineGrid({
       durationSeconds: Math.max(song.durationSeconds, region.endSeconds),
       bpm: getSongBaseBpm(song),
@@ -105,32 +120,44 @@ function PerformanceLane({
       regions: buildSongTempoRegions(song),
       zoomLevel: 1,
       pixelsPerSecond,
-      viewportStartSeconds: region.startSeconds,
-      viewportEndSeconds: region.endSeconds,
+      viewportStartSeconds,
+      viewportEndSeconds: viewportStartSeconds + width / pixelsPerSecond,
     });
     drawGridLines(context, grid, width, LANE_HEIGHT, cameraX, pixelsPerSecond);
     const view = { song, cameraX, zoomLevel: pixelsPerSecond, width };
     if (kind === "tempo") drawTempoLane(context, view, 0, LANE_HEIGHT);
     else drawPitchLane(context, view, 0, LANE_HEIGHT);
-  }, [cameraX, gridKey, kind, pixelsPerSecond, region.endSeconds, region.startSeconds, song, themeId, width]);
+  };
+  const drawRef = useRef(draw);
+  drawRef.current = draw;
+  const computeViewRef = useRef(computeView);
+  computeViewRef.current = computeView;
 
-  // El cabezal, fuera de React (como en el resto de vistas).
+  // Redraw when the camera moves (the waveform follows the playhead or is
+  // dragged) and the playhead, by rAF, outside React.
   useEffect(() => {
     let frame = 0;
+    let lastKey = "";
     const tick = () => {
+      const view = computeViewRef.current();
+      viewRef.current = view;
+      const key = `${view.cameraX.toFixed(2)}:${view.pixelsPerSecond.toFixed(4)}`;
+      if (key !== lastKey) {
+        lastKey = key;
+        drawRef.current(view.cameraX, view.pixelsPerSecond);
+      }
       const playhead = playheadRef.current;
       if (playhead) {
-        const seconds = positionSecondsRef.current;
-        const inside = seconds >= region.startSeconds && seconds <= region.endSeconds;
-        playhead.style.opacity = inside ? "1" : "0";
-        playhead.style.transform = `translateX(${(seconds - region.startSeconds) * viewRef.current.pixelsPerSecond}px)`;
+        const x = positionSecondsRef.current * view.pixelsPerSecond - view.cameraX;
+        playhead.style.opacity = x >= 0 && x <= width ? "1" : "0";
+        playhead.style.transform = `translateX(${x}px)`;
       }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [positionSecondsRef, region.endSeconds, region.startSeconds]);
-
+    // A new song, grid, theme, zoom or width redraws even at the same camera.
+  }, [gridKey, kind, positionSecondsRef, region.endSeconds, region.startSeconds, song, themeId, width, zoom]);
   const snapSeconds = useMemo(
     () => (seconds: number) => snapPerformanceSeconds(song, seconds, viewRef.current.pixelsPerSecond),
     [song],
@@ -160,7 +187,18 @@ function PerformanceLane({
         </span>
         {t(kind === "tempo" ? "transport.tempoLane.trackName" : "transport.pitchLane.trackName")}
       </header>
-      <div className="lt-performance-lane-body" style={{ height: LANE_HEIGHT }}>
+      <div
+        className="lt-performance-lane-body"
+        style={{ height: LANE_HEIGHT }}
+        onWheel={(event) => {
+          // Zoomed in, the wheel slides the song (lanes and waveform together).
+          const zoomWindow = zoomWindowRef?.current;
+          if (!zoomWindow?.panBy || zoom <= 1) return;
+          const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+          const viewportWidth = zoomWindow.width || width;
+          zoomWindow.panBy(delta * (width > 0 ? viewportWidth / width : 1));
+        }}
+      >
         <canvas ref={canvasRef} className="lt-performance-lane-canvas" aria-hidden="true" />
         <div ref={playheadRef} className="lt-performance-lane-playhead" aria-hidden="true" />
         {width > 0 ? (

@@ -3478,6 +3478,12 @@ const en = {
     grid: "Grid",
     pads: "Pads",
     close: "Close",
+    zoom: {
+      label: "Song zoom",
+      in: "Zoom in",
+      out: "Zoom out",
+      bar: "Zoom",
+    },
     lanes: {
       label: "Tempo and pitch lanes",
       hint: "Drag a point to change it, double-click to add one, right-click for its menu. Points land on the chosen grid (free with \"Off\").",

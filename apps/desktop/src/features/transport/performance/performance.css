@@ -438,3 +438,52 @@
   flex-direction: column;
   overflow: auto;
 }
+
+/* Zoom de la canción: − / barra / +. */
+.lt-performance-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.25rem;
+  min-height: 2.1rem;
+  border: 1px solid var(--lt-setlist-border);
+  border-radius: 0.45rem;
+  background: var(--lt-setlist-surface-raised);
+}
+
+.lt-performance-zoom-button {
+  width: 1.8rem;
+  height: 1.8rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 0.35rem;
+  background: none;
+  color: var(--lt-setlist-text);
+  cursor: pointer;
+}
+
+.lt-performance-zoom-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.lt-performance-zoom-button:not(:disabled):hover {
+  background: rgb(var(--lt-accent-rgb) / 0.18);
+}
+
+.lt-performance-zoom-button .material-symbols-outlined {
+  font-size: 1.15rem;
+}
+
+.lt-performance-zoom-bar {
+  width: 7rem;
+  accent-color: rgb(var(--lt-accent-rgb));
+  cursor: pointer;
+}
+
+.lt-performance-rail .lt-performance-zoom {
+  justify-content: space-between;
+  padding: 0.2rem;
+}
