@@ -1245,6 +1245,12 @@ export type MedleyInput = {
   closeGaps?: boolean;
 };
 
+/** «Ajustar el clic al tempo de la pista»: marca de tempo que mueve la
+ * cuadrícula, el clic y la voz guía sin cambiar nunca la velocidad del audio. */
+export async function setSongClickTempoAt(startSeconds: number, bpm: number): Promise<TransportSnapshot> {
+  return invokeCommand<TransportSnapshot>("set_song_click_tempo_at", { startSeconds, bpm });
+}
+
 /** Audio de la biblioteca que ninguna canción usa («Limpiar datos»). */
 export type UnusedLibraryAsset = { filePath: string; sizeBytes: number };
 

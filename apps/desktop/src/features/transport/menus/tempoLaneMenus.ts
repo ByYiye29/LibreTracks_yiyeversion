@@ -8,6 +8,7 @@ import {
   insertSongSpeedPoint,
   moveSongSpeedPoint,
   setSongSpeedBpm,
+  setSongClickTempoAt,
   setSongTempoMarkerSpeed,
 } from "../desktopApi";
 import { parseBpmDraft } from "../tempo/tempoFieldInput";
@@ -73,6 +74,36 @@ export function createTempoLaneMenus(
 
   async function tempoLaneInsertPoint(seconds: number, bpm?: number) {
     await applyTempoLaneEdit(() => insertSongSpeedPoint(seconds, bpm), bpm ?? null);
+  }
+
+  /** Menú de la regla: las dos formas de tempo, separadas. «Ajustar el clic»
+   * solo mueve la cuadrícula, el clic y la voz guía; «Cambiar la velocidad»
+   * acelera o frena el audio (un punto del carril de tempo). */
+  function rulerTempoItems(seconds: number, currentBpm: number): ContextMenuAction[] {
+    const d = getDeps();
+    const ask = async (label: string) =>
+      parseBpmDraft((await promptDialog(label, formatTempoBpm(currentBpm))) ?? "");
+    return [
+      {
+        label: d.t("transport.tempoLane.clickTempoHere"),
+        disabled: !d.song,
+        onSelect: async () => {
+          const bpm = await ask(d.t("transport.tempoLane.clickTempoPrompt"));
+          if (bpm === null) return;
+          await applyTempoLaneEdit(() => setSongClickTempoAt(seconds, bpm), null);
+          d.setStatus(d.t("transport.tempoLane.clickTempoStatus", { bpm: formatTempoBpm(bpm) }));
+        },
+      },
+      {
+        label: d.t("transport.tempoLane.speedFromHere"),
+        disabled: !d.song,
+        onSelect: async () => {
+          const bpm = await ask(d.t("transport.tempoLane.bpmPrompt"));
+          if (bpm === null) return;
+          await applyTempoLaneEdit(() => insertSongSpeedPoint(seconds, bpm), bpm);
+        },
+      },
+    ];
   }
 
   function tempoLanePointMenu(point: TempoEnvelopePoint): ContextMenuAction[] {
@@ -273,6 +304,7 @@ export function createTempoLaneMenus(
     tempoLaneSetBpm,
     tempoLaneMovePoint,
     tempoLaneInsertPoint,
+    rulerTempoItems,
     tempoLanePointMenu,
     tempoLaneEmptyMenu,
   };

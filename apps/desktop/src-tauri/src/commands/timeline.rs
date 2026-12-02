@@ -1885,3 +1885,20 @@ pub fn set_songs_medley(
         .set_songs_medley(&region_ids, name.as_deref(), &state.audio)
         .map_err(|error| error.to_string())
 }
+
+/// «Ajustar el clic al tempo de la pista»: marca de tempo que mueve la
+/// cuadrícula, el clic y la voz guía sin cambiar nunca la velocidad del audio.
+#[tauri::command(async)]
+pub fn set_song_click_tempo_at(
+    start_seconds: f64,
+    bpm: f64,
+    state: State<'_, DesktopState>,
+) -> Result<TransportSnapshot, String> {
+    let mut session = state
+        .session
+        .lock()
+        .map_err(|_| DesktopError::StatePoisoned.to_string())?;
+    session
+        .set_song_click_tempo_at(start_seconds, bpm, &state.audio)
+        .map_err(|error| error.to_string())
+}

@@ -52,10 +52,10 @@ import {
   updateSongRegion,
   updateSongRegionKey,
   updateSongRegionWarp,
-  updateSongTempo,
   updateSongTimeSignature,
   updateTrack,
   upsertSongTempoMarker,
+  setSongClickTempoAt,
   upsertSongTimeSignatureMarker,
   SONG_KEY_OPTIONS,
 } from "../desktopApi";
@@ -394,11 +394,7 @@ export function createTimelineMenus(getDeps: () => TimelineMenuDeps) {
         },
       ]),
       ...menuSection(t("transport.menu.groups.tempoMeter"), [
-        {
-          label: t("transport.menu.changeTimelineBpm"),
-          disabled: !song,
-          onSelect: () => changeTimelineBpmAt(positionSeconds),
-        },
+        ...tempoLaneMenus.rulerTempoItems(positionSeconds, getEffectiveBpmAt(song, positionSeconds)),
         {
           label: t("transport.menu.createTimeSignatureMarker"),
           disabled: !song,
@@ -449,10 +445,9 @@ export function createTimelineMenus(getDeps: () => TimelineMenuDeps) {
     }
 
     await d.runAction(async () => {
-      const nextSnapshot =
-        positionSeconds <= 0.0001
-          ? await updateSongTempo(nextBpm)
-          : await upsertSongTempoMarker(positionSeconds, nextBpm);
+      // Solo el clic y la cuadrícula: nunca cambia la velocidad del audio
+      // (eso es «Cambiar la velocidad de la pista desde aquí»).
+      const nextSnapshot = await setSongClickTempoAt(positionSeconds, nextBpm);
       d.optimisticallyAppliedRevisionsRef.current.add(
         nextSnapshot.projectRevision,
       );

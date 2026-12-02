@@ -719,6 +719,7 @@ pub fn run() {
             commands::timeline::set_song_tempo_marker_ramp,
             commands::timeline::insert_song_speed_point,
             commands::timeline::apply_song_changes_at,
+            commands::timeline::set_song_click_tempo_at,
             commands::timeline::get_song_sections_preview,
             commands::timeline::create_medley,
             commands::timeline::set_songs_medley,

@@ -240,6 +240,7 @@
     "set_song_tempo_marker_ramp",
     "insert_song_speed_point",
     "apply_song_changes_at",
+    "set_song_click_tempo_at",
     "create_medley",
     "set_songs_medley",
     "set_song_region_info",

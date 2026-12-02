@@ -227,6 +227,7 @@ vi.mock("../features/transport/desktopApi", async (importOriginal) => {
     applySongChangesAt: vi.fn(testDesktopApiMock.applySongChangesAt),
     getSongSectionsPreview: vi.fn(testDesktopApiMock.getSongSectionsPreview),
     createMedley: vi.fn(testDesktopApiMock.createMedley),
+    setSongClickTempoAt: vi.fn(testDesktopApiMock.setSongClickTempoAt),
     listUnusedLibraryAssets: vi.fn(testDesktopApiMock.listUnusedLibraryAssets),
     deleteUnusedLibraryAssets: vi.fn(testDesktopApiMock.deleteUnusedLibraryAssets),
     setSongsMedley: vi.fn(testDesktopApiMock.setSongsMedley),

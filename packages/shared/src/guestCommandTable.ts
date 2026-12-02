@@ -238,6 +238,7 @@ export const GUEST_COMMAND_ROUTES: Readonly<Record<string, GuestCommandRoute>> =
   set_song_tempo_marker_ramp: "edit",
   insert_song_speed_point: "edit",
   apply_song_changes_at: "edit",
+  set_song_click_tempo_at: "edit",
   create_medley: "edit",
   set_songs_medley: "edit",
   set_song_region_info: "edit",

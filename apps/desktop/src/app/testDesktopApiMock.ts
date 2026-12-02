@@ -1418,6 +1418,7 @@ export const testDesktopApiMock = {
   applySongChangesAt: async () => clone(buildSnapshot()),
   getSongSectionsPreview: async () => [] as import("@libretracks/shared/models").StructureSectionSummary[],
   createMedley: async () => clone(buildSnapshot()),
+  setSongClickTempoAt: async () => clone(buildSnapshot()),
   listUnusedLibraryAssets: async () => [] as Array<{ filePath: string; sizeBytes: number }>,
   deleteUnusedLibraryAssets: async () => ({ deleted: 0, freedBytes: 0 }),
   setSongsMedley: async () => clone(buildSnapshot()),
