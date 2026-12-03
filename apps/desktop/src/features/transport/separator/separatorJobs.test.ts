@@ -67,6 +67,49 @@ describe("separación en segundo plano", () => {
     expect(item.errorKind).toBe("network");
     expect(useSeparatorJobs.getState().notice?.kind).toBe("error");
   });
+
+  it("«Detener» durante la subida la corta y, si el servidor ya la tenía, la cancela allí", async () => {
+    let resolveUpload: (response: Response) => void = () => {};
+    let uploadSignal: AbortSignal | undefined;
+    fetchMock.mockImplementationOnce((_url, init) => {
+      uploadSignal = (init as RequestInit).signal ?? undefined;
+      return new Promise<Response>((resolve) => {
+        resolveUpload = resolve;
+      });
+    });
+    fetchMock.mockResolvedValue(json({ ok: true }));
+    const id = useSeparatorJobs.getState().start(new Blob(["x"]), "a.mp3", "A", DEFAULT_SEPARATOR_PREFS);
+    await useSeparatorJobs.getState().cancel(id);
+    expect(uploadSignal?.aborted).toBe(true);
+    expect(useSeparatorJobs.getState().items[0].phase).toBe("canceled");
+    // El servidor contesta igual (la subida ya había llegado): se cancela allí
+    // y no empieza a seguirse.
+    resolveUpload(json({ id: "j9", status: "queued" }));
+    await vi.advanceTimersByTimeAsync(5000);
+    const urls = fetchMock.mock.calls.map(([url]) => String(url));
+    expect(urls.some((url) => url.endsWith("/jobs/j9/cancel"))).toBe(true);
+    expect(urls.some((url) => url.endsWith("/jobs/j9"))).toBe(false);
+    expect(useSeparatorJobs.getState().items[0].phase).toBe("canceled");
+    expect(useSeparatorJobs.getState().notice).toBeNull();
+  });
+
+  it("«Detener» mientras se separa deja de seguirla al momento y la cancela en el servidor", async () => {
+    fetchMock
+      .mockResolvedValueOnce(json({ id: "j1", status: "queued" }))
+      .mockResolvedValueOnce(json(job("running", 0.4)))
+      .mockResolvedValue(json(job("done", 1)));
+    const id = useSeparatorJobs.getState().start(new Blob(["x"]), "a.mp3", "A", DEFAULT_SEPARATOR_PREFS);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(useSeparatorJobs.getState().items[0].phase).toBe("processing");
+    await useSeparatorJobs.getState().cancel(id);
+    expect(useSeparatorJobs.getState().items[0].phase).toBe("canceled");
+    await vi.advanceTimersByTimeAsync(10000);
+    // Aunque el servidor dijera «done», no revive ni avisa.
+    expect(useSeparatorJobs.getState().items[0].phase).toBe("canceled");
+    expect(useSeparatorJobs.getState().notice).toBeNull();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/jobs/j1/cancel"))).toBe(true);
+    expect(localStorage.getItem("libretracks.separator.jobs")).not.toContain("j1");
+  });
 });
 
 describe("mezcla de la vista previa", () => {

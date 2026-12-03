@@ -61,6 +61,7 @@ export type WidgetType =
   | "countdownMarkerBars"
   | "countdownSongTime"
   | "videoBlackButton"
+  | "setlist"
   | "lyrics";
 
 export const ALL_WIDGET_TYPES: readonly WidgetType[] = [
@@ -109,6 +110,7 @@ export const ALL_WIDGET_TYPES: readonly WidgetType[] = [
   "countdownMarkerBars",
   "countdownSongTime",
   "videoBlackButton",
+  "setlist",
   "lyrics",
 ];
 
@@ -181,6 +183,9 @@ export type RemoteLayout = {
   placementMode?: LayoutPlacementMode;
   /** Tab strip height in rem, in [TAB_HEIGHT_MIN_REM, TAB_HEIGHT_MAX_REM]. */
   tabHeightRem?: number;
+  /** The Performance tab was offered once to an edited layout (so deleting
+   * it sticks). */
+  performanceTabOffered?: boolean;
 };
 
 export type LayoutPresetProfile = "standard" | "tablet" | "phone";
@@ -285,6 +290,7 @@ export function defaultLayout(profile: LayoutPresetProfile = "standard"): Remote
     name: getRemoteStrings().defaultTabMixer,
     widgets: [placement("mixer", 0, 0, LAYOUT_COLUMNS, 28)],
   };
+  const performance = performanceTab(profile);
   const tools: LayoutTab = {
     id: newTabId(),
     name: getRemoteStrings().defaultTabTools,
@@ -302,17 +308,47 @@ export function defaultLayout(profile: LayoutPresetProfile = "standard"): Remote
   };
   return {
     version: LAYOUT_VERSION,
-    tabs: [controls, mixer, tools],
+    tabs: [controls, mixer, tools, performance],
     activeTabId: controls.id,
     presetProfile: profile,
     placementMode: "free",
     tabHeightRem: DEFAULT_TAB_HEIGHT_REM,
+    performanceTabOffered: true,
   };
+}
+
+/**
+ * «Performance», como la vista del ordenador: la canción con sus secciones
+ * (un toque elige la siguiente), el setlist, los faders y los pads. En un
+ * teléfono, uno debajo de otro.
+ */
+export function performanceTab(profile: LayoutPresetProfile = "standard"): LayoutTab {
+  const phone = profile === "phone";
+  const widgets = phone
+    ? [
+        placement("timeline", 0, 0, LAYOUT_COLUMNS, 4),
+        placement("markerGrid", 0, 4, LAYOUT_COLUMNS, 10),
+        placement("transportButtons", 0, 14, LAYOUT_COLUMNS, 3),
+        placement("setlist", 0, 17, LAYOUT_COLUMNS, 12),
+        placement("mixerFaders", 0, 29, LAYOUT_COLUMNS, 26),
+        placement("pads", 0, 55, LAYOUT_COLUMNS, DEFAULT_PADS_WIDGET_HEIGHT),
+      ]
+    : [
+        // Same order as the phone's (the untouched-preset check compares it).
+        placement("timeline", 0, 0, 17, 7),
+        placement("markerGrid", 0, 7, 17, 12),
+        // The transport bar along the bottom, as in the computer's Performance.
+        placement("transportButtons", 0, 43, 17, 5),
+        placement("setlist", 17, 0, 7, 19),
+        placement("mixerFaders", 0, 19, 17, 24),
+        placement("pads", 17, 19, 7, DEFAULT_PADS_WIDGET_HEIGHT),
+      ];
+  return { id: newTabId(), name: getRemoteStrings().defaultTabPerformance, widgets };
 }
 
 /** Default tab names in every locale: a renamed tab means the user touched it. */
 const DEFAULT_TAB_NAMES = new Set([
-  "Controls", "Controles", "Mixer", "Tools", "Herramientas", "Main", "Principal",
+  "Controls", "Controles", "Mixer", "Tools", "Herramientas", "Main", "Principal", "Performance",
 ]);
 
 /** Controls tabs of earlier presets, which still count as untouched. */
@@ -338,7 +374,10 @@ const geometry = (layout: RemoteLayout) =>
  */
 export function isUntouchedPreset(stored: RemoteLayout): boolean {
   if (stored.customized === true) return false;
-  const fresh = defaultLayout("standard");
+  const current = defaultLayout("standard");
+  // Before the Performance tab (the last one) the preset was Controls, Mixer, Tools.
+  const fresh =
+    stored.tabs.length === current.tabs.length ? current : { ...current, tabs: current.tabs.slice(0, 3) };
   if (stored.tabs.length > fresh.tabs.length || stored.tabs.length === 0) return false;
   return stored.tabs.every((tab, index) => {
     if (!DEFAULT_TAB_NAMES.has(tab.name)) return false;
@@ -357,13 +396,24 @@ export function isUntouchedPreset(stored: RemoteLayout): boolean {
  * kind of device, or before the preset changed).
  */
 export function resolveStartupLayout(stored: RemoteLayout, profile: LayoutPresetProfile): RemoteLayout {
-  if (!isUntouchedPreset(stored)) return stored;
+  if (!isUntouchedPreset(stored)) return withPerformanceTab(stored, profile);
   const fresh = defaultLayout(profile);
   const same =
     stored.presetProfile === profile &&
     stored.tabs.length === fresh.tabs.length &&
     geometry(stored).join("/") === geometry(fresh).join("/");
   return same ? stored : { ...fresh, tabHeightRem: stored.tabHeightRem ?? fresh.tabHeightRem };
+}
+
+/**
+ * A layout someone edited gets the Performance tab once, after the others;
+ * if they delete it, it stays deleted.
+ */
+export function withPerformanceTab(stored: RemoteLayout, profile: LayoutPresetProfile): RemoteLayout {
+  if (stored.performanceTabOffered) return stored;
+  const hasSetlist = stored.tabs.some((tab) => tab.widgets.some((widget) => widget.type === "setlist"));
+  if (hasSetlist) return { ...stored, performanceTabOffered: true };
+  return { ...stored, tabs: [...stored.tabs, performanceTab(profile)], performanceTabOffered: true };
 }
 
 /**
@@ -718,7 +768,7 @@ export function normalizeLayout(raw: unknown): RemoteLayout {
   if (!raw || typeof raw !== "object") {
     return defaultLayout();
   }
-  const candidate = raw as { version?: unknown; tabs?: unknown; widgets?: unknown; activeTabId?: unknown; customized?: unknown; presetProfile?: unknown; placementMode?: unknown; tabHeightRem?: unknown };
+  const candidate = raw as { version?: unknown; tabs?: unknown; widgets?: unknown; activeTabId?: unknown; customized?: unknown; presetProfile?: unknown; placementMode?: unknown; tabHeightRem?: unknown; performanceTabOffered?: unknown };
   const placementMode: LayoutPlacementMode =
     candidate.placementMode === "push" ? "push" : "free";
   const tabHeightRem = clampTabHeight(candidate.tabHeightRem);
@@ -775,6 +825,7 @@ export function normalizeLayout(raw: unknown): RemoteLayout {
       candidate.presetProfile === "standard" ? "standard" : undefined,
     placementMode,
     tabHeightRem,
+    ...(candidate.performanceTabOffered === true ? { performanceTabOffered: true } : {}),
   };
 }
 

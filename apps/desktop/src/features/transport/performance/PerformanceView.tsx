@@ -20,6 +20,7 @@ import type { TempoLaneActions } from "../tempo/TempoLaneOverlay";
 import { MarkerPositionEditor } from "../timeline/MarkerPositionEditor";
 import { PerformanceLanes } from "./PerformanceLanes";
 import { PerformanceSetlist } from "./PerformanceSetlist";
+import { PerformanceTransportBar } from "./PerformanceTransportBar";
 import { PerformanceZoom, ZoomWindowBridge } from "./PerformanceZoom";
 import type { ZoomWindow } from "../setlist/OverviewZoom";
 import { snapPerformanceSeconds } from "./performanceSnap";
@@ -202,6 +203,7 @@ function PerformanceViewComponent({
               onCueSong={onCueSong}
               onPlaySong={onPlaySong}
               onSectionContextMenu={onSectionContextMenu}
+              singleTapJump
             />
           }
         >
@@ -230,6 +232,7 @@ function PerformanceViewComponent({
             onCueSong={onCueSong}
             onPlaySong={onPlaySong}
             onSectionContextMenu={onSectionContextMenu}
+            singleTapJump
           />
         </OverviewZoom>
       ) : (
@@ -382,6 +385,20 @@ function PerformanceViewComponent({
           <section className="lt-performance-panel is-pads">{pads}</section>
         </aside>
       )}
+      <PerformanceTransportBar
+        regions={regions}
+        region={shownRegion}
+        bpm={songBpm}
+        songKey={songKey}
+        performance={performance}
+        menus={menus}
+        editing={editing}
+        onToggleEditing={toggleEditing}
+        onCueSong={onCueSong}
+        runAction={runAction}
+        onSnapshotApplied={onSnapshotApplied}
+        compact={short}
+      />
       {short && sheet ? (
         <div className="lt-performance-sheet" role="dialog" aria-label={sheet === "setlist" ? t("performanceView.setlist.title") : t("performanceView.pads")}>
           <header className="lt-performance-sheet-head">

@@ -118,16 +118,17 @@ export class SeparatorClient {
     fileName: string,
     preset: SeparatorPreset,
     options: SeparatorJobOptions,
+    signal?: AbortSignal,
   ): Promise<{ id: string }> {
     const form = new FormData();
     form.append("file", file, fileName);
     form.append("preset", preset);
     form.append("options", JSON.stringify(options));
-    return this.request("/jobs", { method: "POST", body: form });
+    return this.request("/jobs", { method: "POST", body: form, signal });
   }
 
-  getJob(id: string): Promise<SeparatorJob> {
-    return this.request(`/jobs/${encodeURIComponent(id)}`);
+  getJob(id: string, signal?: AbortSignal): Promise<SeparatorJob> {
+    return this.request(`/jobs/${encodeURIComponent(id)}`, { signal });
   }
 
   cancelJob(id: string): Promise<unknown> {

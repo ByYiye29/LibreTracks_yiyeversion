@@ -158,3 +158,29 @@ fn song_info_sets_tempo_signature_and_key_of_a_song() {
     session.undo_action(&audio).expect("undo");
     assert_eq!(song_of(&session), before);
 }
+
+#[test]
+fn speed_points_go_down_as_much_as_the_original_tempo() {
+    let mut session = session_with(base_song(), vec![]);
+    let audio = AudioController::default();
+    let base_bpm = libretracks_core::effective_bpm_at(&song_of(&session), 8.0);
+    session.insert_song_speed_point(24.0, Some(base_bpm + 20.0), &audio).expect("insert");
+
+    // Desde el arranque de la canción (el tempo original) …
+    session
+        .set_song_speed_bpm(&SpeedPointRef { marker_id: None, region_id: Some("r2".into()) }, base_bpm - 20.0, &audio)
+        .expect("original −20");
+    let point = |session: &super::DesktopSession| {
+        song_of(session)
+            .tempo_markers
+            .iter()
+            .find(|marker| marker.source_bpm.is_some() && (marker.start_seconds - 24.0).abs() < 1e-6)
+            .map(|marker| marker.bpm)
+            .expect("punto")
+    };
+    close(point(&session), base_bpm, "el punto bajó 20 también");
+
+    // … y desde el tempo de la canción: sube 10, el punto sube 10.
+    session.set_song_region_tempo("r2", base_bpm - 10.0, &audio).expect("original +10");
+    close(point(&session), base_bpm + 10.0, "el punto subió 10 también");
+}

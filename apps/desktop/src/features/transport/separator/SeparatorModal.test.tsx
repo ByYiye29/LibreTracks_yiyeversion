@@ -72,4 +72,36 @@ describe("SeparatorModal", () => {
     await waitFor(() => expect(screen.getByText("transport.separator.errors.colabGone")).toBeTruthy());
     expect(fetchMock.mock.calls[0][0]).toBe("https://old-one.trycloudflare.com/api/v1/info");
   });
+
+  it("una canción que llega de YouTube abre ya elegida, prueba la conexión y solo se manda si conecta", async () => {
+    const { useSeparatorJobs } = await import("./separatorJobs");
+    const start = vi.fn(() => "sep-1");
+    useSeparatorJobs.setState({ start } as never);
+    localStorage.setItem("libretracks.separator", JSON.stringify({ url: "https://x.trycloudflare.com", token: "t" }));
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    useSeparatorStore.getState().showWith({ file: new Blob(["abc"]), fileName: "Canción [x].wav", title: "Canción" });
+    render(<SeparatorModal onImportPackage={() => {}} />);
+    expect(screen.getByText(/Canción \[x\]\.wav/)).toBeTruthy();
+    expect((screen.getByDisplayValue("Canción") as HTMLInputElement).value).toBe("Canción");
+    // Al abrir se prueba la conexión: falla, y «Separar» vuelve a probar antes de subir.
+    await waitFor(() => expect(screen.getByText("transport.separator.errors.colabGone")).toBeTruthy());
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    fireEvent.click(screen.getByText("transport.separator.start"));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(start).not.toHaveBeenCalled();
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ version: "2.1", device: "cuda", precision: "fp16", auth_required: true }), {
+        status: 200,
+      }),
+    );
+    fireEvent.click(screen.getByText("transport.separator.start"));
+    await waitFor(() => expect(start).toHaveBeenCalled());
+    expect(useSeparatorStore.getState().pending).toBeNull();
+  });
+
+  it("ofrece Colab y Kaggle", () => {
+    render(<SeparatorModal onImportPackage={() => {}} />);
+    expect(screen.getByText("transport.separator.openColab")).toBeTruthy();
+    expect(screen.getByText("transport.separator.openKaggle")).toBeTruthy();
+  });
 });

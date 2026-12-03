@@ -254,3 +254,42 @@ fn a_pitch_change_can_be_retuned_and_moved_within_its_song() {
     assert_eq!(update_pitch_change(&mut song, &id, Some(20), None), Err(SpeedEditError::SemitonesOutOfRange));
     assert_eq!(update_pitch_change(&mut song, "nope", Some(1), None), Err(SpeedEditError::MarkerNotFound));
 }
+
+#[test]
+fn speed_points_follow_the_original_tempo_by_the_same_amount() {
+    // Arranque a 120 y dos puntos creados: 140 y 100.
+    let mut song = song(120.0, vec![], vec![region("a", 0.0, 60.0, None)]);
+    insert_speed_marker(&mut song, 20.0, &ids).unwrap();
+    set_speed_bpm(&mut song, 20.0, 140.0, &ids).unwrap();
+    insert_speed_marker(&mut song, 40.0, &ids).unwrap();
+    set_speed_bpm(&mut song, 40.0, 100.0, &ids).unwrap();
+
+    // Bajar el original 20 BPM baja los dos puntos 20 BPM.
+    let previous = song.clone();
+    set_speed_bpm(&mut song, 0.0, 100.0, &ids).unwrap();
+    follow_original_tempo(&previous, &mut song, &ids).unwrap();
+    assert!(close(effective_bpm_at(&song, 0.0), 100.0));
+    assert!(close(marker(&song, 20.0).bpm, 120.0));
+    assert!(close(marker(&song, 40.0).bpm, 80.0));
+
+    // Un punto nuevo también queda ligado: subir el original 10 lo sube 10.
+    insert_speed_marker(&mut song, 50.0, &ids).unwrap();
+    set_speed_bpm(&mut song, 50.0, 90.0, &ids).unwrap();
+    let previous = song.clone();
+    set_speed_bpm(&mut song, 0.0, 110.0, &ids).unwrap();
+    follow_original_tempo(&previous, &mut song, &ids).unwrap();
+    assert!(close(marker(&song, 20.0).bpm, 130.0));
+    assert!(close(marker(&song, 40.0).bpm, 90.0));
+    assert!(close(marker(&song, 50.0).bpm, 100.0));
+}
+
+#[test]
+fn following_the_original_never_leaves_20_to_300_bpm() {
+    let mut song = song(120.0, vec![], vec![region("a", 0.0, 60.0, None)]);
+    insert_speed_marker(&mut song, 30.0, &ids).unwrap();
+    set_speed_bpm(&mut song, 30.0, 30.0, &ids).unwrap();
+    let previous = song.clone();
+    set_speed_bpm(&mut song, 0.0, 100.0, &ids).unwrap();
+    follow_original_tempo(&previous, &mut song, &ids).unwrap();
+    assert!(close(marker(&song, 30.0).bpm, 20.0));
+}

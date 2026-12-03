@@ -15,8 +15,7 @@ import {
   type YoutubeDownloadResult,
   type YoutubeProgress,
 } from "../desktopApi";
-import { readSeparatorPrefs } from "../separator/separatorFlow";
-import { useSeparatorJobs } from "../separator/separatorJobs";
+import { openSeparatorWith } from "../separator/separatorStore";
 
 export type YoutubePhase =
   | { kind: "idle" }
@@ -190,11 +189,11 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
   const separate = async (result: YoutubeDownloadResult) => {
     try {
       const bytes = await youtubeReadFile(result.path);
-      useSeparatorJobs
-        .getState()
-        .start(new Blob([bytes]), result.fileName, result.title, readSeparatorPrefs());
       setPhase({ kind: "idle" });
       close();
+      // A la ventana del separador, con la canción ya elegida: ahí se prueba
+      // la conexión (Colab o Kaggle) y se eligen las opciones.
+      openSeparatorWith({ file: new Blob([bytes]), fileName: result.fileName, title: result.title });
     } catch (cause) {
       setPhase({ kind: "error", message: String(cause) });
     }

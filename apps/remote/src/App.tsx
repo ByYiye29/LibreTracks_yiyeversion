@@ -4165,6 +4165,64 @@ function JumpToSongButtonWidget() {
   );
 }
 
+/**
+ * El setlist de Performance: número, nombre y «tono • BPM» de cada canción.
+ * Un toque la elige y salta a ella con el disparo y la transición
+ * configurados (como «Saltar a canción»); la que suena va resaltada.
+ */
+function SetlistWidget() {
+  const songView = useRemoteSyncStore((state) => state.songView);
+  const activeRegionId = useActiveRegionId();
+  const selectedRegionId = useRemoteUiStore((state) => state.selectedRegionId);
+  const setSelectedRegionId = useRemoteUiStore((state) => state.setSelectedRegionId);
+  const regions = songView?.regions ?? [];
+  return (
+    <div className="setlist-widget">
+      <div className="song-widget-head">
+        <span className="song-widget-title">{STRINGS.widgetSetlist}</span>
+      </div>
+      {regions.length === 0 ? (
+        <div className="song-widget-empty">{STRINGS.setlistEmpty}</div>
+      ) : (
+        <ol className="setlist-widget-list">
+          {regions.map((region, index) => {
+            const key = regionKeySummary(region);
+            const bpm = bpmForRegion(songView, region);
+            const details = [key, Number.isFinite(bpm) ? `${formatBpm(bpm)} BPM` : null].filter(Boolean).join(" • ");
+            const classes = [
+              "setlist-widget-song",
+              region.id === activeRegionId ? "is-playing" : "",
+              region.id === selectedRegionId ? "is-selected" : "",
+            ]
+              .filter(Boolean)
+              .join(" ");
+            return (
+              <li key={region.id}>
+                <button
+                  type="button"
+                  className={classes}
+                  aria-current={region.id === activeRegionId ? "true" : undefined}
+                  aria-label={STRINGS.setlistPlay.replace("{name}", region.name)}
+                  onClick={() => {
+                    setSelectedRegionId(region.id);
+                    scheduleRegionJumpFromStore(region.id);
+                  }}
+                >
+                  <span className="setlist-widget-index">{index + 1}</span>
+                  <span className="setlist-widget-text">
+                    <strong>{region.name}</strong>
+                    {details ? <span>{details}</span> : null}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </div>
+  );
+}
+
 /** The scrolling timeline (cinta) as a standalone widget. */
 function TimelineWidget() {
   const songView = useRemoteSyncStore((state) => state.songView);
@@ -4266,6 +4324,7 @@ const WIDGET_REGISTRY: Record<WidgetType, WidgetDefinition> = {
   deckSong: { labelKey: "widgetDeckSong", Component: SongSectionWidget, defaultW: 8, defaultH: 4 },
   deckRegion: { labelKey: "widgetDeckRegion", Component: RegionSectionWidget, defaultW: LAYOUT_COLUMNS, defaultH: 4 },
   jumpToSongButton: { labelKey: "widgetJumpToSong", Component: JumpToSongButtonWidget, defaultW: 6, defaultH: 4 },
+  setlist: { labelKey: "widgetSetlist", Component: SetlistWidget, defaultW: 8, defaultH: 18 },
   markerGrid: { labelKey: "widgetMarkers", Component: MarkerGrid, defaultW: LAYOUT_COLUMNS, defaultH: 12 },
   mixer: { labelKey: "widgetMixer", Component: MixerView, defaultW: LAYOUT_COLUMNS, defaultH: 28 },
   mixerSongFilter: { labelKey: "widgetMixerSongFilter", Component: MixerSongFilterWidget, defaultW: 8, defaultH: 4 },
@@ -4328,6 +4387,7 @@ const WIDGET_CATEGORY: Record<WidgetType, WidgetCategory> = {
   countdownSongTime: "live",
   songHeader: "songs",
   clipList: "songs",
+  setlist: "songs",
   lyrics: "songs",
   mixer: "mixer",
   mixerSongFilter: "mixer",
@@ -4397,6 +4457,7 @@ function widgetDefaultSize(type: WidgetType, canvasWidth: number): WidgetDefault
     case "mixerSongMaster": return { w: 24, h: 5 };
     case "mixerFaders": return { w: 24, h: 26 };
     case "songHeader": case "clipList": return { w: 24, h: 14 };
+    case "setlist": return { w: 24, h: 12 };
     case "lyrics": return { w: 24, h: 18 };
     case "pads": return { w: 24, h: DEFAULT_PADS_WIDGET_HEIGHT };
     case "metronomeSettings": return { w: 24, h: DEFAULT_METRONOME_WIDGET_HEIGHT };

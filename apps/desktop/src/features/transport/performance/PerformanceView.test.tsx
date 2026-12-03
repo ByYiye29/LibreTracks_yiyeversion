@@ -83,7 +83,8 @@ describe("Vista Performance", () => {
   it("«Tempo y tono» baja el mixer y muestra los carriles de tempo y tono", () => {
     const { container } = render(<PerformanceView {...props()} layoutClass="wide" />);
     expect(screen.queryByTestId("performance-lane-tempo")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /performanceView.tempoPitch/ }));
+    // El botón de las herramientas (el lápiz de la barra hace lo mismo).
+    fireEvent.click(screen.getAllByRole("button", { name: /performanceView.tempoPitch/ })[0]);
     expect(container.querySelector(".lt-performance-view.is-editing")).not.toBeNull();
     expect(screen.getByTestId("performance-lane-tempo")).toBeTruthy();
     expect(screen.getByTestId("performance-lane-pitch")).toBeTruthy();
@@ -228,5 +229,25 @@ describe("rejilla de los carriles de Performance", () => {
     expect(openCreateSectionKindMenu).toHaveBeenCalledWith(expected);
     expect(openCreateCueKindMenu).toHaveBeenCalledWith(expected);
     expect(expected).not.toBe(10.1);
+  });
+
+  it("la barra de abajo: anterior/siguiente, vamp, tiempo, BPM y tono de la canción", () => {
+    const onCueSong = vi.fn();
+    const onToggleVamp = vi.fn();
+    const base = props();
+    const performance = { ...base.performance, onToggleVamp };
+    render(
+      <PerformanceView {...base} performance={performance} onCueSong={onCueSong} selectedRegionId="song-1" layoutClass="wide" />,
+    );
+    const bar = screen.getByRole("toolbar", { name: "performanceView.transport.label" });
+    expect(bar.textContent).toContain("120");
+    expect(bar.textContent).toContain("G");
+    expect(bar.textContent).toContain("/ 01:00");
+    // Primera canción: no hay anterior; «siguiente» la prepara (parado).
+    expect((screen.getByRole("button", { name: "performanceView.transport.previous" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "performanceView.transport.next" }));
+    expect(onCueSong).toHaveBeenCalledWith("song-2");
+    fireEvent.click(screen.getByRole("button", { name: "performanceView.transport.vamp" }));
+    expect(onToggleVamp).toHaveBeenCalled();
   });
 });

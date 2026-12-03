@@ -9,7 +9,7 @@
  */
 import { create } from "zustand";
 
-import { SeparatorClient, type SeparatorJob } from "./separatorClient";
+import { SeparatorClient, SeparatorError, type SeparatorJob } from "./separatorClient";
 import {
   errorMessage,
   separatorErrorKind,
@@ -102,6 +102,33 @@ function restore(): BackgroundSeparation[] {
   }
 }
 
+/** Lo que está en vuelo de cada separación (subida y sondeo): «Detener» lo
+ * corta al momento. */
+const controllers = new Map<string, AbortController>();
+
+function abortLocal(localId: string) {
+  controllers.get(localId)?.abort();
+  controllers.delete(localId);
+}
+
+/** Pide al separador que pare el trabajo; reintenta si la red falla. */
+async function cancelOnServer(url: string, token: string, jobId: string) {
+  const client = new SeparatorClient(url, token || undefined);
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    try {
+      await client.cancelJob(jobId);
+      return;
+    } catch (error) {
+      // 404/409: el trabajo ya no existe o ya terminó; nada que parar.
+      if (error instanceof SeparatorError && error.status >= 400) return;
+      await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1)));
+    }
+  }
+}
+
+const isCanceled = (get: Get, localId: string) =>
+  get().items.find((candidate) => candidate.localId === localId)?.phase === "canceled";
+
 let counter = 0;
 const newLocalId = () => `sep-${Date.now().toString(36)}-${(counter += 1)}`;
 
@@ -141,18 +168,16 @@ export const useSeparatorJobs = create<SeparatorJobsState>((set, get) => {
       return localId;
     },
 
+    // «Detener» para todo de verdad y al momento: corta la subida en curso,
+    // deja de seguir el trabajo y le pide al separador que lo pare (si la
+    // subida ya había llegado, ese trabajo también se cancela al crearse).
     cancel: async (localId) => {
       const item = get().items.find((candidate) => candidate.localId === localId);
       if (!item) return;
-      if (!item.jobId) {
-        patch(localId, { phase: "canceled" });
-        return;
-      }
-      try {
-        await new SeparatorClient(item.url, item.token || undefined).cancelJob(item.jobId);
-      } catch {
-        // el sondeo mostrará el estado real
-      }
+      abortLocal(localId);
+      patch(localId, { phase: "canceled" });
+      if (get().previewId === localId) set({ previewId: null });
+      if (item.jobId) await cancelOnServer(item.url, item.token, item.jobId);
     },
 
     dismiss: (localId) => {
@@ -182,14 +207,25 @@ async function upload(localId: string, file: Blob, fileName: string, prefs: Sepa
   const item = get().items.find((candidate) => candidate.localId === localId);
   if (!item) return;
   const client = new SeparatorClient(prefs.url, prefs.token || undefined);
+  const controller = new AbortController();
+  controllers.set(localId, controller);
   try {
-    const created = await client.createJob(file, fileName, prefs.preset, {
-      mode: prefs.mode,
-      names: prefs.names,
-      title: item.title,
-    });
+    const created = await client.createJob(
+      file,
+      fileName,
+      prefs.preset,
+      { mode: prefs.mode, names: prefs.names, title: item.title },
+      controller.signal,
+    );
+    if (isCanceled(get, localId) || controller.signal.aborted) {
+      // Se detuvo justo cuando el servidor ya lo tenía: pararlo allí también.
+      void cancelOnServer(prefs.url, prefs.token, created.id);
+      return;
+    }
     patch(localId, { jobId: created.id, phase: "processing" });
   } catch (error) {
+    if (isCanceled(get, localId) || controller.signal.aborted) return;
+    controllers.delete(localId);
     fail(localId, error, patch, get);
     return;
   }
@@ -199,14 +235,23 @@ async function upload(localId: string, file: Blob, fileName: string, prefs: Sepa
 /** Sigue un trabajo hasta que termina, aunque no haya ninguna ventana abierta. */
 async function follow(localId: string, patch: Patch, get: Get) {
   let failures = 0;
+  const controller = controllers.get(localId) ?? new AbortController();
+  controllers.set(localId, controller);
+  const stillFollowing = () => {
+    const current = get().items.find((candidate) => candidate.localId === localId);
+    return Boolean(current && current.phase === "processing" && !controller.signal.aborted);
+  };
   for (;;) {
     const item = get().items.find((candidate) => candidate.localId === localId);
-    if (!item || !item.jobId || item.phase !== "processing") return;
+    if (!item || !item.jobId || !stillFollowing()) return;
     const client = new SeparatorClient(item.url, item.token || undefined);
     try {
-      const job = await client.getJob(item.jobId);
+      const job = await client.getJob(item.jobId, controller.signal);
+      // Detenida mientras llegaba la respuesta: no la revive.
+      if (!stillFollowing()) return;
       failures = 0;
       if (job.status === "done") {
+        controllers.delete(localId);
         patch(localId, { job, phase: "ready" });
         notify(localId, item.title, "ready");
         return;
@@ -222,6 +267,7 @@ async function follow(localId: string, patch: Patch, get: Get) {
       }
       patch(localId, { job });
     } catch (error) {
+      if (!stillFollowing()) return;
       // Un corte puntual (Colab, wifi) no tira la separación: se reintenta,
       // pero no para siempre.
       failures += 1;

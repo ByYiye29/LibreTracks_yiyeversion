@@ -25,6 +25,7 @@ vi.mock("react-i18next", () => ({
 
 import { looksLikeYoutubeUrl, openYoutubeDownload, useYoutubeStore, YoutubeModal } from "./YoutubeModal";
 import { useSeparatorJobs } from "../separator/separatorJobs";
+import { useSeparatorStore } from "../separator/separatorStore";
 
 afterEach(() => {
   cleanup();
@@ -62,7 +63,7 @@ describe("descargar audio de YouTube", () => {
     expect(library.mergeLibraryAssets).toHaveBeenCalled();
   });
 
-  it("«Separar en pistas» la manda al separador en segundo plano", async () => {
+  it("«Separar en pistas» abre la ventana del separador con la canción, sin mandarla aún", async () => {
     const start = vi.fn((_file: Blob, _fileName: string, _title: string, _prefs: unknown) => "sep-1");
     useSeparatorJobs.setState({ start } as never);
     render(<YoutubeModal library={{ mergeLibraryAssets: vi.fn(), refreshLibraryState: vi.fn() }} />);
@@ -73,9 +74,12 @@ describe("descargar audio de YouTube", () => {
     fireEvent.click(screen.getByText("youtube.download"));
     await screen.findByText("youtube.done");
     fireEvent.click(screen.getByText("youtube.separate"));
-    await waitFor(() => expect(start).toHaveBeenCalled());
-    expect(start.mock.calls[0][2]).toBe("Grande es tu fidelidad");
+    await waitFor(() => expect(useSeparatorStore.getState().open).toBe(true));
+    expect(useSeparatorStore.getState().pending?.title).toBe("Grande es tu fidelidad");
+    // Primero se prueba la conexión allí: todavía no se ha subido nada.
+    expect(start).not.toHaveBeenCalled();
     expect(useYoutubeStore.getState().open).toBe(false);
+    act(() => useSeparatorStore.getState().close());
   });
 
   it("al terminar pregunta en qué carpeta guardarla y la copia allí", async () => {

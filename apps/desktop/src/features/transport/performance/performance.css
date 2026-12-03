@@ -21,6 +21,7 @@
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--lt-performance-side-width);
+  grid-template-rows: minmax(0, 1fr) auto;
   gap: var(--lt-setlist-gap);
   padding: clamp(0.4rem, 0.8vw, 0.75rem);
   overflow: hidden;
@@ -522,4 +523,111 @@
 .lt-performance-tool:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+/* Barra de transporte de abajo, como la de Playback. */
+.lt-performance-transport {
+  grid-column: 1 / -1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.4rem 0.5rem;
+  border-radius: 0.6rem;
+  background: var(--lt-setlist-surface);
+  overflow-x: auto;
+}
+
+.lt-performance-transport-main,
+.lt-performance-transport-side {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.lt-performance-transport-main {
+  flex: 1 1 auto;
+  max-width: 34rem;
+}
+
+.lt-performance-transport-button,
+.lt-performance-transport-readout {
+  flex: 0 0 auto;
+  min-width: 2.75rem;
+  height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  padding: 0 0.6rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--lt-setlist-surface-raised);
+  color: var(--lt-setlist-text);
+  font: inherit;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.lt-performance-transport-button {
+  cursor: pointer;
+}
+
+.lt-performance-transport-button.is-wide {
+  flex: 1 1 0;
+  min-width: 3.25rem;
+}
+
+.lt-performance-transport-button .material-symbols-outlined {
+  font-size: 1.6rem;
+}
+
+.lt-performance-transport-button.is-play {
+  background: var(--lt-setlist-text);
+  color: var(--lt-setlist-bg);
+}
+
+.lt-performance-transport-button.is-active {
+  background: rgb(var(--lt-accent-rgb) / 0.22);
+  color: rgb(var(--lt-accent-rgb));
+}
+
+.lt-performance-transport-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.lt-performance-transport-readout.is-time {
+  flex-direction: column;
+  gap: 0;
+  min-width: 4.6rem;
+  font-size: 0.85rem;
+  line-height: 1.15;
+}
+
+.lt-performance-transport-total {
+  color: var(--lt-setlist-text-muted);
+}
+
+/* Teléfono: una sola fila más baja (desliza si no cabe). */
+.lt-performance-transport.is-compact {
+  gap: 0.3rem;
+  padding: 0.25rem;
+}
+
+.lt-performance-transport.is-compact .lt-performance-transport-main,
+.lt-performance-transport.is-compact .lt-performance-transport-side {
+  gap: 0.25rem;
+}
+
+.lt-performance-transport.is-compact .lt-performance-transport-button,
+.lt-performance-transport.is-compact .lt-performance-transport-readout {
+  min-width: 2.3rem;
+  height: 2.3rem;
+  padding: 0 0.35rem;
+}
+
+.lt-performance-transport.is-compact .lt-performance-transport-button .material-symbols-outlined {
+  font-size: 1.3rem;
 }

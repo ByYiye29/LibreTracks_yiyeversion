@@ -132,6 +132,15 @@ describe("SongMap gestures", () => {
     expect(props.onMarkerAction).toHaveBeenCalledWith(markers[1]);
   });
 
+  it("Performance: while playing, one click schedules the jump (no double click)", () => {
+    useTransportStore.setState({ playback: { playbackState: "playing" } as never });
+    const props = mapProps({ singleTapJump: true });
+    const { container } = render(<SongMap {...props} />);
+    fireEvent.click(block(container, "Coro"));
+    expect(props.onMarkerAction).toHaveBeenCalledOnce();
+    expect(props.onMarkerAction).toHaveBeenCalledWith(markers[1]);
+  });
+
   it("a click on the pending block cancels the jump", () => {
     const props = mapProps({ pendingMarkerId: "Coro" });
     const { container } = render(<SongMap {...props} />);

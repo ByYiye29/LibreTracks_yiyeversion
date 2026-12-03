@@ -246,6 +246,49 @@ pub fn set_speed_bpm(
     retarget_describing_markers(song, &region.id, &recorded)
 }
 
+/// Los puntos de velocidad van ligados al tempo original de su canción: si el
+/// arranque de una canción pasa a sonar `delta` BPM más rápido o más lento
+/// (de `previous` a `song`), cada punto de velocidad de dentro sube o baja
+/// exactamente lo mismo (sin salir de 20–300 BPM). Los puntos creados después
+/// también siguen la regla, porque se aplica en cada cambio del original.
+/// Las marcas que solo describen la grabación no se tocan: siguen a la
+/// velocidad que suena, como siempre.
+pub fn follow_original_tempo(
+    previous: &Song,
+    song: &mut Song,
+    new_id: &dyn Fn(&str) -> String,
+) -> Result<(), SpeedEditError> {
+    let regions: Vec<SongRegion> = song.regions.clone();
+    for region in regions {
+        let Some(before) = previous.regions.iter().find(|candidate| candidate.id == region.id) else {
+            continue;
+        };
+        let delta = effective_bpm_at(song, region.start_seconds) - effective_bpm_at(previous, before.start_seconds);
+        if !delta.is_finite() || delta.abs() < 1e-6 {
+            continue;
+        }
+        let points: Vec<(f64, f64)> = previous
+            .tempo_markers
+            .iter()
+            .filter(|marker| marker.source_bpm.is_some() && in_region(before, marker.start_seconds))
+            .map(|marker| (marker.start_seconds, marker.bpm))
+            .collect();
+        for (at, bpm) in points {
+            let target = (bpm + delta).clamp(MIN_TEMPO_BPM, MAX_TEMPO_BPM);
+            let current = song
+                .tempo_markers
+                .iter()
+                .find(|marker| (marker.start_seconds - at).abs() < EPS)
+                .map(|marker| marker.bpm);
+            if current.is_some_and(|value| (value - target).abs() < 1e-6) {
+                continue;
+            }
+            set_speed_bpm(song, at, target, new_id)?;
+        }
+    }
+    Ok(())
+}
+
 /// Quita el cambio de velocidad de una marca: vuelve a describir la
 /// grabación y el audio sigue al ritmo que traía. Su tempo grabado se
 /// conserva (su `bpm` se recoloca como el de cualquier marca descriptiva).

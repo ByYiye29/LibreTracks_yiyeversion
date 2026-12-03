@@ -114,6 +114,9 @@ impl DesktopSession {
         let source = source_position(&song, point)?;
         tempo_automation::set_speed_bpm(&mut song, source, bpm, &new_marker_id)
             .map_err(speed_error)?;
+        // El arranque es el tempo original: los puntos de la canción lo siguen.
+        tempo_automation::follow_original_tempo(&previous_song, &mut song, &new_marker_id)
+            .map_err(speed_error)?;
         self.commit_speed_edit(&previous_song, song, audio)
     }
 

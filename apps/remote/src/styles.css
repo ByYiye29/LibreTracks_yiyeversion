@@ -6836,3 +6836,78 @@ button {
   background: rgb(255 180 84 / 0.16);
   color: #ffb454;
 }
+
+/* Setlist (pestaña Performance): un toque elige la canción y salta a ella. */
+.setlist-widget {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.setlist-widget-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.setlist-widget-song {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.4rem 0.6rem;
+  border: 0;
+  border-bottom: 1px solid var(--outline);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.setlist-widget-song.is-selected {
+  background: var(--panel-2);
+}
+
+.setlist-widget-song.is-playing {
+  background: var(--accent-soft);
+}
+
+.setlist-widget-index {
+  flex: 0 0 1.7rem;
+  height: 1.7rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.35rem;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.setlist-widget-song.is-playing .setlist-widget-index {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.setlist-widget-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.setlist-widget-text strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.setlist-widget-text span {
+  color: var(--muted);
+  font-size: 0.8rem;
+}

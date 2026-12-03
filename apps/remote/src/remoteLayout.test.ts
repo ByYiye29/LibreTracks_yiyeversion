@@ -42,7 +42,16 @@ describe("remoteLayout", () => {
 
   it("default layout includes controls, mixer and performance tools", () => {
     const layout = defaultLayout();
-    expect(layout.tabs.map((t) => t.name)).toEqual(["Controls", "Mixer", "Tools"]);
+    expect(layout.tabs.map((t) => t.name)).toEqual(["Controls", "Mixer", "Tools", "Performance"]);
+    // Performance, como la vista del ordenador: canción y secciones, setlist, faders y pads.
+    expect(layout.tabs[3].widgets.map((widget) => widget.type)).toEqual([
+      "timeline",
+      "markerGrid",
+      "transportButtons",
+      "setlist",
+      "mixerFaders",
+      "pads",
+    ]);
     expect(layout.tabs[2].widgets.map((widget) => widget.type)).toEqual([
       "metronomeSettings",
       "voiceGuideSettings",
@@ -782,6 +791,28 @@ describe("computeFoldRow", () => {
 });
 
 describe("resolveStartupLayout", () => {
+  it("an untouched preset from before Performance gets the Performance tab", () => {
+    const old = defaultLayout("phone");
+    old.tabs = old.tabs.slice(0, 3);
+    delete old.performanceTabOffered;
+    expect(isUntouchedPreset(old)).toBe(true);
+    const resolved = resolveStartupLayout(old, "phone");
+    expect(resolved.tabs.map((tab) => tab.name)).toEqual(["Controls", "Mixer", "Tools", "Performance"]);
+  });
+
+  it("an edited layout gets the Performance tab once; deleted, it stays deleted", () => {
+    const edited = { ...defaultLayout("standard"), customized: true };
+    edited.tabs = edited.tabs.slice(0, 2);
+    delete edited.performanceTabOffered;
+    const resolved = resolveStartupLayout(edited, "phone");
+    expect(resolved.tabs.map((tab) => tab.name)).toEqual(["Controls", "Mixer", "Performance"]);
+    expect(resolved.performanceTabOffered).toBe(true);
+    const without = { ...resolved, tabs: resolved.tabs.slice(0, 2) };
+    expect(resolveStartupLayout(without, "phone")).toBe(without);
+    // Survives a save and reload.
+    expect(normalizeLayout(JSON.parse(JSON.stringify(without))).performanceTabOffered).toBe(true);
+  });
+
   it("never stacks one preset widget over another", () => {
     for (const profile of ["standard", "tablet", "phone"] as const) {
       for (const tab of defaultLayout(profile).tabs) {

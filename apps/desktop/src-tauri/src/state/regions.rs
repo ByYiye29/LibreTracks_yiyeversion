@@ -918,7 +918,8 @@ impl DesktopSession {
     /// cambiar el tono. Si el warp estaba apagado lo enciende en el mismo paso,
     /// con el tempo actual como BPM original (el audio suena hoy a ese tempo),
     /// así un solo cambio = un solo deshacer. Las marcas de tempo de dentro se
-    /// escalan juntas (`scale_region_tempo`).
+    /// escalan juntas (`scale_region_tempo`); los puntos de velocidad suben o bajan
+    /// lo mismo que el original (`follow_original_tempo`).
     pub fn set_song_region_tempo(
         &mut self,
         region_id: &str,
@@ -971,6 +972,14 @@ impl DesktopSession {
         let warp_enabled = has_speed_points
             || !(auto_warp && region.transpose_semitones == 0 && bpm == source_bpm);
         scale_region_tempo(&mut song, region_id, bpm)?;
+        // Los puntos de velocidad suben o bajan lo mismo que el original
+        // (no en proporción).
+        libretracks_core::tempo_automation::follow_original_tempo(
+            &previous_song,
+            &mut song,
+            &super::tempo_automation::new_marker_id,
+        )
+        .map_err(super::tempo_automation::speed_error)?;
         if let Some(region) = song
             .regions
             .iter_mut()
@@ -1789,6 +1798,12 @@ impl DesktopSession {
             .ok_or(DesktopError::NoSongLoaded)?;
         let previous_song = song.clone();
         song.bpm = bpm;
+        libretracks_core::tempo_automation::follow_original_tempo(
+            &previous_song,
+            &mut song,
+            &super::tempo_automation::new_marker_id,
+        )
+        .map_err(super::tempo_automation::speed_error)?;
         realign_regions_after_warp_tempo_change(&previous_song, &mut song);
 
         let impact = if song_has_active_warp(&song) {

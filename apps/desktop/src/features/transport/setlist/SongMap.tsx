@@ -58,6 +58,9 @@ type SongMapProps = Pick<
     /** What to draw: the blocks (inside the band's zoom layer), the buttons
      * (outside it, so they do not slide) or both. */
     part?: "all" | "blocks" | "actions";
+    /** Performance: one tap picks the section even while playing (it jumps
+     * with the configured jump mode); the Setlist keeps the double tap. */
+    singleTapJump?: boolean;
   };
 
 const VAMP_MATCH_SECONDS = 0.05;
@@ -86,6 +89,7 @@ function SongMapComponent({
   showBarRuler = false,
   arrangementPicker,
   part = "all",
+  singleTapJump = false,
 }: SongMapProps) {
   const { canControl, canEdit, canUseFiles } = useNetworkPermissions();
   const { t } = useTranslation();
@@ -155,7 +159,7 @@ function SongMapComponent({
       return;
     }
     const playing = useTransportStore.getState().playback?.playbackState === "playing";
-    if (playing && !doubleClick && block.id !== pendingBlockId) return;
+    if (playing && !doubleClick && !singleTapJump && block.id !== pendingBlockId) return;
     jumpToSongMapBlock(block, {
       region,
       pendingBlockId,
@@ -230,6 +234,7 @@ function SongMapComponent({
               title={block.label}
               onClick={() => activate(block)}
               onDoubleClick={() => {
+                if (singleTapJump) return;
                 if (useTransportStore.getState().playback?.playbackState === "playing") {
                   activate(block, true);
                 }

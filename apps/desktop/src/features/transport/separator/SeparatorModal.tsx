@@ -26,6 +26,10 @@ import { useSeparatorStore } from "./separatorStore";
 export const SEPARATOR_COLAB_URL =
   "https://colab.research.google.com/github/ByYiye29/separador_secuencias_xyiye/blob/main/colab/Separador_Colab.ipynb";
 
+/** El mismo cuaderno abierto en Kaggle (GPU gratis unas 30 h por semana). */
+export const SEPARATOR_KAGGLE_URL =
+  "https://www.kaggle.com/kernels/welcome?src=https://github.com/ByYiye29/separador_secuencias_xyiye/blob/main/colab/Separador_Colab.ipynb";
+
 
 type Phase = { kind: "setup"; notice: string | null };
 
@@ -73,8 +77,12 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const [prefs, setPrefs] = useState<SeparatorPrefs>(() => readSeparatorPrefs());
   const [address, setAddress] = useState(prefs.url);
-  const [file, setFile] = useState<File | null>(null);
-  const [title, setTitle] = useState("");
+  // La canción que llega de fuera (YouTube…) ya viene elegida.
+  const [initialSong] = useState(() => useSeparatorStore.getState().takePending());
+  const [file, setFile] = useState<{ blob: Blob; name: string } | null>(() =>
+    initialSong ? { blob: initialSong.file, name: initialSong.fileName } : null,
+  );
+  const [title, setTitle] = useState(initialSong?.title ?? "");
   const [phase] = useState<Phase>({ kind: "setup", notice: null });
   const [connection, setConnection] = useState<Connection>({ state: "idle" });
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -115,29 +123,33 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
     return t(`transport.separator.errors.${kind}`, { url });
   }
 
-  async function testConnection(target: { url: string; token: string } = prefs) {
+  async function testConnection(target: { url: string; token: string } = prefs): Promise<boolean> {
     setConnection({ state: "testing" });
     try {
       const info = await new SeparatorClient(target.url, target.token || undefined).info();
       if (alive.current) setConnection({ state: "ok", info });
+      return true;
     } catch (error) {
       if (alive.current) setConnection({ state: "fail", message: describeError(error, target.url) });
+      return false;
     }
   }
 
-  // Si ya había un separador guardado, comprobarlo al abrir: así se ve al
-  // momento si sigue encendido (o si la sesión de Colab terminó).
+  // Probar la conexión al abrir: así se ve al momento si el separador sigue
+  // encendido (o si la sesión de Colab o Kaggle terminó).
   useEffect(() => {
-    if (prefs.url !== DEFAULT_SEPARATOR_URL || prefs.token) void testConnection();
+    if (initialSong || prefs.url !== DEFAULT_SEPARATOR_URL || prefs.token) void testConnection();
     // solo al abrir la ventana
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /** La separación sigue en segundo plano: la ventana se cierra y se puede
-   * seguir usando LibreTracks; un aviso dice cuándo está lista. */
-  function start() {
+   * seguir usando LibreTracks; un aviso dice cuándo está lista. Antes se
+   * comprueba la conexión: sin separador no se sube nada. */
+  async function start() {
     if (!file) return;
-    useSeparatorJobs.getState().start(file, file.name, title.trim() || titleFromFileName(file.name), prefs);
+    if (connection.state !== "ok" && !(await testConnection())) return;
+    useSeparatorJobs.getState().start(file.blob, file.name, title.trim() || titleFromFileName(file.name), prefs);
     onClose();
   }
 
@@ -167,6 +179,8 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
               <legend className="lt-settings-field-label">{t("transport.separator.server")}</legend>
               <p className="lt-render-hint">
                 {t("transport.separator.colabHint")}{" "}
+              </p>
+              <div className="lt-render-track-tools">
                 <button
                   type="button"
                   className="lt-secondary-button"
@@ -174,7 +188,15 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
                 >
                   {t("transport.separator.openColab")}
                 </button>
-              </p>
+                <button
+                  type="button"
+                  className="lt-secondary-button"
+                  onClick={() => void openUrl(SEPARATOR_KAGGLE_URL).catch(() => undefined)}
+                >
+                  {t("transport.separator.openKaggle")}
+                </button>
+              </div>
+              <p className="lt-render-hint">{t("transport.separator.kaggleHint")}</p>
               <div className="lt-render-grid">
                 <label className="lt-settings-field">
                   <span className="lt-settings-field-label">{t("transport.separator.address")}</span>
@@ -239,7 +261,7 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
                 hidden
                 onChange={(event) => {
                   const picked = event.target.files?.[0] ?? null;
-                  setFile(picked);
+                  setFile(picked ? { blob: picked, name: picked.name } : null);
                   if (picked) setTitle(titleFromFileName(picked.name));
                 }}
               />
@@ -249,7 +271,7 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
                 </button>
                 <span className="lt-render-hint">
                   {file
-                    ? `${file.name} · ${(file.size / 1048576).toFixed(1)} MB`
+                    ? `${file.name} · ${(file.blob.size / 1048576).toFixed(1)} MB`
                     : t("transport.separator.noFile")}
                 </span>
               </div>
@@ -312,7 +334,12 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
               <button type="button" className="lt-secondary-button" onClick={onClose}>
                 {t("transport.separator.cancel")}
               </button>
-              <button type="button" className="is-primary" disabled={!file} onClick={() => start()}>
+              <button
+                type="button"
+                className="is-primary"
+                disabled={!file || connection.state === "testing"}
+                onClick={() => void start()}
+              >
                 {t("transport.separator.start")}
               </button>
             </>

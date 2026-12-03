@@ -489,7 +489,7 @@ describe("layout editor", () => {
 
     // The default has controls, mixer and performance tools.
     const initial = screen.getAllByRole("tab").length;
-    expect(initial).toBe(3);
+    expect(initial).toBe(4);
 
     fireEvent.click(screen.getByRole("button", { name: /\+ (tab|pestaña)/i }));
 
@@ -506,9 +506,9 @@ describe("layout editor", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: /edit layout|editar layout/i }));
 
-    // Default order (before any persistence): Controls, Mixer, Tools (the test browser is in English).
+    // Default order (before any persistence): Controls, Mixer, Tools, Performance (the test browser is in English).
     const names = () => screen.getAllByRole("tab").map((el) => el.textContent);
-    expect(names()).toEqual(["Controls", "Mixer", "Tools"]);
+    expect(names()).toEqual(["Controls", "Mixer", "Tools", "Performance"]);
 
     // Move the second tab (Mixer) left; index 0's move-left is disabled.
     const moveLeft = screen.getAllByRole("button", {
@@ -517,7 +517,7 @@ describe("layout editor", () => {
     fireEvent.click(moveLeft[1]);
 
     // Order swapped in the UI and persisted.
-    expect(names()).toEqual(["Mixer", "Controls", "Tools"]);
+    expect(names()).toEqual(["Mixer", "Controls", "Tools", "Performance"]);
     const stored = JSON.parse(
       window.localStorage.getItem("libretracks.remote.layout") ?? "{}",
     );
@@ -525,6 +525,7 @@ describe("layout editor", () => {
       "Mixer",
       "Controls",
       "Tools",
+      "Performance",
     ]);
   });
 });
