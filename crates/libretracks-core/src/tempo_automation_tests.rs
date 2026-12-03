@@ -256,7 +256,7 @@ fn a_pitch_change_can_be_retuned_and_moved_within_its_song() {
 }
 
 #[test]
-fn speed_points_follow_the_original_tempo_by_the_same_amount() {
+fn speed_points_follow_the_original_tempo_in_proportion() {
     // Arranque a 120 y dos puntos creados: 140 y 100.
     let mut song = song(120.0, vec![], vec![region("a", 0.0, 60.0, None)]);
     insert_speed_marker(&mut song, 20.0, &ids).unwrap();
@@ -264,32 +264,32 @@ fn speed_points_follow_the_original_tempo_by_the_same_amount() {
     insert_speed_marker(&mut song, 40.0, &ids).unwrap();
     set_speed_bpm(&mut song, 40.0, 100.0, &ids).unwrap();
 
-    // Bajar el original 20 BPM baja los dos puntos 20 BPM.
+    // Bajar el original de 120 a 90 (−25 %) baja los dos puntos un 25 %.
     let previous = song.clone();
-    set_speed_bpm(&mut song, 0.0, 100.0, &ids).unwrap();
+    set_speed_bpm(&mut song, 0.0, 90.0, &ids).unwrap();
     follow_original_tempo(&previous, &mut song, &ids).unwrap();
-    assert!(close(effective_bpm_at(&song, 0.0), 100.0));
-    assert!(close(marker(&song, 20.0).bpm, 120.0));
-    assert!(close(marker(&song, 40.0).bpm, 80.0));
+    assert!(close(effective_bpm_at(&song, 0.0), 90.0));
+    assert!(close(marker(&song, 20.0).bpm, 105.0));
+    assert!(close(marker(&song, 40.0).bpm, 75.0));
 
-    // Un punto nuevo también queda ligado: subir el original 10 lo sube 10.
+    // Un punto nuevo también queda ligado: de 90 a 108 (+20 %) lo sube un 20 %.
     insert_speed_marker(&mut song, 50.0, &ids).unwrap();
-    set_speed_bpm(&mut song, 50.0, 90.0, &ids).unwrap();
+    set_speed_bpm(&mut song, 50.0, 80.0, &ids).unwrap();
     let previous = song.clone();
-    set_speed_bpm(&mut song, 0.0, 110.0, &ids).unwrap();
+    set_speed_bpm(&mut song, 0.0, 108.0, &ids).unwrap();
     follow_original_tempo(&previous, &mut song, &ids).unwrap();
-    assert!(close(marker(&song, 20.0).bpm, 130.0));
+    assert!(close(marker(&song, 20.0).bpm, 126.0));
     assert!(close(marker(&song, 40.0).bpm, 90.0));
-    assert!(close(marker(&song, 50.0).bpm, 100.0));
+    assert!(close(marker(&song, 50.0).bpm, 96.0));
 }
 
 #[test]
 fn following_the_original_never_leaves_20_to_300_bpm() {
     let mut song = song(120.0, vec![], vec![region("a", 0.0, 60.0, None)]);
     insert_speed_marker(&mut song, 30.0, &ids).unwrap();
-    set_speed_bpm(&mut song, 30.0, 30.0, &ids).unwrap();
+    set_speed_bpm(&mut song, 30.0, 25.0, &ids).unwrap();
     let previous = song.clone();
-    set_speed_bpm(&mut song, 0.0, 100.0, &ids).unwrap();
+    set_speed_bpm(&mut song, 0.0, 60.0, &ids).unwrap();
     follow_original_tempo(&previous, &mut song, &ids).unwrap();
     assert!(close(marker(&song, 30.0).bpm, 20.0));
 }

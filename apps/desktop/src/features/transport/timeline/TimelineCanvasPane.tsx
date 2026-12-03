@@ -13,6 +13,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 
+import { PinnedLaneCanvas } from "../tracks/pinnedLaneCanvas";
 import { TimelineRulerCanvas, TimelineTrackCanvas } from "./CanvasTimeline";
 import type { TimelineNavigationScheme } from "../Renderer/InputManager";
 import type {
@@ -1280,7 +1281,7 @@ export function TimelineCanvasPane({
                 return (
                   <div
                     key={track.id}
-                    className="lt-track-lane-row"
+                    className="lt-track-lane-row is-pinned"
                     data-track-id={track.id}
                     style={{ height: rowHeight, ...pinnedLaneStyle(trackLayout.topOf(track.id) ?? 0) }}
                   >
@@ -1288,6 +1289,7 @@ export function TimelineCanvasPane({
                       className="lt-track-lane is-tempo"
                       style={{ height: rowHeight, position: "relative" }}
                     >
+                      <PinnedLaneCanvas trackId={track.id} />
                       {song && tempoLaneActions ? (
                         <TempoLaneOverlay
                           song={song}
@@ -1309,7 +1311,7 @@ export function TimelineCanvasPane({
                 return (
                   <div
                     key={track.id}
-                    className="lt-track-lane-row"
+                    className="lt-track-lane-row is-pinned"
                     data-track-id={track.id}
                     style={{ height: rowHeight, ...pinnedLaneStyle(trackLayout.topOf(track.id) ?? 0) }}
                   >
@@ -1317,6 +1319,7 @@ export function TimelineCanvasPane({
                       className="lt-track-lane is-pitch"
                       style={{ height: rowHeight, position: "relative" }}
                     >
+                      <PinnedLaneCanvas trackId={track.id} />
                       {song && pitchLaneActions ? (
                         <PitchLaneOverlay
                           song={song}

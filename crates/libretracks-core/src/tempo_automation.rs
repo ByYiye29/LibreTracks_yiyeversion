@@ -247,9 +247,9 @@ pub fn set_speed_bpm(
 }
 
 /// Los puntos de velocidad van ligados al tempo original de su canción: si el
-/// arranque de una canción pasa a sonar `delta` BPM más rápido o más lento
-/// (de `previous` a `song`), cada punto de velocidad de dentro sube o baja
-/// exactamente lo mismo (sin salir de 20–300 BPM). Los puntos creados después
+/// arranque de una canción pasa a sonar más rápido o más lento (de `previous`
+/// a `song`), cada punto de velocidad de dentro cambia en la misma proporción
+/// (de 100 a 110 es un 10 %: un punto en 80 pasa a 88), sin salir de 20–300 BPM. Los puntos creados después
 /// también siguen la regla, porque se aplica en cada cambio del original.
 /// Las marcas que solo describen la grabación no se tocan: siguen a la
 /// velocidad que suena, como siempre.
@@ -263,8 +263,9 @@ pub fn follow_original_tempo(
         let Some(before) = previous.regions.iter().find(|candidate| candidate.id == region.id) else {
             continue;
         };
-        let delta = effective_bpm_at(song, region.start_seconds) - effective_bpm_at(previous, before.start_seconds);
-        if !delta.is_finite() || delta.abs() < 1e-6 {
+        let old_start = effective_bpm_at(previous, before.start_seconds);
+        let ratio = effective_bpm_at(song, region.start_seconds) / old_start;
+        if !ratio.is_finite() || old_start <= 0.0 || (ratio - 1.0).abs() < 1e-9 {
             continue;
         }
         let points: Vec<(f64, f64)> = previous
@@ -274,7 +275,7 @@ pub fn follow_original_tempo(
             .map(|marker| (marker.start_seconds, marker.bpm))
             .collect();
         for (at, bpm) in points {
-            let target = (bpm + delta).clamp(MIN_TEMPO_BPM, MAX_TEMPO_BPM);
+            let target = (bpm * ratio).clamp(MIN_TEMPO_BPM, MAX_TEMPO_BPM);
             let current = song
                 .tempo_markers
                 .iter()

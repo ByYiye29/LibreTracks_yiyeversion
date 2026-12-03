@@ -310,30 +310,51 @@ impl DesktopSession {
         duration_seconds: f64,
         audio: &AudioController,
     ) -> Result<TransportSnapshot, DesktopError> {
+        self.update_clip_windows(
+            &[(
+                clip_id.to_string(),
+                timeline_start_seconds,
+                source_start_seconds,
+                duration_seconds,
+            )],
+            audio,
+        )
+    }
+
+    /// Recorta varios clips de una vez (un solo paso de deshacer): editar a la
+    /// vez todas las pistas seleccionadas. Cada entrada es
+    /// `(clip, inicio en el timeline, inicio en el audio, duración)`.
+    pub fn update_clip_windows(
+        &mut self,
+        windows: &[(String, f64, f64, f64)],
+        audio: &AudioController,
+    ) -> Result<TransportSnapshot, DesktopError> {
         let mut song = self
             .engine
             .song()
             .cloned()
             .ok_or(DesktopError::NoSongLoaded)?;
         let song_dir = self.song_dir.clone().ok_or(DesktopError::NoSongLoaded)?;
-        let clip = song
-            .clips
-            .iter_mut()
-            .find(|clip| clip.id == clip_id)
-            .ok_or_else(|| DesktopError::ClipNotFound(clip_id.to_string()))?;
+        for (clip_id, timeline_start_seconds, source_start_seconds, duration_seconds) in windows {
+            let clip = song
+                .clips
+                .iter_mut()
+                .find(|clip| &clip.id == clip_id)
+                .ok_or_else(|| DesktopError::ClipNotFound(clip_id.to_string()))?;
 
-        validate_clip_window(
-            &song_dir,
-            &clip.file_path,
-            timeline_start_seconds,
-            source_start_seconds,
-            duration_seconds,
-        )?;
+            validate_clip_window(
+                &song_dir,
+                &clip.file_path,
+                *timeline_start_seconds,
+                *source_start_seconds,
+                *duration_seconds,
+            )?;
 
-        clip.timeline_start_seconds = normalize_timeline_start_seconds(timeline_start_seconds);
-        clip.source_start_seconds = source_start_seconds.max(0.0);
-        clip.duration_seconds = duration_seconds;
-        super::timeline_math::clamp_clip_fades(clip);
+            clip.timeline_start_seconds = normalize_timeline_start_seconds(*timeline_start_seconds);
+            clip.source_start_seconds = source_start_seconds.max(0.0);
+            clip.duration_seconds = *duration_seconds;
+            super::timeline_math::clamp_clip_fades(clip);
+        }
         refresh_song_duration(&mut song);
 
         self.persist_song_update(song, audio, AudioChangeImpact::TimelineWindow, true)?;

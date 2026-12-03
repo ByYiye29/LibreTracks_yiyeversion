@@ -1,3 +1,4 @@
+import { consumePinnedLaneRepaint } from "../tracks/pinnedLaneCanvas";
 import {
   useEffect,
   useMemo,
@@ -1162,7 +1163,8 @@ export function TimelineTrackCanvas({
           const videoChanged = consumeVideoRepaint();
           const fadesChanged = consumeClipFadeRepaint();
           const trimChanged = consumeClipTrimRepaint();
-          return drainedTiles || videoChanged || fadesChanged || trimChanged;
+          const pinnedChanged = consumePinnedLaneRepaint();
+          return drainedTiles || videoChanged || fadesChanged || trimChanged || pinnedChanged;
         },
       },
     );

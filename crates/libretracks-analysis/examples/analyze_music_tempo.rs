@@ -77,6 +77,11 @@ fn main() {
             println!("  {bpm:>7.2} BPM  {score:.4}");
         }
     }
+    if std::env::var_os("OFFBEAT").is_some() {
+        if let Some((bpm, flux, low)) = libretracks_analysis::music::debug_offbeat(&mix, rate) {
+            println!("offbeat: {bpm:.2} flux={flux:.3} low={low:.3}");
+        }
+    }
     let started = std::time::Instant::now();
     let music = libretracks_analysis::analyze_music_tempo(&mix, rate, 4);
     let elapsed = started.elapsed().as_secs_f64() * 1000.0;
@@ -101,6 +106,9 @@ fn main() {
         elapsed,
         warnings
     );
+    if std::env::var_os("JSON").is_some() {
+        println!("json: {}", serde_json::to_string(&music.segments).unwrap_or_default());
+    }
     if let Some(path) = click {
         let (samples, click_rate) = read_mono(&path);
         let truth = libretracks_analysis::analyze_click(&samples, click_rate, 4);

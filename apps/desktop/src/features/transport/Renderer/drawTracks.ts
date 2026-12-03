@@ -16,6 +16,8 @@ import { drawVideoLane } from "./drawVideoLane";
 import { drawTempoLane } from "./drawTempoLane";
 import { drawPitchLane } from "./drawPitchLane";
 import { drawGridLines } from "./drawBackground";
+import { pinnedLaneCanvas } from "../tracks/pinnedLaneCanvas";
+import { timelineCanvasPixelRatio } from "./canvasPixelRatio";
 import { clipWithTrimPreview } from "../clipTrim/clipTrimDrag";
 import { visibleTrackWindow, type TrackRowLayout } from "../tracks/trackLayout";
 import {
@@ -756,60 +758,68 @@ export function drawMidiLane(
  * repintan a la altura del desplazamiento sobre un fondo opaco, así las pistas
  * pasan por debajo (las filas DOM de esos carriles son `sticky`).
  */
-export function drawPinnedLanes(
+/** Pinta un carril fijo en su lienzo propio: fondo opaco, rejilla y curva. */
+export function drawPinnedLane(
   context: CanvasRenderingContext2D,
   snapshot: TrackSceneSnapshot,
-  scrollTop: number,
+  kind: "tempo" | "pitch",
+  rowHeight: number,
 ) {
-  if (!(scrollTop > 0)) {
-    return;
+  context.fillStyle = trackBackdrop();
+  context.fillRect(0, 0, snapshot.width, rowHeight);
+  if (snapshot.timelineGrid) {
+    drawGridLines(
+      context,
+      snapshot.timelineGrid,
+      snapshot.width,
+      rowHeight,
+      snapshot.cameraX,
+      snapshot.zoomLevel,
+    );
   }
-  const layout = snapshot.trackLayout;
-  const pinned: number[] = [];
-  snapshot.visibleTracks.forEach((track, index) => {
-    if (track.isTempo || track.isPitch) pinned.push(index);
-  });
-  if (pinned.length === 0) {
-    return;
+  if (kind === "tempo") {
+    drawTempoLane(context, snapshot, 0, rowHeight);
+  } else {
+    drawPitchLane(context, snapshot, 0, rowHeight);
   }
-  for (const index of pinned) {
-    const track = snapshot.visibleTracks[index];
-    const top = scrollTop + (layout.tops[index] ?? 0);
-    const rowHeight = layout.heights[index] ?? 0;
-    if (rowHeight <= 0) continue;
-    context.fillStyle = trackBackdrop();
-    context.fillRect(0, top, snapshot.width, rowHeight);
-    if (snapshot.timelineGrid) {
-      context.save();
-      context.beginPath();
-      context.rect(0, top, snapshot.width, rowHeight);
-      context.clip();
-      context.translate(0, top);
-      drawGridLines(
-        context,
-        snapshot.timelineGrid,
-        snapshot.width,
-        rowHeight,
-        snapshot.cameraX,
-        snapshot.zoomLevel,
-      );
-      context.restore();
-    }
-    if (track.isTempo) {
-      drawTempoLane(context, snapshot, top, rowHeight);
-    } else {
-      drawPitchLane(context, snapshot, top, rowHeight);
-    }
-  }
-  // Una línea que separa la banda fija de las pistas que pasan por debajo.
-  const last = pinned[pinned.length - 1];
-  const bottom = Math.round(scrollTop + (layout.tops[last] ?? 0) + (layout.heights[last] ?? 0)) + 0.5;
+  // La línea que separa la banda fija de las pistas que pasan por debajo.
+  const bottom = Math.max(0, Math.round(rowHeight) - 0.5);
   context.strokeStyle = themedRgba(19, 19, 19, 0.9);
   context.lineWidth = 1;
   context.beginPath();
   context.moveTo(0, bottom);
   context.lineTo(snapshot.width, bottom);
   context.stroke();
+}
+
+/** Repinta los lienzos de los carriles fijos que estén montados. */
+export function drawPinnedLanes(snapshot: TrackSceneSnapshot) {
+  const layout = snapshot.trackLayout;
+  snapshot.visibleTracks.forEach((track, index) => {
+    if (!track.isTempo && !track.isPitch) return;
+    const canvas = pinnedLaneCanvas(track.id);
+    const rowHeight = layout.heights[index] ?? 0;
+    if (!canvas || rowHeight <= 0) return;
+    const dpr = timelineCanvasPixelRatio();
+    const width = Math.max(1, Math.round(snapshot.width));
+    const height = Math.max(1, Math.round(rowHeight));
+    if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+    }
+    let context: CanvasRenderingContext2D | null = null;
+    try {
+      context = canvas.getContext("2d");
+    } catch {
+      context = null;
+    }
+    if (!context) return;
+    context.setTransform(dpr, 0, 0, dpr, 0, 0);
+    context.clearRect(0, 0, width, height);
+    drawPinnedLane(context, snapshot, track.isTempo ? "tempo" : "pitch", rowHeight);
+  });
 }
 
 export function drawTrackClipsLayer(
@@ -1317,8 +1327,8 @@ export function drawTrackClipsLayer(
     context.lineTo(snapshot.width, y);
     context.stroke();
   }
-  drawPinnedLanes(context, snapshot, viewport.scrollTop);
   context.restore();
+  drawPinnedLanes(snapshot);
 
   // Una sola publicación por pintado (no por tile): el HUD sólo necesita el
   // gauge, y así el coste no escala con el número de clips visibles.

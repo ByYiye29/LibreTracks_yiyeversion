@@ -615,6 +615,7 @@ pub fn run() {
             commands::timeline::delete_clip,
             commands::timeline::delete_clips,
             commands::timeline::update_clip_window,
+            commands::timeline::update_clip_windows,
             commands::timeline::update_clip_color,
             commands::timeline::update_clip_fades,
             commands::timeline::duplicate_clip,

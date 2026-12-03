@@ -21,6 +21,7 @@ export function useClipTrimDrag(deps: LiveDeps) {
         snapSeconds: (seconds, allowSnap) => depsRef.current.snapSeconds(seconds, allowSnap),
         runAction: (action) => depsRef.current.runAction(action),
         applyPlaybackSnapshot: (snapshot) => depsRef.current.applyPlaybackSnapshot(snapshot),
+        getCompanions: (clip, edge) => depsRef.current.getCompanions?.(clip, edge) ?? [],
       }),
     [],
   );

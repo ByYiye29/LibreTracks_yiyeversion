@@ -9,7 +9,7 @@ import {
   TRIM_TOP_BAND_PX,
 } from "./clipTrimDrag";
 
-vi.mock("../desktopApi", () => ({ updateClipWindow: vi.fn() }));
+vi.mock("../desktopApi", () => ({ updateClipWindow: vi.fn(), updateClipWindows: vi.fn() }));
 
 const PPS = 10; // 10 px por segundo, cámara en 0
 
@@ -34,13 +34,14 @@ function lane(): HTMLElement {
   return element;
 }
 
-function setup() {
+function setup(companions: ClipSummary[] = []) {
   const listeners = new Map<string, EventListener>();
   const target = {
     addEventListener: (type: string, listener: EventListener) => listeners.set(type, listener),
     removeEventListener: (type: string) => listeners.delete(type),
   };
   const updateWindow = vi.fn(async () => ({}) as never);
+  const updateWindows = vi.fn(async () => ({}) as never);
   const applyPlaybackSnapshot = vi.fn();
   const drag = createClipTrimDrag({
     getCameraX: () => 0,
@@ -50,11 +51,13 @@ function setup() {
     runAction: async (action) => action(),
     applyPlaybackSnapshot,
     updateWindow,
+    updateWindows,
+    getCompanions: () => companions,
     target,
   });
   const fire = (type: string, clientX: number) =>
     listeners.get(type)?.({ clientX, clientY: 50, shiftKey: false } as unknown as Event);
-  return { drag, fire, updateWindow, listeners };
+  return { drag, fire, updateWindow, updateWindows, listeners };
 }
 
 describe("recortar un clip por sus bordes", () => {
@@ -106,5 +109,22 @@ describe("recortar un clip por sus bordes", () => {
     fire("pointercancel", 150);
     expect(updateWindow).not.toHaveBeenCalled();
     expect(clipWithTrimPreview(clip)).toBe(clip);
+  });
+});
+
+describe("recortar varias pistas a la vez (Ctrl+E)", () => {
+  it("el borde izquierdo de todas se mueve lo mismo, en un solo paso", async () => {
+    const other = { ...clip, id: "d", trackId: "u", sourceStartSeconds: 2 } as ClipSummary;
+    const { drag, fire, updateWindow, updateWindows } = setup([other]);
+    drag.tryBegin({ clientX: 100, clientY: 50, preventDefault: () => undefined }, lane(), [clip]);
+    fire("pointermove", 130); // +3 s
+    expect(clipWithTrimPreview(other).timelineStartSeconds).toBe(13);
+    fire("pointerup", 130);
+    await Promise.resolve();
+    expect(updateWindow).not.toHaveBeenCalled();
+    expect(updateWindows).toHaveBeenCalledWith([
+      { clipId: "c", timelineStartSeconds: 13, sourceStartSeconds: 3, durationSeconds: 17 },
+      { clipId: "d", timelineStartSeconds: 13, sourceStartSeconds: 5, durationSeconds: 17 },
+    ]);
   });
 });

@@ -37,6 +37,7 @@ import {
   useKeybindingStore,
 } from "../keyboard/keybindingStore";
 import { useTimelineUIStore } from "../uiStore";
+import { allEditableTrackIds } from "../trackGroupEdit/trackGroupEdit";
 
 type TimelineKeyboardShortcutsProps = {
   runAction: (
@@ -363,6 +364,20 @@ export function useTimelineKeyboardShortcuts({
             }),
           );
         }
+      },
+      "edit.selectAllTracks": (event) => {
+        event.preventDefault();
+        if (event.repeat) {
+          return;
+        }
+        // Ctrl+E: todas las pistas, para cortar (S), recortar sus bordes,
+        // mover y editar sus fundidos a la vez.
+        const trackIds = allEditableTrackIds(song?.tracks ?? []);
+        if (trackIds.length === 0) {
+          return;
+        }
+        useTimelineUIStore.getState().selectTrack(trackIds);
+        setStatus(t("shortcuts.action.selectAllTracks"));
       },
       "edit.nudgeLeft": (event) => {
         event.preventDefault();

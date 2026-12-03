@@ -21,6 +21,7 @@ export function useClipFadeDrag(deps: LiveDeps) {
         applyPlaybackSnapshot: (snapshot) => depsRef.current.applyPlaybackSnapshot(snapshot),
         selectClip: (clipId, trackId) => depsRef.current.selectClip(clipId, trackId),
         getSelectedClips: () => depsRef.current.getSelectedClips(),
+        getCompanions: (clip) => depsRef.current.getCompanions?.(clip) ?? [],
       }),
     [],
   );

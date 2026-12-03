@@ -59,6 +59,8 @@ const TEMPO_SCORING: TempoScoring = TempoScoring {
     center_bpm: PRIOR_CENTER_BPM,
     octaves: PRIOR_OCTAVES,
 };
+/// Below this tempo the reading is checked for being half the real one.
+const HALF_TEMPO_CHECK_BELOW_BPM: f64 = 100.0;
 /// Fewer beats than this is not music with a pulse.
 const MIN_BEATS: usize = 8;
 /// Beats straying further than this (RMS) from the one fitted tempo: the
@@ -110,7 +112,23 @@ pub fn analyze_music_tempo(
             kind: ClickWarningKind::UncertainTempo,
         });
     }
-    let beat_frames = track_beats(&envelope.flux, period);
+    let mut period = period;
+    let mut beat_frames = track_beats(&envelope.flux, period);
+    // The tempo preference leans slow (ballads are common), so a fast song
+    // can come out at half its tempo: then the half-way points between the
+    // "beats" (the real beats 2 and 4) hit as hard as the beats, with more
+    // low end. Measured on stems from 54 to 176 BPM.
+    if 60.0 * fps / period < HALF_TEMPO_CHECK_BELOW_BPM && beat_frames.len() >= MIN_BEATS {
+        let (flux_ratio, low_ratio) = offbeat_ratios(&envelope, &beat_frames);
+        let half = (flux_ratio > 0.5 && low_ratio > 1.25) || (flux_ratio > 0.7 && low_ratio > 1.0);
+        if half {
+            let doubled = track_beats(&envelope.flux, period / 2.0);
+            if doubled.len() >= MIN_BEATS {
+                period /= 2.0;
+                beat_frames = doubled;
+            }
+        }
+    }
     if beat_frames.len() < MIN_BEATS {
         return no_pulse(warnings);
     }
@@ -122,7 +140,6 @@ pub fn analyze_music_tempo(
             .map(|&frame| (frame * HOP + FRAME / 2) as f64 / rate + BEAT_DELAY_SECONDS)
             .collect()
     };
-    let mut beat_frames = beat_frames;
     let mut times = seconds_of(&beat_frames);
     let mut fit = fit_grid(&times, period * HOP as f64 / rate);
     // The tracker holds the beats to the tempogram's period, which is only
@@ -150,7 +167,10 @@ pub fn analyze_music_tempo(
     let meter_changes = followed.as_ref().is_some_and(|segments| {
         segments.iter().any(|segment| segment.beats_per_bar as usize != beats_per_bar.max(1))
     });
-    if variable || steps.is_some() || meter_changes {
+    // Followed into several tempos (drift, a push, a slowdown): that map
+    // keeps the click on the band better than any one tempo.
+    let several = followed.as_ref().is_some_and(|segments| segments.len() > 1);
+    if variable || steps.is_some() || meter_changes || several {
         if let Some(segments) = followed {
             return ClickAnalysis {
                 segments,
@@ -460,36 +480,111 @@ const FOLLOW_WINDOW_SECONDS: f64 = 6.0;
 const FOLLOW_HOP_SECONDS: f64 = 1.0;
 /// A stretch of bars keeps one tempo while every beat in it stays this close
 /// to that tempo's grid: about the looseness of a band playing to a click.
-const FOLLOW_MAX_ERROR_SECONDS: f64 = 0.045;
+const FOLLOW_MAX_ERROR_SECONDS: f64 = 0.030;
 /// Beats are moved to the onset peak within this many frames of where the
 /// tracker laid them.
 const PEAK_SEARCH_FRAMES: usize = 3;
 /// Neighbouring stretches closer than this (BPM) are one tempo.
 const FOLLOW_SAME_BPM: f64 = 0.35;
 
+/// How much a change of local tempo costs between neighbouring windows, per
+/// unit of log tempo, against window scores normalised to 1. A real change
+/// (a step, a ramp) holds for several windows and pays once; one window that
+/// reads a fill as 3:2 or 4:3 the tempo cannot pay to go there and back.
+const FOLLOW_JUMP_COST: f64 = 2.5;
+
+/// Autocorrelation scores of `flux[from..to]` for each lag in `lo..=hi`
+/// (the beat, plus some of its bar), normalised to a best of 1.
+fn lag_scores(flux: &[f64], from: usize, to: usize, lo: usize, hi: usize) -> Option<Vec<f64>> {
+    if to <= from + hi * 2 {
+        return None;
+    }
+    let ac = |lag: usize| -> f64 {
+        let end = to.saturating_sub(lag);
+        if end <= from {
+            return 0.0;
+        }
+        (from..end).map(|i| flux[i] * flux[i + lag]).sum::<f64>() / (end - from) as f64
+    };
+    let scores: Vec<f64> = (lo..=hi).map(|lag| ac(lag) + 0.25 * ac(2 * lag)).collect();
+    let best = scores.iter().copied().fold(0.0, f64::max);
+    if best <= 0.0 {
+        return None;
+    }
+    Some(scores.into_iter().map(|score| (score / best).max(0.0)).collect())
+}
+
 /// The tempo curve, in frames per beat for every frame: the local tempo of
-/// windows around the song's, smoothed and joined linearly.
+/// windows around the song's, chosen together (Viterbi) so that a stray
+/// window does not jump to a wrong tempo, and joined linearly.
 fn period_curve(flux: &[f64], fps: f64, song_period_frames: f64) -> Option<Vec<f64>> {
     let window = (FOLLOW_WINDOW_SECONDS * fps).round() as usize;
     let hop = (FOLLOW_HOP_SECONDS * fps).round().max(1.0) as usize;
     if flux.len() < window {
         return None;
     }
+    let lo = (song_period_frames / LOCAL_RANGE).floor().max(2.0) as usize;
+    let hi = (song_period_frames * LOCAL_RANGE).ceil() as usize;
     let mut centers = Vec::new();
-    let mut periods = Vec::new();
+    let mut windows: Vec<Vec<f64>> = Vec::new();
     let mut from = 0;
     while from + window <= flux.len() {
-        if let Some(period) = local_period(flux, from, from + window, song_period_frames) {
+        if let Some(scores) = lag_scores(flux, from, from + window, lo, hi) {
             centers.push(from + window / 2);
-            periods.push(period);
+            windows.push(scores);
         }
         from += hop;
     }
-    if periods.is_empty() {
+    if windows.is_empty() {
         return None;
     }
+    let lags = hi - lo + 1;
+    let jump: Vec<Vec<f64>> = (0..lags)
+        .map(|a| {
+            (0..lags)
+                .map(|b| FOLLOW_JUMP_COST * (((lo + a) as f64) / ((lo + b) as f64)).ln().abs())
+                .collect()
+        })
+        .collect();
+    let mut total = windows[0].clone();
+    let mut back: Vec<Vec<usize>> = vec![vec![0; lags]];
+    for scores in &windows[1..] {
+        let mut next = vec![0.0; lags];
+        let mut from_lag = vec![0; lags];
+        for (lag, value) in next.iter_mut().enumerate() {
+            let (best, best_value) = (0..lags)
+                .map(|previous| (previous, total[previous] - jump[lag][previous]))
+                .max_by(|a, b| a.1.total_cmp(&b.1))
+                .unwrap_or((lag, 0.0));
+            *value = best_value + scores[lag];
+            from_lag[lag] = best;
+        }
+        total = next;
+        back.push(from_lag);
+    }
+    let mut path = vec![0; windows.len()];
+    let mut lag = (0..lags).max_by(|a, b| total[*a].total_cmp(&total[*b])).unwrap_or(0);
+    for i in (0..windows.len()).rev() {
+        path[i] = lag;
+        lag = back[i][lag];
+    }
+    let periods: Vec<f64> = path
+        .iter()
+        .zip(&windows)
+        .map(|(&index, scores)| {
+            let mut period = (lo + index) as f64;
+            if index > 0 && index + 1 < scores.len() {
+                let (left, middle, right) = (scores[index - 1], scores[index], scores[index + 1]);
+                let denominator = left - 2.0 * middle + right;
+                if denominator.abs() > 1e-12 {
+                    period += (0.5 * (left - right) / denominator).clamp(-0.5, 0.5);
+                }
+            }
+            period
+        })
+        .collect();
     let smooth: Vec<f64> = (0..periods.len())
-        .map(|i| median(&periods[i.saturating_sub(2)..(i + 3).min(periods.len())]))
+        .map(|i| median(&periods[i.saturating_sub(1)..(i + 2).min(periods.len())]))
         .collect();
     let mut curve = vec![0.0; flux.len()];
     let mut k = 0;
@@ -613,7 +708,7 @@ fn line_through(times: &[f64]) -> (f64, f64, f64) {
 const METER_WINDOW_BARS: usize = 6;
 /// Another meter (3/4 in a 4/4 song) wins a window when its accent pattern
 /// stands out this much more than the song's own.
-const METER_SWITCH_RATIO: f64 = 1.5;
+const METER_SWITCH_RATIO: f64 = 2.0;
 /// The bar line moves (a short bar thrown in) when the downbeat accent on
 /// another beat beats the current one by this much.
 const PHASE_SWITCH_RATIO: f64 = 2.0;
@@ -686,7 +781,12 @@ fn bar_downbeats(accents: &[f64], meter: usize, phase: usize) -> Vec<usize> {
             PHASE_SWITCH_RATIO
         };
         let clear = base_score > METER_MIN_CONTRAST * mean_accent;
-        let mut next = if current.0 == meter && (held * needed >= base_score || !clear) {
+        // The bar line only moves by half a bar (a 2/4 bar thrown in): a shift
+        // of one beat is the tracker or a syncopated kick, and would leave a
+        // false 5/4 or 3/4 bar in a song that never changes meter.
+        let shift = (base_p + meter - current.1) % meter;
+        let half_bar = meter % 2 == 0 && shift == meter / 2;
+        let mut next = if current.0 == meter && (held * needed >= base_score || !clear || (shift != 0 && !half_bar)) {
             current
         } else {
             (meter, base_p)
@@ -764,6 +864,13 @@ fn bar_downbeats(accents: &[f64], meter: usize, phase: usize) -> Vec<usize> {
             // A bar needs two beats at least.
             if downbeats.last().is_some_and(|&last| i < last + 2) {
                 continue;
+            }
+            // Where the bar line moved half a bar later, the long bar is a
+            // whole bar plus a 2/4 one.
+            if let Some(&last) = downbeats.last() {
+                if m == meter && meter % 2 == 0 && i - last == meter + meter / 2 {
+                    downbeats.push(last + meter);
+                }
             }
             downbeats.push(i);
         }
@@ -902,7 +1009,53 @@ fn follow_tempo(
             }),
         }
     }
-    Some(segments)
+    Some(absorb_tempo_glitches(segments, bpb))
+}
+
+/// A stretch this short (bars) that leaves the tempo around it is a misread
+/// (a fill, a break, a crash with nothing after it), not a tempo change.
+const GLITCH_MAX_BARS: u32 = 2;
+/// How far (as a fraction) such a stretch must stray from both neighbours.
+const GLITCH_MIN_FRACTION: f64 = 0.03;
+
+/// Folds the misread stretches into the stretch before, which keeps its
+/// tempo through them (the next stretch still starts where it was found). A
+/// ritardando's short steps (between their neighbours) and meter changes are
+/// kept.
+fn absorb_tempo_glitches(mut segments: Vec<TempoSegment>, meter: usize) -> Vec<TempoSegment> {
+    // A lone bar of a meter the song never uses (5/4 or 7/4 in a 4/4 song)
+    // is a beat the tracker missed or added, not a meter change.
+    let usual = |beats: u32| {
+        let beats = beats as usize;
+        beats == meter || beats == 2 || (meter == 4 && beats == 3) || ((meter == 3 || meter == 6) && beats == 4)
+    };
+    let mut index = 1;
+    while index < segments.len() {
+        if segments[index].bars <= 1 && !usual(segments[index].beats_per_bar) {
+            segments[index - 1].bars += 1;
+            segments.remove(index);
+        } else {
+            index += 1;
+        }
+    }
+    let mut index = 1;
+    while index + 1 < segments.len() {
+        let (previous, current, next) = (&segments[index - 1], &segments[index], &segments[index + 1]);
+        let strays = |other: f64| (current.bpm - other).abs() > GLITCH_MIN_FRACTION * other;
+        let between = (current.bpm - previous.bpm) * (next.bpm - current.bpm) >= 0.0;
+        let glitch = current.bars <= GLITCH_MAX_BARS
+            && current.beats_per_bar == previous.beats_per_bar
+            && strays(previous.bpm)
+            && strays(next.bpm)
+            && !between;
+        if glitch {
+            segments[index - 1].bars += segments[index].bars;
+            segments.remove(index);
+        } else {
+            index += 1;
+        }
+    }
+    segments
 }
 
 struct GridFit {
@@ -1552,6 +1705,17 @@ mod tests {
     }
 
     #[test]
+    fn a_fast_song_is_not_halved() {
+        for bpm in [132.0, 150.0, 170.0] {
+            let analysis = analyze_music_tempo(&drum_loop(bpm, 32, 0.3), RATE, 4);
+            assert!(
+                (analysis.segments[0].bpm - bpm).abs() < 0.8,
+                "{bpm}: {analysis:?}"
+            );
+        }
+    }
+
+    #[test]
     fn a_slow_ballad_is_not_doubled() {
         let analysis = analyze_music_tempo(&drum_loop(72.0, 16, 0.0), RATE, 4);
         assert!(
@@ -1613,4 +1777,39 @@ mod tests {
         assert!(analysis.segments.is_empty());
         assert!(kinds(&analysis).contains(&ClickWarningKind::NoClick));
     }
+}
+
+/// How strong the half-way points between beats are against the beats
+/// themselves (broadband flux and low end): near 1, the "beats" are every
+/// other real beat (half tempo).
+fn offbeat_ratios(envelope: &Envelope, beats: &[usize]) -> (f64, f64) {
+    let peak = |values: &[f64], frame: usize| {
+        values[frame.saturating_sub(2)..(frame + 3).min(values.len())]
+            .iter()
+            .copied()
+            .fold(0.0, f64::max)
+    };
+    let (mut on, mut off, mut on_low, mut off_low) = (0.0, 0.0, 0.0, 0.0);
+    for pair in beats.windows(2) {
+        let middle = (pair[0] + pair[1]) / 2;
+        on += peak(&envelope.flux, pair[0]);
+        off += peak(&envelope.flux, middle);
+        on_low += peak(&envelope.low, pair[0]);
+        off_low += peak(&envelope.low, middle);
+    }
+    (
+        if on > 0.0 { off / on } else { 0.0 },
+        if on_low > 0.0 { off_low / on_low } else { 0.0 },
+    )
+}
+
+/// Debug: the tempo picked, and the off-beat ratios at it.
+pub fn debug_offbeat(samples: &[f32], sample_rate: u32) -> Option<(f64, f64, f64)> {
+    let (signal, rate) = decimate(samples, f64::from(sample_rate.max(1)));
+    let envelope = onset_envelope(&signal, rate);
+    let fps = rate / HOP as f64;
+    let (period, _) = estimate_period(&envelope.flux, fps, TEMPO_SCORING)?;
+    let beats = track_beats(&envelope.flux, period);
+    let (flux, low) = offbeat_ratios(&envelope, &beats);
+    Some((60.0 * fps / period, flux, low))
 }

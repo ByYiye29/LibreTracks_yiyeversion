@@ -2417,6 +2417,18 @@ export async function deleteClips(clipIds: string[]): Promise<TransportSnapshot>
   return invokeCommand<TransportSnapshot>("delete_clips", { clipIds });
 }
 
+/** Varios recortes en un solo paso de deshacer (pistas editadas a la vez). */
+export async function updateClipWindows(
+  windows: Array<{
+    clipId: string;
+    timelineStartSeconds: number;
+    sourceStartSeconds: number;
+    durationSeconds: number;
+  }>,
+): Promise<TransportSnapshot> {
+  return invokeCommand<TransportSnapshot>("update_clip_windows", { windows });
+}
+
 export async function updateClipWindow(
   clipId: string,
   timelineStartSeconds: number,

@@ -644,3 +644,198 @@
   margin: 0;
   flex: 1 1 10rem;
 }
+
+/* Teléfono, como Playback: transporte arriba; la onda con el ojo y el zoom a
+   su derecha; el mixer (Master a la izquierda) con botones grandes al lado. */
+.lt-performance-view.is-short {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.lt-performance-view.is-short > .lt-performance-transport {
+  grid-row: 1;
+}
+
+.lt-performance-view.is-short > .lt-performance-main {
+  grid-row: 2;
+}
+
+.lt-performance-overview-row {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  gap: var(--lt-setlist-gap);
+}
+
+.lt-performance-overview-row > .lt-setlist-zone {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.lt-performance-overview-side {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+}
+
+.lt-performance-overview-side .lt-performance-icon-button.is-active {
+  color: rgb(var(--lt-accent-rgb));
+}
+
+.lt-performance-overview-side .lt-performance-zoom {
+  flex-direction: column;
+}
+
+.lt-performance-mixer-row {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  gap: var(--lt-setlist-gap);
+}
+
+.lt-performance-mixer-row > .lt-setlist-zone.is-mixer {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 4.5rem;
+}
+
+.lt-performance-view.is-short .lt-performance-console > :last-child {
+  order: -1;
+}
+
+.lt-performance-mixer-row > .lt-performance-rail {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  width: clamp(4.5rem, 14vw, 7.5rem);
+}
+
+.lt-performance-rail .lt-performance-tool,
+.lt-performance-rail-button {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0.3rem;
+  border: 0;
+  border-radius: 0.6rem;
+  background: var(--lt-setlist-surface-raised);
+  color: var(--lt-setlist-text);
+}
+
+.lt-performance-rail .lt-performance-tool .material-symbols-outlined {
+  font-size: 1.6rem;
+}
+
+.lt-performance-rail .lt-performance-tool-label {
+  font-size: 0.75rem;
+}
+
+/* BPM y tono editables: un panel que cae bajo el botón. */
+.lt-performance-popover-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.lt-performance-transport-readout.is-editable {
+  cursor: pointer;
+}
+
+.lt-performance-transport-readout.is-editable.is-active {
+  background: rgb(var(--lt-accent-rgb) / 0.22);
+  color: rgb(var(--lt-accent-rgb));
+}
+
+.lt-performance-popover {
+  position: fixed;
+  z-index: 40;
+  right: 0.75rem;
+  bottom: 4.25rem;
+  width: min(20rem, calc(100vw - 1.5rem));
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--lt-setlist-border);
+  border-radius: 0.7rem;
+  background: var(--lt-setlist-surface-raised);
+  color: var(--lt-setlist-text);
+}
+
+.lt-performance-view.is-short .lt-performance-popover {
+  top: 3.5rem;
+  bottom: auto;
+}
+
+.lt-performance-popover-hint {
+  color: var(--lt-setlist-text-muted);
+}
+
+.lt-performance-key-stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.lt-performance-key-stepper > button,
+.lt-performance-key-grid > button,
+.lt-performance-key-reset {
+  min-height: 2.4rem;
+  padding: 0 0.6rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: var(--lt-setlist-surface);
+  color: var(--lt-setlist-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lt-performance-key-stepper > button {
+  min-width: 2.6rem;
+  font-size: 1.2rem;
+}
+
+.lt-performance-key-value {
+  flex: 1 1 auto;
+  text-align: center;
+  font-weight: 700;
+}
+
+.lt-performance-key-value small {
+  color: var(--lt-setlist-text-muted);
+  font-weight: 500;
+}
+
+.lt-performance-key-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.3rem;
+}
+
+.lt-performance-key-grid > button {
+  padding: 0;
+}
+
+.lt-performance-key-grid > button.is-active {
+  background: rgb(var(--lt-accent-rgb) / 0.25);
+  color: rgb(var(--lt-accent-rgb));
+}
+
+.lt-performance-key-reset:disabled,
+.lt-performance-key-stepper > button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.lt-performance-view.is-short .lt-performance-sheet {
+  inset: 3.2rem calc(clamp(4.5rem, 14vw, 7.5rem) + 0.7rem) 0.3rem 0.3rem;
+}

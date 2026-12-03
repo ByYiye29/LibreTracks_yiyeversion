@@ -4,6 +4,8 @@ import {
   clipGroupAcrossSelectedTracks,
   clipsOfSelectedTracks,
   expandSelectedTracks,
+  groupEditCompanions,
+  allEditableTrackIds,
 } from "./trackGroupEdit";
 
 const clip = (id: string, trackId: string, start: number, duration: number) => ({
@@ -56,5 +58,23 @@ describe("editar varias pistas a la vez", () => {
   it("sin varias pistas elegidas, o pinchando fuera de ellas, no hay grupo", () => {
     expect(clipGroupAcrossSelectedTracks(song, song.clips[3], ["bass"])).toBeNull();
     expect(clipGroupAcrossSelectedTracks(song, song.clips[0], ["bass", "keys"])).toBeNull();
+  });
+});
+
+describe("compañeros al recortar o fundir", () => {
+  it("con varias pistas seleccionadas: los clips de esas pistas en el mismo tiempo", () => {
+    const hit = song.clips.find((candidate) => candidate.id === "bass-b")!;
+    const ids = groupEditCompanions(song, hit, [], ["drums", "bass", "keys"]).map((c) => c.id);
+    expect(ids.sort()).toEqual(["drums-b", "keys-b"]);
+  });
+
+  it("con clips elegidos: los demás elegidos; sin selección, ninguno", () => {
+    const hit = song.clips[0];
+    expect(groupEditCompanions(song, hit, ["drums-a", "keys-b"], []).map((c) => c.id)).toEqual(["keys-b"]);
+    expect(groupEditCompanions(song, hit, [], [])).toEqual([]);
+  });
+
+  it("Ctrl+E elige todas las pistas menos tempo y tono", () => {
+    expect(allEditableTrackIds([{ id: "t", isTempo: true }, { id: "p", isPitch: true }, { id: "a" }])).toEqual(["a"]);
   });
 });

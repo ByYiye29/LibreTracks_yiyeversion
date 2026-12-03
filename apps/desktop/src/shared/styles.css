@@ -5154,6 +5154,19 @@ html.lt-ios body {
   box-sizing: border-box;
 }
 
+/* Tempo y tono fijos bajo la regla: opacos, como la barra TRACKS, para que lo
+   que pasa por debajo no se entrelace con ellos. El lienzo propio los pinta. */
+.lt-track-lane-row.is-pinned {
+  background: rgb(var(--lt-c-0e0e0e, 14 14 14));
+}
+
+.lt-pinned-lane-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
 .lt-track-lane-row.is-library-preview {
   position: relative;
 }
@@ -6517,7 +6530,8 @@ html[data-lt-light="1"] .lt-track-header::before {
   left: 0;
   overflow: hidden;
   pointer-events: none;
-  z-index: 6;
+  /* Por encima de los carriles fijos de tempo y tono (7). */
+  z-index: 8;
 }
 
 .lt-marker-hotspot {

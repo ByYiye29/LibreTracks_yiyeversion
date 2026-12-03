@@ -130,7 +130,7 @@ describe("tempo from the music", () => {
     expect(musicTempoTrackIds(song(), "b")).toEqual(["keys"]);
   });
 
-  it("with drums (the kick, or a track in a Drums folder), reads the beat from them alone", () => {
+  it("with drums, reads the beat from the whole band, drums included", () => {
     const withDrums = song();
     withDrums.tracks.push(audioTrack("drums-folder", "Batería", "folder"));
     withDrums.tracks.push(audioTrack("bombo", "Bombo"));
@@ -142,7 +142,7 @@ describe("tempo from the music", () => {
       { id: "c5", trackId: "bombo", timelineStartSeconds: 100, durationSeconds: 100 } as never,
       { id: "c6", trackId: "tom", timelineStartSeconds: 100, durationSeconds: 100 } as never,
     );
-    expect(musicTempoTrackIds(withDrums, "b")).toEqual(["bombo", "tom"]);
+    expect(musicTempoTrackIds(withDrums, "b")).toEqual(["keys", "bombo", "tom"]);
   });
 
   it("scales the song's tempo markers", () => {

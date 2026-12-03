@@ -269,6 +269,7 @@ export const GUEST_COMMAND_ROUTES: Readonly<Record<string, GuestCommandRoute>> =
   update_clip_color: "edit",
   update_clip_fades: "edit",
   update_clip_window: "edit",
+  update_clip_windows: "edit",
   update_live_region_master_gain: "edit",
   update_section_marker: "edit",
   update_song_master_eq_realtime: "edit",

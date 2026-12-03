@@ -121,6 +121,9 @@ export type ClipFadeDragDeps = {
    * only these handles are grabbed: the touch rule is select first, then drag.
    */
   getSelectedClips: () => ClipSummary[];
+  /** Los clips que cambian con el tocado sin estar elegidos: las pistas
+   * editadas a la vez (Ctrl+E o varias pistas seleccionadas). */
+  getCompanions?: (clip: ClipSummary) => ClipSummary[];
   /** Overridable in tests. */
   updateFades?: typeof updateClipFades;
   target?: Pick<Window, "addEventListener" | "removeEventListener">;
@@ -306,7 +309,10 @@ export function createClipFadeDrag(deps: ClipFadeDragDeps) {
     if (!hit) return false;
     event.preventDefault();
     const inSelection = selectedIds.has(hit.clip.id);
-    let clipsToEdit = inSelection && selected.length > 1 ? selected : [hit.clip];
+    let clipsToEdit =
+      inSelection && selected.length > 1
+        ? selected
+        : [hit.clip, ...(deps.getCompanions?.(hit.clip) ?? []).filter((clip) => clip.id !== hit.clip.id)];
     if (hit.kind === "curve") {
       // Bending a curve only means something on clips that have that fade.
       const withFade = clipsToEdit.filter((clip) =>

@@ -1,13 +1,17 @@
 import { useEffect, useRef, type MouseEvent as ReactMouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  formatBpm,
   type AppSettings,
   type SongRegionSummary,
   type TransportSnapshot,
 } from "@libretracks/shared/models";
 
+import { isMobileApp } from "@libretracks/shared/desktopApi";
+import { leaveHost } from "@libretracks/shared/networkApi";
+
 import { fadeOutAndStop, pauseTransport, playTransport, stopTransport } from "../desktopApi";
+import { useNetworkSessionStore } from "../../network/networkSessionStore";
+import { PerformanceTempoKey, type PerformanceTempoKeyActions } from "./PerformanceTempoKey";
 import type { TimelineMenus } from "../menus/timelineMenus";
 import { useNetworkPermissions } from "../../network/useNetworkPermissions";
 import type { PerformanceBindings } from "../songs/songViewBindings";
@@ -22,7 +26,10 @@ export type PerformanceTransportBarProps = {
   performance: PerformanceBindings;
   menus: TimelineMenus;
   editing: boolean;
-  onToggleEditing: () => void;
+  /** El lápiz: insertar avisos, secciones, tempo, compás… en el cabezal. */
+  onEditMenu: (event: ReactMouseEvent<HTMLElement>) => void;
+  /** BPM y tono editables (tempo y tono generales de la canción). */
+  tempoKeyActions?: PerformanceTempoKeyActions;
   onCueSong: (regionId: string) => void;
   runAction: (action: () => Promise<void>, options?: { busy?: boolean }) => Promise<void>;
   onSnapshotApplied: (snapshot: TransportSnapshot) => void;
@@ -47,7 +54,8 @@ export function PerformanceTransportBar({
   performance,
   menus,
   editing,
-  onToggleEditing,
+  onEditMenu,
+  tempoKeyActions,
   onCueSong,
   runAction,
   onSnapshotApplied,
@@ -59,6 +67,7 @@ export function PerformanceTransportBar({
   const playing = playbackState === "playing";
   const timeRef = useRef<HTMLSpanElement | null>(null);
   const { settings } = performance;
+  const guestConnected = useNetworkSessionStore((state) => state.guest.joined && state.guest.state === "connected");
 
   // The song's own clock (from its start), outside React.
   useEffect(() => {
@@ -151,6 +160,25 @@ export function PerformanceTransportBar({
         settings.vampMode,
         (value) => performance.onVampModeChange(value as AppSettings["vampMode"]),
       ),
+      // En el móvil: que suene aquí o en la computadora (unirse a su sesión).
+      ...(isMobileApp
+        ? section(
+            t("performanceView.listen.title"),
+            [
+              ["device", t("performanceView.listen.device")],
+              ["computer", t("performanceView.listen.computer")],
+            ],
+            guestConnected ? "computer" : "device",
+            (value) => {
+              const store = useNetworkSessionStore.getState();
+              if (value === "computer") {
+                if (!guestConnected) store.openModal();
+              } else if (store.guest.joined) {
+                void leaveHost();
+              }
+            },
+          )
+        : []),
     ]);
   };
 
@@ -216,14 +244,15 @@ export function PerformanceTransportBar({
             / {clock(region ? region.endSeconds - region.startSeconds : 0)}
           </span>
         </span>
-        <span className="lt-performance-transport-readout" title={t("performanceView.transport.bpm")}>
-          {Number.isFinite(bpm) ? formatBpm(bpm as number) : "—"}
-        </span>
-        <span className="lt-performance-transport-readout" title={t("performanceView.transport.key")}>
-          {songKey ?? "—"}
-        </span>
-        {button("edit", "edit", t("performanceView.tempoPitch"), onToggleEditing, { active: editing })}
-        {button("settings", "settings", t("liveView.performanceSettings"), openSettings, { disabled: !canControl })}
+        <PerformanceTempoKey
+          region={region}
+          bpm={bpm}
+          songKey={songKey}
+          actions={tempoKeyActions}
+          disabled={!canControl}
+        />
+        {button("edit", "edit", t("performanceView.edit.title"), onEditMenu, { active: editing, disabled: !region })}
+        {button("settings", "settings", t("liveView.performanceSettings"), openSettings)}
       </div>
     </footer>
   );

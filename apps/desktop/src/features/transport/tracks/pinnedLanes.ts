@@ -12,8 +12,8 @@ export function isPinnedLane(track: PinnableLane): boolean {
   return Boolean(track.isTempo || track.isPitch);
 }
 
-/** Por encima de las filas que pasan por debajo; por debajo de la regla (12). */
-export const PINNED_LANE_Z_INDEX = 11;
+/** Por encima de las filas que pasan por debajo y bajo el cabezal (8) y la regla (10). */
+export const PINNED_LANE_Z_INDEX = 7;
 
 /** La fila pegada a la regla, a la altura que le toca (`top` en la escena). */
 export function pinnedLaneStyle(top: number): CSSProperties {

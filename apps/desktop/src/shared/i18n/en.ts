@@ -263,6 +263,7 @@ const en = {
       redo: "Redo",
       redoAlt: "Redo (alternate)",
       selectAll: "Select all",
+      selectAllTracks: "Select all tracks (edit them together)",
       nudgeLeft: "Nudge left",
       nudgeRight: "Nudge right",
       save: "Save",
@@ -3524,6 +3525,20 @@ const en = {
       time: "Song time",
       bpm: "Song BPM",
       key: "Song key",
+      bpmEdit: "Change the song's overall tempo",
+      bpmHint: "The song's tempo points change in the same proportion.",
+      keyEdit: "Change the song's overall key",
+      keyDown: "Down a semitone",
+      keyUp: "Up a semitone",
+      keyOriginal: "Original key {{key}}",
+    },
+    edit: {
+      title: "Edit: sections, cues, tempo, meter…",
+    },
+    listen: {
+      title: "Listen on",
+      device: "This device",
+      computer: "The computer (network session)",
     },
     marker: {
       add: "Marker",

@@ -43,6 +43,7 @@ export type ShortcutActionId =
   | "edit.redo"
   | "edit.redoAlt"
   | "edit.selectAll"
+  | "edit.selectAllTracks"
   | "edit.nudgeLeft"
   | "edit.nudgeRight"
   // project
@@ -215,6 +216,13 @@ export const SHORTCUT_ACTIONS: ShortcutActionDef[] = [
     group: "edit",
     labelKey: "shortcuts.action.selectAll",
     defaultBinding: "Ctrl+A",
+  },
+  {
+    // Todas las pistas, para cortar, recortar, mover y fundir a la vez.
+    id: "edit.selectAllTracks",
+    group: "edit",
+    labelKey: "shortcuts.action.selectAllTracks",
+    defaultBinding: "Ctrl+E",
   },
   {
     // NEW: nudge selected clip(s) left by one snap subdivision.

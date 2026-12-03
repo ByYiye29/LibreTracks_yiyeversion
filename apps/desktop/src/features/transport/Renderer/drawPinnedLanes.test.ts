@@ -11,7 +11,7 @@ vi.mock("./drawPitchLane", () => ({
     lanes.push({ kind: "pitch", top, height }),
 }));
 
-import { drawPinnedLanes } from "./drawTracks";
+import { drawPinnedLane, drawPinnedLanes } from "./drawTracks";
 import { buildTrackRowLayout } from "../tracks/trackLayout";
 import type { TrackSceneSnapshot } from "./TimelineRenderer";
 
@@ -50,24 +50,23 @@ function snapshot(): TrackSceneSnapshot {
   } as unknown as TrackSceneSnapshot;
 }
 
-describe("drawPinnedLanes", () => {
-  it("sin desplazar no repinta nada: los carriles ya están en su sitio", () => {
+describe("drawPinnedLane", () => {
+  it("pinta el carril en su lienzo propio, opaco y desde arriba", () => {
     lanes.length = 0;
     const ctx = context();
-    drawPinnedLanes(ctx, snapshot(), 0);
-    expect(lanes).toEqual([]);
-    expect(ctx.fillRect).not.toHaveBeenCalled();
+    drawPinnedLane(ctx, snapshot(), "tempo", 60);
+    drawPinnedLane(ctx, snapshot(), "pitch", 48);
+    expect(lanes).toEqual([
+      { kind: "tempo", top: 0, height: 60 },
+      { kind: "pitch", top: 0, height: 48 },
+    ]);
+    expect(ctx.fillRect).toHaveBeenCalledWith(0, 0, 400, 60);
+    expect(ctx.fillRect).toHaveBeenCalledWith(0, 0, 400, 48);
   });
 
-  it("al desplazar, tempo y tono se pintan fijos bajo la regla y tapan las pistas", () => {
+  it("sin lienzos montados no pinta nada", () => {
     lanes.length = 0;
-    const ctx = context();
-    drawPinnedLanes(ctx, snapshot(), 150);
-    expect(lanes).toEqual([
-      { kind: "tempo", top: 150, height: 60 },
-      { kind: "pitch", top: 210, height: 60 },
-    ]);
-    expect(ctx.fillRect).toHaveBeenCalledWith(0, 150, 400, 60);
-    expect(ctx.fillRect).toHaveBeenCalledWith(0, 210, 400, 60);
+    drawPinnedLanes(snapshot());
+    expect(lanes).toEqual([]);
   });
 });

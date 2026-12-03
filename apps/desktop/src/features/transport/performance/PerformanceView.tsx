@@ -1,6 +1,6 @@
-import { memo, useMemo, useRef, type MouseEvent as ReactMouseEvent } from "react";
+import { memo, useEffect, useMemo, useRef, type MouseEvent as ReactMouseEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { formatBpm, regionEffectiveKey } from "@libretracks/shared/models";
+import { formatBpm, regionEffectiveKey, type SongRegionSummary } from "@libretracks/shared/models";
 
 import type { TimelineMenus } from "../menus/timelineMenus";
 import { CompactMixer } from "../compact/CompactMixer";
@@ -97,6 +97,8 @@ function PerformanceViewComponent({
   onImportSongPackageFromDialog,
   onImportExternalProject,
   setlistFile,
+  onSelectedRegionTempoChange,
+  onSelectedRegionTransposeChange,
 }: PerformanceViewProps) {
   const { t } = useTranslation();
   const rootRef = useRef<HTMLElement | null>(null);
@@ -163,14 +165,31 @@ function PerformanceViewComponent({
         onSelect: () => onImportExternalProject?.(),
       },
     ]);
-  // Marcador o aviso en el cabezal, en la línea de la rejilla (libre con «Off»).
-  const openMarkerMenu = (event: ReactMouseEvent<HTMLElement>) => {
-    if (!shownRegion) return;
+  // El cabezal en la línea de la rejilla (libre con «Off»), dentro de la canción.
+  const playheadOnGrid = () => {
+    if (!shownRegion) return 0;
     const duration = Math.max(0.001, shownRegion.endSeconds - shownRegion.startSeconds);
     const width = zoomWindowRef.current?.width || 600;
     const zoom = useSetlistStore.getState().overviewZoom;
     const position = snapPerformanceSeconds(song, performance.positionSecondsRef.current, (width * zoom) / duration);
-    const at = Math.min(shownRegion.endSeconds, Math.max(shownRegion.startSeconds, position));
+    return Math.min(shownRegion.endSeconds, Math.max(shownRegion.startSeconds, position));
+  };
+  // El lápiz: los carriles de tempo y tono y todo lo que se inserta en el
+  // cabezal (secciones, avisos, tempo, compás…), como el menú de la regla.
+  const openEditMenu = (event: ReactMouseEvent<HTMLElement>) => {
+    if (!shownRegion) return;
+    menus.openMenu(event, t("performanceView.edit.title"), [
+      {
+        label: `${t("performanceView.tempoPitch")}${editing ? " ✓" : ""}`,
+        onSelect: () => toggleEditing(),
+      },
+      ...menus.rulerContextMenu(playheadOnGrid(), null),
+    ]);
+  };
+  // Marcador o aviso en el cabezal, en la línea de la rejilla (libre con «Off»).
+  const openMarkerMenu = (event: ReactMouseEvent<HTMLElement>) => {
+    if (!shownRegion) return;
+    const at = playheadOnGrid();
     menus.openMenu(event, t("performanceView.marker.title"), [
       { label: t("performanceView.marker.section"), onSelect: () => menus.openCreateSectionKindMenu(at) },
       { label: t("performanceView.marker.cue"), onSelect: () => menus.openCreateCueKindMenu(at) },
@@ -180,6 +199,31 @@ function PerformanceViewComponent({
     onSelectRegion(regionId);
     onSongContextMenu(event, regionId);
   };
+
+  // El tono general va por el de la canción SELECCIONADA: si la que se ve es
+  // otra, se selecciona primero y el cambio se aplica al llegar la selección.
+  const pendingTransposeRef = useRef<{ regionId: string; semitones: number } | null>(null);
+  useEffect(() => {
+    const pending = pendingTransposeRef.current;
+    if (pending && pending.regionId === selectedRegionId) {
+      pendingTransposeRef.current = null;
+      onSelectedRegionTransposeChange(pending.semitones);
+    }
+  }, [selectedRegionId, onSelectedRegionTransposeChange]);
+  const tempoKeyActions = useMemo(
+    () => ({
+      onTempoChange: (region: SongRegionSummary, bpm: number) => onSelectedRegionTempoChange(region, bpm),
+      onTransposeChange: (region: SongRegionSummary, semitones: number) => {
+        if (region.id === selectedRegionId) {
+          onSelectedRegionTransposeChange(semitones);
+        } else {
+          pendingTransposeRef.current = { regionId: region.id, semitones };
+          onSelectRegion(region.id);
+        }
+      },
+    }),
+    [onSelectedRegionTempoChange, onSelectedRegionTransposeChange, onSelectRegion, selectedRegionId],
+  );
 
   const songKey = regionEffectiveKey(shownRegion);
   const songBpm = shownRegion ? bpmByRegion[shownRegion.id] : undefined;
@@ -333,9 +377,10 @@ function PerformanceViewComponent({
       <span className="lt-performance-tool-label">{label}</span>
     </button>
   );
+  const zoom = <PerformanceZoom zoomWindowRef={zoomWindowRef} getFocusFraction={playheadFraction} compact={short} />;
   const tools = (
     <div className="lt-performance-tools" role="toolbar" aria-label={t("performanceView.tools")}>
-      <PerformanceZoom zoomWindowRef={zoomWindowRef} getFocusFraction={playheadFraction} compact={short} />
+      {zoom}
       {toolButton("edit", "timeline", t("performanceView.tempoPitch"), editing, toggleEditing)}
       <button
         type="button"
@@ -351,9 +396,34 @@ function PerformanceViewComponent({
         <span className="lt-performance-tool-caption">{t("performanceView.grid")}</span>
         <GridMenuButton />
       </div>
-      {short ? toolButton("setlist", "queue_music", t("performanceView.setlist.title"), sheet === "setlist", () => toggleSheet("setlist")) : null}
-      {short ? toolButton("pads", "piano", t("performanceView.pads"), sheet === "pads", () => toggleSheet("pads")) : null}
     </div>
+  );
+  // Teléfono: junto a la onda, ver los carriles (ojo) y el zoom; junto al
+  // mixer, botones grandes para la rejilla, el setlist y los pads.
+  const overviewSide = (
+    <div className="lt-performance-overview-side" role="toolbar" aria-label={t("performanceView.tools")}>
+      <button
+        type="button"
+        className={`lt-performance-icon-button${editing ? " is-active" : ""}`}
+        aria-pressed={editing}
+        aria-label={t("performanceView.tempoPitch")}
+        title={t("performanceView.tempoPitch")}
+        onClick={toggleEditing}
+      >
+        <span className="material-symbols-outlined" aria-hidden="true">visibility</span>
+      </button>
+      {zoom}
+    </div>
+  );
+  const rail = (
+    <aside className="lt-performance-rail" role="toolbar" aria-label={t("performanceView.tools")}>
+      <div className="lt-performance-rail-button is-grid">
+        <GridMenuButton />
+        <span className="lt-performance-tool-label">{t("performanceView.grid")}</span>
+      </div>
+      {toolButton("setlist", "queue_music", t("performanceView.setlist.title"), sheet === "setlist", () => toggleSheet("setlist"))}
+      {toolButton("pads", "piano", t("performanceView.pads"), sheet === "pads", () => toggleSheet("pads"))}
+    </aside>
   );
 
   return (
@@ -371,7 +441,14 @@ function PerformanceViewComponent({
           {songDetails ? <span className="lt-performance-song-meta">{songDetails}</span> : null}
           {short ? null : tools}
         </header>
-        {overview}
+        {short ? (
+          <div className="lt-performance-overview-row">
+            {overview}
+            {overviewSide}
+          </div>
+        ) : (
+          overview
+        )}
         <div className="lt-performance-stage">
           <div className="lt-performance-lanes-slot" aria-hidden={!editing}>
             {editing && shownRegion ? (
@@ -386,12 +463,17 @@ function PerformanceViewComponent({
               />
             ) : null}
           </div>
-          {mixer}
+          {short ? (
+            <div className="lt-performance-mixer-row">
+              {mixer}
+              {rail}
+            </div>
+          ) : (
+            mixer
+          )}
         </div>
       </div>
-      {short ? (
-        <aside className="lt-performance-rail">{tools}</aside>
-      ) : (
+      {short ? null : (
         <aside className="lt-performance-side">
           <section className="lt-performance-panel is-setlist">
             <h2 className="lt-performance-panel-title">{t("performanceView.setlist.title")}</h2>
@@ -408,7 +490,8 @@ function PerformanceViewComponent({
         performance={performance}
         menus={menus}
         editing={editing}
-        onToggleEditing={toggleEditing}
+        onEditMenu={openEditMenu}
+        tempoKeyActions={tempoKeyActions}
         onCueSong={onCueSong}
         runAction={runAction}
         onSnapshotApplied={onSnapshotApplied}

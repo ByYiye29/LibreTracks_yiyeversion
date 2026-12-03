@@ -972,8 +972,8 @@ impl DesktopSession {
         let warp_enabled = has_speed_points
             || !(auto_warp && region.transpose_semitones == 0 && bpm == source_bpm);
         scale_region_tempo(&mut song, region_id, bpm)?;
-        // Los puntos de velocidad suben o bajan lo mismo que el original
-        // (no en proporción).
+        // Los puntos de velocidad cambian en la misma proporción que el
+        // tempo general de la canción.
         libretracks_core::tempo_automation::follow_original_tempo(
             &previous_song,
             &mut song,

@@ -134,9 +134,9 @@ describe("zoom de Performance", () => {
     expect(useSetlistStore.getState().overviewZoom).toBeCloseTo(8);
   });
 
-  it("móvil: solo los botones, en el rail", () => {
+  it("móvil: solo los botones, junto a la onda", () => {
     const { container } = render(<PerformanceView {...props()} layoutClass="short" />);
-    expect(container.querySelector(".lt-performance-rail .lt-performance-zoom")).not.toBeNull();
+    expect(container.querySelector(".lt-performance-overview-side .lt-performance-zoom")).not.toBeNull();
     expect(screen.queryByRole("slider", { name: "performanceView.zoom.bar" })).toBeNull();
   });
 });
@@ -271,5 +271,67 @@ describe("rejilla de los carriles de Performance", () => {
     expect(onCueSong).toHaveBeenCalledWith("song-2");
     fireEvent.click(screen.getByRole("button", { name: "performanceView.transport.vamp" }));
     expect(onToggleVamp).toHaveBeenCalled();
+  });
+});
+
+describe("Performance en el móvil y BPM/tono editables", () => {
+  it("móvil: transporte, onda con ojo y zoom, mixer con rejilla, setlist y pads al lado", () => {
+    const { container } = render(<PerformanceView {...props()} layoutClass="short" />);
+    expect(container.querySelector(".lt-performance-overview-row [data-setlist-zone='overview']")).not.toBeNull();
+    expect(container.querySelector(".lt-performance-mixer-row [data-setlist-zone='mixer']")).not.toBeNull();
+    const rail = container.querySelector(".lt-performance-mixer-row .lt-performance-rail");
+    expect(rail?.querySelector(".lt-performance-rail-button.is-grid button")).not.toBeNull();
+    expect(rail?.textContent).toContain("performanceView.setlist.title");
+    expect(rail?.textContent).toContain("performanceView.pads");
+    fireEvent.click(screen.getByRole("button", { name: "performanceView.tempoPitch" }));
+    expect(usePerformanceStore.getState().editing).toBe(true);
+  });
+
+  it("el BPM sube el tempo general de la canción que se ve", () => {
+    const onSelectedRegionTempoChange = vi.fn();
+    render(<PerformanceView {...props({ onSelectedRegionTempoChange, selectedRegionId: "song-1" })} layoutClass="wide" />);
+    fireEvent.click(screen.getByRole("button", { name: "performanceView.transport.bpmEdit" }));
+    fireEvent.click(screen.getByRole("button", { name: "timelineToolbar.regionTempoUpAria" }));
+    expect(onSelectedRegionTempoChange).toHaveBeenCalledWith(expect.objectContaining({ id: "song-1" }), 121);
+  });
+
+  it("el tono cambia el tono general (seleccionando antes la canción si hace falta)", () => {
+    const onSelectedRegionTransposeChange = vi.fn();
+    const onSelectRegion = vi.fn();
+    const view = render(
+      <PerformanceView
+        {...props({ onSelectedRegionTransposeChange, onSelectRegion, selectedRegionId: null, activeRegionId: "song-1" })}
+        layoutClass="wide"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "performanceView.transport.keyEdit" }));
+    fireEvent.click(screen.getByRole("button", { name: "A" }));
+    expect(onSelectRegion).toHaveBeenCalledWith("song-1");
+    expect(onSelectedRegionTransposeChange).not.toHaveBeenCalled();
+    view.rerender(
+      <PerformanceView
+        {...props({ onSelectedRegionTransposeChange, onSelectRegion, selectedRegionId: "song-1", activeRegionId: "song-1" })}
+        layoutClass="wide"
+      />,
+    );
+    expect(onSelectedRegionTransposeChange).toHaveBeenCalledWith(2);
+  });
+
+  it("el lápiz abre el menú de edición en el cabezal", () => {
+    const openMenu = vi.fn();
+    const rulerContextMenu = vi.fn(() => [{ label: "crear", onSelect: noop }]);
+    const base = props();
+    render(
+      <PerformanceView
+        {...base}
+        menus={{ ...(base.menus as object), openMenu, rulerContextMenu } as never}
+        selectedRegionId="song-1"
+        layoutClass="wide"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "performanceView.edit.title" }));
+    expect(rulerContextMenu).toHaveBeenCalled();
+    const items = openMenu.mock.calls[0][2] as Array<{ label: string }>;
+    expect(items.map((item) => item.label)).toEqual(["performanceView.tempoPitch", "crear"]);
   });
 });

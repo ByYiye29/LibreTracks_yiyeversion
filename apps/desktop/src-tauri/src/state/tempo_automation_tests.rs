@@ -160,7 +160,7 @@ fn song_info_sets_tempo_signature_and_key_of_a_song() {
 }
 
 #[test]
-fn speed_points_go_down_as_much_as_the_original_tempo() {
+fn speed_points_follow_the_original_tempo_in_proportion() {
     let mut session = session_with(base_song(), vec![]);
     let audio = AudioController::default();
     let base_bpm = libretracks_core::effective_bpm_at(&song_of(&session), 8.0);
@@ -178,9 +178,14 @@ fn speed_points_go_down_as_much_as_the_original_tempo() {
             .map(|marker| marker.bpm)
             .expect("punto")
     };
-    close(point(&session), base_bpm, "el punto bajó 20 también");
+    let after_down = (base_bpm + 20.0) * (base_bpm - 20.0) / base_bpm;
+    close(point(&session), after_down, "el punto bajó en la misma proporción");
 
-    // … y desde el tempo de la canción: sube 10, el punto sube 10.
+    // … y desde el tempo de la canción: sube 10, el punto sube lo mismo en %.
     session.set_song_region_tempo("r2", base_bpm - 10.0, &audio).expect("original +10");
-    close(point(&session), base_bpm + 10.0, "el punto subió 10 también");
+    close(
+        point(&session),
+        after_down * (base_bpm - 10.0) / (base_bpm - 20.0),
+        "el punto subió en la misma proporción",
+    );
 }

@@ -263,6 +263,7 @@ const es = {
       redo: "Rehacer",
       redoAlt: "Rehacer (alternativo)",
       selectAll: "Seleccionar todo",
+      selectAllTracks: "Seleccionar todas las pistas (editarlas a la vez)",
       nudgeLeft: "Desplazar a la izquierda",
       nudgeRight: "Desplazar a la derecha",
       save: "Guardar",
@@ -3556,6 +3557,20 @@ const es = {
       time: "Tiempo de la canción",
       bpm: "BPM de la canción",
       key: "Tono de la canción",
+      bpmEdit: "Cambiar el tempo general de la canción",
+      bpmHint: "Los puntos de tempo de la canción cambian en la misma proporción.",
+      keyEdit: "Cambiar el tono general de la canción",
+      keyDown: "Bajar medio tono",
+      keyUp: "Subir medio tono",
+      keyOriginal: "Tono original {{key}}",
+    },
+    edit: {
+      title: "Editar: secciones, avisos, tempo, compás…",
+    },
+    listen: {
+      title: "Escuchar en",
+      device: "Este dispositivo",
+      computer: "La computadora (sesión en red)",
     },
     marker: {
       add: "Marcador",

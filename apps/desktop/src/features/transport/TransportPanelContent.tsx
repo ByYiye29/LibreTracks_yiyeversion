@@ -394,7 +394,7 @@ import { useWaveformProgress } from "./hooks/useWaveformProgress";
 import { useVisibleTracks } from "./hooks/useVisibleTracks";
 import { ChangesFromHere } from "./tempo/ChangesFromHere";
 import { useClipTrimDrag } from "./clipTrim/useClipTrimDrag";
-import { clipGroupAcrossSelectedTracks, clipsForGroupEdit } from "./trackGroupEdit/trackGroupEdit";
+import { clipGroupAcrossSelectedTracks, clipsForGroupEdit, groupEditCompanions } from "./trackGroupEdit/trackGroupEdit";
 import { useLaneActions } from "./tempo/useLaneActions";
 import { NetworkControls } from "../network/NetworkControls";
 import { useMidiRawMessages } from "./hooks/useMidiRawMessages";
@@ -2154,6 +2154,7 @@ export function TransportPanelContent() {
     snapSeconds: (seconds, allowSnap) => normalizeTimelineSeekSeconds(seconds, { allowSnap }),
     runAction,
     applyPlaybackSnapshot,
+    getCompanions: (clip) => groupEditCompanions(songRef.current, clip, selectedClipIds, useTimelineUIStore.getState().selectedTrackIds),
   });
 
   const clipFadeDrag = useClipFadeDrag({
@@ -2163,6 +2164,7 @@ export function TransportPanelContent() {
     applyPlaybackSnapshot,
     selectClip,
     getSelectedClips: () => selectedClipSummaries,
+    getCompanions: (clip) => groupEditCompanions(songRef.current, clip, selectedClipIds, useTimelineUIStore.getState().selectedTrackIds),
   });
 
   const midiHandlers = useMemo(

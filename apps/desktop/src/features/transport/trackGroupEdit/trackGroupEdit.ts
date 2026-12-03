@@ -80,3 +80,34 @@ export function clipsForGroupEdit<C extends GroupClip>(
   if (selectedClips.length > 0 || !song) return selectedClips;
   return clipsOfSelectedTracks(song, selectedTrackIds);
 }
+
+/**
+ * Los clips que acompañan a `hitClip` al recortar sus bordes o editar sus
+ * fundidos: los demás clips elegidos (si el tocado es uno de ellos) o, con
+ * varias pistas seleccionadas (Ctrl+E), los de esas pistas que coinciden en el
+ * tiempo con él. Sin el tocado.
+ */
+export function groupEditCompanions<C extends GroupClip>(
+  song: GroupSong<C> | null | undefined,
+  hitClip: GroupClip,
+  selectedClipIds: readonly string[],
+  selectedTrackIds: readonly string[],
+): C[] {
+  if (!song) return [];
+  let ids: readonly string[] = [];
+  if (selectedClipIds.length > 1 && selectedClipIds.includes(hitClip.id)) {
+    ids = selectedClipIds;
+  } else {
+    ids = clipGroupAcrossSelectedTracks(song, hitClip, selectedTrackIds) ?? [];
+  }
+  const wanted = new Set(ids);
+  wanted.delete(hitClip.id);
+  return song.clips.filter((clip) => wanted.has(clip.id));
+}
+
+/** Ctrl+E: selecciona todas las pistas para editarlas a la vez. */
+export function allEditableTrackIds(
+  tracks: ReadonlyArray<{ id: string; isTempo?: boolean; isPitch?: boolean }>,
+): string[] {
+  return tracks.filter((track) => !track.isTempo && !track.isPitch).map((track) => track.id);
+}

@@ -76,6 +76,9 @@ fn main() {
         Ok("initial") => libretracks_analysis::initial_tempo_only(&analysis.segments),
         _ => analysis.segments.clone(),
     };
+    if std::env::var_os("JSON").is_some() {
+        println!("json: {}", serde_json::to_string(&segments).unwrap_or_default());
+    }
     for segment in &segments {
         let ramp = segment
             .end_bpm

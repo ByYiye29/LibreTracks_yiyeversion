@@ -171,6 +171,41 @@ pub fn update_clip_window(
         .map_err(|error| error.to_string())
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipWindowInput {
+    clip_id: String,
+    timeline_start_seconds: f64,
+    source_start_seconds: f64,
+    duration_seconds: f64,
+}
+
+/// Varios recortes en un solo paso de deshacer (pistas editadas a la vez).
+#[tauri::command(async)]
+pub fn update_clip_windows(
+    windows: Vec<ClipWindowInput>,
+    state: State<'_, DesktopState>,
+) -> Result<TransportSnapshot, String> {
+    let mut session = state
+        .session
+        .lock()
+        .map_err(|_| DesktopError::StatePoisoned.to_string())?;
+    let windows: Vec<(String, f64, f64, f64)> = windows
+        .into_iter()
+        .map(|window| {
+            (
+                window.clip_id,
+                window.timeline_start_seconds,
+                window.source_start_seconds,
+                window.duration_seconds,
+            )
+        })
+        .collect();
+    session
+        .update_clip_windows(&windows, &state.audio)
+        .map_err(|error| error.to_string())
+}
+
 #[tauri::command(async)]
 pub fn update_clip_color(
     clip_id: String,

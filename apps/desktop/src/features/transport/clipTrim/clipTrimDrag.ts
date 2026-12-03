@@ -6,7 +6,7 @@ import {
   secondsToScreenX,
 } from "@libretracks/shared/timelineMath";
 
-import { updateClipWindow } from "../desktopApi";
+import { updateClipWindow, updateClipWindows } from "../desktopApi";
 import { resolveClipTrim, type ClipWindow } from "../setlist/lanes/laneGestures";
 
 /**
@@ -119,8 +119,13 @@ export type ClipTrimDragDeps = {
   snapSeconds: (seconds: number, allowSnap: boolean) => number;
   runAction: (action: () => Promise<void>) => Promise<unknown>;
   applyPlaybackSnapshot: (snapshot: TransportSnapshot | null) => void;
-  /** Sobrescribible en pruebas. */
+  /** Los clips que se recortan junto con el que se coge (pistas editadas a
+   * la vez: Ctrl+E o varias seleccionadas). Cada uno mueve su mismo borde lo
+   * mismo que el cogido. */
+  getCompanions?: (clip: ClipSummary, edge: ClipTrimEdge) => ClipSummary[];
+  /** Sobrescribibles en pruebas. */
   updateWindow?: typeof updateClipWindow;
+  updateWindows?: typeof updateClipWindows;
   target?: Pick<Window, "addEventListener" | "removeEventListener">;
 };
 
@@ -132,6 +137,11 @@ type DragState = {
   scaleX: number;
   moved: boolean;
   window: ClipWindow | null;
+  companions: Array<{
+    clip: ClipSummary;
+    region: Pick<SongRegionSummary, "startSeconds" | "endSeconds">;
+    window: ClipWindow | null;
+  }>;
 };
 
 /** La canción que contiene el clip; sin canción, todo el timeline. */
@@ -147,6 +157,7 @@ function regionOf(clip: ClipSummary, regions: SongRegionSummary[]) {
 
 export function createClipTrimDrag(deps: ClipTrimDragDeps) {
   const updateWindow = deps.updateWindow ?? updateClipWindow;
+  const updateWindows = deps.updateWindows ?? updateClipWindows;
   const target = deps.target ?? window;
   let drag: DragState | null = null;
 
@@ -161,8 +172,13 @@ export function createClipTrimDrag(deps: ClipTrimDragDeps) {
     const original = edge === "start" ? clip.timelineStartSeconds : clip.timelineStartSeconds + clip.durationSeconds;
     // Se ajusta el BORDE a la cuadrícula, no el desplazamiento.
     const snapped = deps.snapSeconds(original + dx / pps, !event.shiftKey);
-    drag.window = resolveClipTrim(clip, edge, snapped - original, drag.region);
+    const delta = snapped - original;
+    drag.window = resolveClipTrim(clip, edge, delta, drag.region);
     setClipTrimPreview(clip.id, drag.window);
+    for (const companion of drag.companions) {
+      companion.window = resolveClipTrim(companion.clip, edge, delta, companion.region);
+      setClipTrimPreview(companion.clip.id, companion.window);
+    }
   };
 
   const finish = (commit: boolean) => {
@@ -172,27 +188,51 @@ export function createClipTrimDrag(deps: ClipTrimDragDeps) {
     target.removeEventListener("pointerup", onUp as EventListener);
     target.removeEventListener("pointercancel", onCancel as EventListener);
     if (!ended) return;
+    const clearPreviews = () => {
+      setClipTrimPreview(ended.clip.id, null);
+      for (const companion of ended.companions) setClipTrimPreview(companion.clip.id, null);
+    };
     const window = ended.window;
     const unchanged =
       !window ||
       (Math.abs(window.timelineStartSeconds - ended.clip.timelineStartSeconds) < 1e-6 &&
         Math.abs(window.durationSeconds - ended.clip.durationSeconds) < 1e-6);
     if (!commit || !ended.moved || unchanged) {
-      setClipTrimPreview(ended.clip.id, null);
+      clearPreviews();
       return;
     }
+    const others = ended.companions.filter(
+      (companion): companion is typeof companion & { window: ClipWindow } =>
+        companion.window !== null &&
+        (Math.abs(companion.window.timelineStartSeconds - companion.clip.timelineStartSeconds) > 1e-6 ||
+          Math.abs(companion.window.durationSeconds - companion.clip.durationSeconds) > 1e-6),
+    );
     void deps
       .runAction(async () => {
+        if (others.length === 0) {
+          deps.applyPlaybackSnapshot(
+            await updateWindow(
+              ended.clip.id,
+              window.timelineStartSeconds,
+              window.sourceStartSeconds,
+              window.durationSeconds,
+            ),
+          );
+          return;
+        }
+        // Todas las pistas en un solo paso de deshacer.
         deps.applyPlaybackSnapshot(
-          await updateWindow(
-            ended.clip.id,
-            window.timelineStartSeconds,
-            window.sourceStartSeconds,
-            window.durationSeconds,
+          await updateWindows(
+            [{ clip: ended.clip, window }, ...others].map((entry) => ({
+              clipId: entry.clip.id,
+              timelineStartSeconds: entry.window.timelineStartSeconds,
+              sourceStartSeconds: entry.window.sourceStartSeconds,
+              durationSeconds: entry.window.durationSeconds,
+            })),
           ),
         );
       })
-      .finally(() => setClipTrimPreview(ended.clip.id, null));
+      .finally(clearPreviews);
   };
 
   const onUp = () => finish(true);
@@ -217,10 +257,15 @@ export function createClipTrimDrag(deps: ClipTrimDragDeps) {
     );
     if (!hit) return false;
     event.preventDefault();
+    const regions = deps.getRegions();
+    const companions = (deps.getCompanions?.(hit.clip, hit.edge) ?? [])
+      .filter((clip) => clip.id !== hit.clip.id && !(clip as { isPending?: boolean }).isPending)
+      .map((clip) => ({ clip, region: regionOf(clip, regions), window: null }));
     drag = {
       clip: hit.clip,
       edge: hit.edge,
-      region: regionOf(hit.clip, deps.getRegions()),
+      companions,
+      region: regionOf(hit.clip, regions),
       startClientX: event.clientX,
       scaleX: getElementScaleX(bounds, lane.offsetWidth) || 1,
       moved: false,
