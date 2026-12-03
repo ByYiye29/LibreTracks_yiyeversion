@@ -134,6 +134,21 @@ pub struct AudioOutputDevicesResponse {
     pub channel_counts: HashMap<String, usize>,
     pub backends: Vec<AudioBackendKind>,
     pub device_descriptors: Vec<AudioDeviceDescriptor>,
+    /// The "Salida personalizada" the engine has open, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_output: Option<CustomOutputStatus>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomOutputStatus {
+    pub device_id: String,
+    /// "<device> · <channel>" for every channel of the combined output.
+    pub channel_names: Vec<String>,
+    pub sample_rate: u32,
+    pub buffer_size: u32,
+    /// Devices that could not be opened (empty when all play).
+    pub warning: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -2217,11 +2232,9 @@ impl AudioController {
             //       driver in a bad state). This is transient — keep the
             //       saved selection so the next launch can retry, and fall
             //       back to default for now.
-            if let Some(device_id) = settings
-                .selected_output_device_id
-                .clone()
-                .or_else(|| settings.selected_output_device.clone())
-            {
+            if let Some(device_id) = settings.effective_output_device_id() {
+                let is_custom_output =
+                    crate::infra::settings::is_aggregate_device_id(&device_id);
                 let active_channels: Vec<i32> = settings
                     .enabled_output_channels
                     .iter()
@@ -2241,9 +2254,21 @@ impl AudioController {
                 // list alone declared it "gone", wiped the selection and fell
                 // back to the built-in speaker on every launch.
                 crate::platform::append_platform_output_devices(&mut available);
-                let device_exists = available
-                    .iter()
-                    .any(|d| d.device_id == device_id || d.device_name == device_id);
+                // A custom output exists while its clock master does; the
+                // other members are optional (the engine plays without them).
+                let device_exists = if is_custom_output {
+                    settings
+                        .custom_audio_output
+                        .members()
+                        .first()
+                        .is_some_and(|master| {
+                            available.iter().any(|d| &d.device_id == master)
+                        })
+                } else {
+                    available
+                        .iter()
+                        .any(|d| d.device_id == device_id || d.device_name == device_id)
+                };
                 if audio_debug_logging_enabled() {
                     eprintln!(
                         "[libretracks-audio] apply_settings: {} device(s) available; \
@@ -2264,9 +2289,13 @@ impl AudioController {
                              the saved selection so future launches don't keep failing."
                         );
                     }
-                    settings.selected_output_device = None;
-                    settings.selected_output_device_id = None;
-                    settings.selected_output_device_name = None;
+                    // The custom output keeps its configuration: its devices
+                    // come back when plugged in again.
+                    if !is_custom_output {
+                        settings.selected_output_device = None;
+                        settings.selected_output_device_id = None;
+                        settings.selected_output_device_name = None;
+                    }
                     Err(EngineError::Internal(
                         "saved device not present".to_string(),
                     ))
@@ -2705,7 +2734,8 @@ impl AudioController {
                 "list_devices: state locked".into(),
             ));
         };
-        let mut devices = ensure_engine(&mut state)?
+        let engine = ensure_engine(&mut state)?;
+        let mut devices = engine
             .list_devices_ext(force_rescan)
             .map_err(|e| DesktopError::AudioCommand(e.to_string()))?;
         // Android: the engine's Oboe backend only knows the AAudio default
@@ -2714,7 +2744,28 @@ impl AudioController {
         // showed a single "system output" entry and a plugged-in USB audio
         // interface was simply not listed. No-op on desktop.
         crate::platform::append_platform_output_devices(&mut devices);
-        Ok(devices_response(devices))
+        // The open "Salida personalizada" is not in the device list (it is
+        // built from it); report its real layout so Settings can show it.
+        let custom_output = engine
+            .get_snapshot()
+            .ok()
+            .map(|snapshot| snapshot.device)
+            .filter(|device| crate::infra::settings::is_aggregate_device_id(&device.device_id))
+            .map(|device| CustomOutputStatus {
+                device_id: device.device_id,
+                channel_names: device.output_channel_names,
+                sample_rate: device.sample_rate.max(0) as u32,
+                buffer_size: device.buffer_size.max(0) as u32,
+                warning: device.last_error,
+            });
+        let mut response = devices_response(devices);
+        if let Some(custom) = custom_output {
+            response
+                .channel_counts
+                .insert(custom.device_id.clone(), custom.channel_names.len().max(1));
+            response.custom_output = Some(custom);
+        }
+        Ok(response)
     }
 
     pub fn debug_snapshot(&self) -> Result<AudioDebugSnapshot, DesktopError> {
@@ -4734,6 +4785,7 @@ fn devices_response(devices: Vec<DeviceInfo>) -> AudioOutputDevicesResponse {
         channel_counts,
         backends,
         device_descriptors: descriptors,
+        custom_output: None,
     }
 }
 

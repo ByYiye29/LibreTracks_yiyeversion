@@ -219,6 +219,14 @@ pub struct AppSettings {
     /// abrir una terminal: la alternativa era una variable de entorno.
     #[serde(default)]
     pub audio_single_thread_render: bool,
+    /// Which output the engine opens: the original single device
+    /// (`selected_output_device_id`) or the "Salida personalizada" that joins
+    /// up to four devices into one. Exclusive: picking one leaves the other's
+    /// configuration saved but unused.
+    #[serde(default)]
+    pub audio_output_mode: AudioOutputMode,
+    #[serde(default)]
+    pub custom_audio_output: CustomAudioOutput,
     #[serde(default)]
     pub selected_midi_device: Option<String>,
     /// Port the timeline's MIDI tracks send to. Separate from
@@ -530,6 +538,87 @@ pub enum VideoAudioOnImport {
     Skip,
 }
 
+/// "Tipo de salida de audio".
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum AudioOutputMode {
+    /// The original output: one device.
+    #[default]
+    Device,
+    /// "Salida personalizada": several devices as one virtual interface.
+    Custom,
+}
+
+/// Up to four devices the engine drives as one output. The first one is the
+/// clock master; the others follow it with drift correction.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomAudioOutput {
+    #[serde(default)]
+    pub name: String,
+    /// Engine device ids ("backend::name"), clock master first.
+    #[serde(default)]
+    pub device_ids: Vec<String>,
+    /// Display names, parallel to `device_ids` (for when a device is unplugged).
+    #[serde(default)]
+    pub device_names: Vec<String>,
+}
+
+pub const MAX_CUSTOM_OUTPUT_DEVICES: usize = 4;
+/// Must match `lt::aggregate::kIdPrefix` / `kIdSeparator` in the engine.
+pub const AGGREGATE_DEVICE_ID_PREFIX: &str = "LibreTracks Aggregate::";
+const AGGREGATE_DEVICE_ID_SEPARATOR: &str = "||";
+
+impl CustomAudioOutput {
+    /// Distinct, non-empty member ids, capped at four.
+    pub fn members(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for id in &self.device_ids {
+            let id = id.trim();
+            if id.is_empty() || out.iter().any(|seen| seen == id) {
+                continue;
+            }
+            out.push(id.to_string());
+            if out.len() == MAX_CUSTOM_OUTPUT_DEVICES {
+                break;
+            }
+        }
+        out
+    }
+
+    /// The id the engine opens for this output, or None when it is empty.
+    pub fn engine_device_id(&self) -> Option<String> {
+        let members = self.members();
+        if members.is_empty() {
+            return None;
+        }
+        Some(format!(
+            "{AGGREGATE_DEVICE_ID_PREFIX}{}",
+            members.join(AGGREGATE_DEVICE_ID_SEPARATOR)
+        ))
+    }
+}
+
+pub fn is_aggregate_device_id(id: &str) -> bool {
+    id.starts_with(AGGREGATE_DEVICE_ID_PREFIX)
+}
+
+impl AppSettings {
+    /// The output the engine should open. In "Salida personalizada" mode with
+    /// at least one device it is the combined output; otherwise the original
+    /// single-device selection.
+    pub fn effective_output_device_id(&self) -> Option<String> {
+        if self.audio_output_mode == AudioOutputMode::Custom {
+            if let Some(id) = self.custom_audio_output.engine_device_id() {
+                return Some(id);
+            }
+        }
+        self.selected_output_device_id
+            .clone()
+            .or_else(|| self.selected_output_device.clone())
+    }
+}
+
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
@@ -543,6 +632,8 @@ impl Default for AppSettings {
             output_sample_format: None,
             low_latency_output: false,
             audio_single_thread_render: false,
+            audio_output_mode: AudioOutputMode::Device,
+            custom_audio_output: CustomAudioOutput::default(),
             selected_midi_device: None,
             selected_midi_output_device: None,
             midi_controller_output: None,
@@ -924,6 +1015,53 @@ fn settings_file_path(app: &AppHandle) -> Result<PathBuf, io::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_output_type_picks_one_device_or_the_custom_output() {
+        let legacy: AppSettings = serde_json::from_str("{}").expect("legacy settings");
+        assert_eq!(legacy.audio_output_mode, AudioOutputMode::Device);
+
+        let mut settings = AppSettings {
+            selected_output_device_id: Some("Windows Audio::Scarlett".into()),
+            ..AppSettings::default()
+        };
+        settings.custom_audio_output.device_ids = vec![
+            "Windows Audio::Scarlett".into(),
+            "Windows Audio::X32".into(),
+            "Windows Audio::X32".into(),
+            "".into(),
+            "Windows Audio::Realtek".into(),
+            "Windows Audio::USB".into(),
+            "Windows Audio::Extra".into(),
+        ];
+        // Saved but not active: the original single device still opens.
+        assert_eq!(
+            settings.effective_output_device_id().as_deref(),
+            Some("Windows Audio::Scarlett")
+        );
+        settings.audio_output_mode = AudioOutputMode::Custom;
+        let id = settings.effective_output_device_id().expect("custom id");
+        assert!(is_aggregate_device_id(&id));
+        assert_eq!(
+            id,
+            "LibreTracks Aggregate::Windows Audio::Scarlett||Windows Audio::X32||\
+             Windows Audio::Realtek||Windows Audio::USB"
+        );
+        // Custom mode without devices falls back to the single device.
+        settings.custom_audio_output.device_ids.clear();
+        assert_eq!(
+            settings.effective_output_device_id().as_deref(),
+            Some("Windows Audio::Scarlett")
+        );
+
+        let json = serde_json::to_string(&AppSettings {
+            audio_output_mode: AudioOutputMode::Custom,
+            ..AppSettings::default()
+        })
+        .unwrap();
+        assert!(json.contains(r#""audioOutputMode":"custom""#));
+        assert!(json.contains(r#""customAudioOutput":{"#));
+    }
 
     #[test]
     fn fade_out_pause_defaults_for_legacy_settings_and_round_trips() {

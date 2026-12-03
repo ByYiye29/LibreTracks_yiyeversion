@@ -424,6 +424,8 @@ function buildInitialState(): DesktopApiMockState {
       outputChannelMapping: { channels: [0, 1] },
       outputSampleFormat: null,
       lowLatencyOutput: false,
+      audioOutputMode: "device",
+      customAudioOutput: { name: "", deviceIds: [], deviceNames: [] },
       audioSingleThreadRender: false,
       selectedMidiDevice: null,
       selectedMidiOutputDevice: null,

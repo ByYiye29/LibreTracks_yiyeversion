@@ -2,6 +2,10 @@ import { useTranslation } from "react-i18next";
 import { TOUR_TARGETS } from "../../tutorial/tourTargets";
 import type { AppSettings, AudioDeviceDescriptor, MidiBinding } from "@libretracks/shared/models";
 import { isAndroidApp, isMobileApp } from "@libretracks/shared/desktopApi";
+import {
+  CustomAudioOutputField,
+  type CustomAudioOutputPatch,
+} from "./CustomAudioOutputField";
 import type {
   MidiLearnCommandRow,
   MidiLearnFeedback,
@@ -65,6 +69,7 @@ type SettingsPanelProps = {
   onAudioBackendChange: (value: string) => void;
   onAudioOutputDeviceChange: (value: string) => void;
   onRefreshAudioDevices: () => void;
+  onCustomAudioOutputChange: (patch: CustomAudioOutputPatch) => void;
   isAudioRefreshing: boolean;
   onOutputSampleRateChange: (value: string) => void;
   onOutputBufferSizeChange: (value: string) => void;
@@ -156,6 +161,7 @@ export function SettingsPanel({
   onAudioBackendChange,
   onAudioOutputDeviceChange,
   onRefreshAudioDevices,
+  onCustomAudioOutputChange,
   isAudioRefreshing,
   onOutputSampleRateChange,
   onOutputBufferSizeChange,
@@ -217,6 +223,10 @@ export function SettingsPanel({
   const settingsTabs = isGuest
     ? allTabs.filter((tab) => !GUEST_HIDDEN_SETTINGS_TABS.includes(tab.id))
     : allTabs;
+  const customOutputActive =
+    !isMobileApp &&
+    appSettings.audioOutputMode === "custom" &&
+    appSettings.customAudioOutput.deviceIds.length > 0;
   const activeTab = settingsTabs.some((tab) => tab.id === requestedTab) ? requestedTab : "general";
   const activeTabMeta = settingsTabs.find((tab) => tab.id === activeTab);
 
@@ -279,9 +289,21 @@ export function SettingsPanel({
                 >
                   <div className="lt-settings-section-grid">
                     {!isGuest ? <>
+                    {!isMobileApp ? (
+                      <CustomAudioOutputField
+                        appSettings={appSettings}
+                        disabled={isSaving}
+                        onChange={onCustomAudioOutputChange}
+                      />
+                    ) : null}
                     {/* Android has exactly one audio backend (Oboe/AAudio), so
                         the "Audio System" selector is noise there — hide it and
-                        show only the device / rate / buffer controls. */}
+                        show only the device / rate / buffer controls. With the
+                        custom output active the single-device pickers are off. */}
+                    <div
+                      className={`lt-settings-section-grid${customOutputActive ? " lt-single-output-off" : ""}`}
+                      aria-disabled={customOutputActive || undefined}
+                    >
                     {!isMobileApp ? (
                       <label className="lt-settings-field">
                         <span className="lt-settings-field-label">
@@ -291,7 +313,7 @@ export function SettingsPanel({
                         </span>
                         <select
                           value={appSettings.selectedAudioBackend ?? ""}
-                          disabled={isSaving}
+                          disabled={isSaving || customOutputActive}
                           onChange={(event) =>
                             onAudioBackendChange(event.target.value)
                           }
@@ -317,7 +339,7 @@ export function SettingsPanel({
                       </span>
                       <select
                         value={selectedAudioOutputDevice}
-                        disabled={isSaving}
+                        disabled={isSaving || customOutputActive}
                         onChange={(event) =>
                           onAudioOutputDeviceChange(event.target.value)
                         }
@@ -402,6 +424,16 @@ export function SettingsPanel({
                           })
                         )}
                       </button>
+                    </div>
+
+                    {customOutputActive ? (
+                      <small className="lt-single-output-off-hint">
+                        {t("transport.settingsModal.singleOutputOffHint", {
+                          defaultValue:
+                            "Off while the custom output is in use. Sample rate and buffer apply to its clock device.",
+                        })}
+                      </small>
+                    ) : null}
                     </div>
 
                     <label className="lt-settings-field">

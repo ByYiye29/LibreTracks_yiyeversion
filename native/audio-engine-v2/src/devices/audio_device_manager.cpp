@@ -1,4 +1,5 @@
 #include <lt_engine/devices/audio_device_manager.h>
+#include <lt_engine/devices/aggregate_output.h>
 #include <lt_engine/core/realtime_thread.h>
 #include <lt_engine/devices/device_channel_layout.h>
 #include <lt_engine/devices/driver_call_guard.h>
@@ -170,6 +171,64 @@ private:
 };
 
 // ---------------------------------------------------------------------------
+// Secondary device of a "Salida personalizada" (aggregate). It never renders
+// the engine: it plays what the clock master pushed into its ring, resampled
+// by the DriftReader to follow the master's clock.
+// ---------------------------------------------------------------------------
+class AggregateSecondaryCallback : public juce::AudioIODeviceCallback {
+public:
+    AggregateSecondaryCallback(aggregate::FrameRing* ring, double master_rate,
+                               double device_rate, int target_fill)
+        : reader_(ring, master_rate, device_rate, target_fill) {}
+
+    void audioDeviceIOCallbackWithContext(const float* const*, int,
+                                          float* const* output_channels,
+                                          int num_output_channels,
+                                          int num_sample_frames,
+                                          const juce::AudioIODeviceCallbackContext&) override {
+#if defined(_WIN32)
+        promote_audio_thread_to_pro_audio();
+#endif
+        reader_.render(output_channels, num_output_channels, num_sample_frames);
+    }
+    void audioDeviceAboutToStart(juce::AudioIODevice*) override {}
+    void audioDeviceStopped() override {}
+
+    const aggregate::DriftReader& reader() const { return reader_; }
+
+private:
+    aggregate::DriftReader reader_;
+};
+
+struct AggregateMember {
+    std::string id;
+    std::string name;
+    std::string backend;
+    int channel_count = 2;
+    std::vector<std::string> channel_names;
+    std::vector<int> active_physical;
+    std::unique_ptr<juce::AudioIODevice> device;  // null = could not open
+    std::unique_ptr<aggregate::FrameRing> ring;
+    std::unique_ptr<AggregateSecondaryCallback> callback;
+};
+
+struct AggregateSession {
+    std::string id;
+    std::vector<AggregateMember> members;  // [0] = clock master
+    std::unique_ptr<aggregate::Renderer> renderer;
+
+    void stop_all() {
+        // Master first: no more producer, then the readers.
+        for (auto& m : members)
+            if (m.device) m.device->stop();
+    }
+    void close_all() {
+        for (auto& m : members)
+            if (m.device) m.device->close();
+    }
+};
+
+// ---------------------------------------------------------------------------
 // AudioDeviceManager::Impl
 // ---------------------------------------------------------------------------
 struct AudioDeviceManager::Impl {
@@ -226,6 +285,16 @@ struct AudioDeviceManager::Impl {
     std::thread                monitor_thread;
     std::atomic<bool>          monitor_stop{false};
 
+    // "Salida personalizada": several devices as one. Null in the usual
+    // single-device mode (the JUCE manager owns the stream then).
+    std::unique_ptr<AggregateSession> aggregate;
+    // The last aggregate request, so a forced device rescan can reopen it.
+    DeviceOpenRequest aggregate_request;
+    std::vector<std::string> aggregate_backends() const;
+    Result<void> open_aggregate_locked(const DeviceOpenRequest& request,
+                                       const std::vector<std::string>& ids,
+                                       AudioRenderCallback* callback);
+
     void close_stream_locked();
     void start_pump_locked();
     void stop_pump_locked();
@@ -237,11 +306,17 @@ struct AudioDeviceManager::Impl {
 // keeps the pump running through a reopen attempt so the engine clock stays
 // smooth while the hardware is being negotiated.
 void AudioDeviceManager::Impl::close_stream_locked() {
+    if (aggregate)
+        aggregate->stop_all();
     if (adaptor) {
         juce_manager.removeAudioCallback(adaptor.get());
         adaptor.reset();
     }
     juce_manager.closeAudioDevice();
+    if (aggregate) {
+        aggregate->close_all();
+        aggregate.reset();
+    }
     // user_callback is deliberately kept: the monitor's takeover and
     // open_device's teardown-before-reopen both still need it (for the pump
     // and the fresh adaptor respectively). Only close_device() clears it.
@@ -544,6 +619,235 @@ Result<void> ensure_initialized(ImplT& impl) {
 } // namespace
 
 // ---------------------------------------------------------------------------
+// "Salida personalizada" — open up to four devices as one virtual output.
+// ---------------------------------------------------------------------------
+namespace {
+
+double choose_sample_rate(juce::AudioIODevice& dev, double wanted) {
+    const auto rates = dev.getAvailableSampleRates();
+    if (rates.isEmpty())
+        return wanted > 0 ? wanted : 48000.0;
+    if (wanted > 0) {
+        double best = rates[0];
+        for (double r : rates)
+            if (std::abs(r - wanted) < std::abs(best - wanted)) best = r;
+        return best;
+    }
+    for (double preferred : {48000.0, 44100.0})
+        if (rates.contains(preferred)) return preferred;
+    return rates[0];
+}
+
+int choose_buffer_size(juce::AudioIODevice& dev, int wanted) {
+    int bs = wanted > 0 ? wanted : kDefaultLowLatencyBufferSize;
+    const int floor_frames = lt_min_buffer_frames_for_backend(dev.getTypeName().toStdString());
+    if (floor_frames > 0 && bs < floor_frames)
+        bs = floor_frames;
+    const auto sizes = dev.getAvailableBufferSizes();
+    if (sizes.isEmpty() || sizes.contains(bs))
+        return bs;
+    for (int s : sizes)
+        if (s >= bs) return s;
+    return sizes[sizes.size() - 1];
+}
+
+} // namespace
+
+std::vector<std::string> AudioDeviceManager::Impl::aggregate_backends() const {
+    std::vector<std::string> out;
+    if (!aggregate)
+        return out;
+    for (const auto& m : aggregate->members)
+        if (std::find(out.begin(), out.end(), m.backend) == out.end())
+            out.push_back(m.backend);
+    return out;
+}
+
+Result<void> AudioDeviceManager::Impl::open_aggregate_locked(
+    const DeviceOpenRequest& request,
+    const std::vector<std::string>& ids,
+    AudioRenderCallback* callback) {
+    auto session = std::make_unique<AggregateSession>();
+    session->id = aggregate::make_id(ids);
+    std::string warnings;
+    const auto add_warning = [&](const std::string& w) {
+        if (!warnings.empty()) warnings += "; ";
+        warnings += w;
+        fprintf(stderr, "[LT_AUDIO] salida personalizada: %s\n", w.c_str());
+    };
+
+    const auto& types = juce_manager.getAvailableDeviceTypes();
+    int total = 0;
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        AggregateMember member;
+        member.id = ids[i];
+        auto [backend, name] = split_device_id(ids[i]);
+        member.name = name;
+        member.backend = backend;
+        juce::AudioIODeviceType* type = nullptr;
+        for (auto* t : types)
+            if (t->getTypeName().toStdString() == backend) type = t;
+        if (type != nullptr && type->getDeviceNames(false).isEmpty())
+            type->scanForDevices();
+        if (type != nullptr) {
+            std::unique_ptr<juce::AudioIODevice> created;
+            const auto guard = call_driver_guarded([&] {
+                created.reset(type->createDevice(juce::String(name), {}));
+            });
+            if (guard.ok && created) {
+                for (const auto& cn : created->getOutputChannelNames())
+                    member.channel_names.push_back(cn.toStdString());
+                member.device = std::move(created);
+            }
+        }
+        if (!member.device) {
+            if (i == 0) {
+                last_error = "No se pudo abrir el dispositivo de reloj \"" + name + "\"";
+                return Result<void>::err(last_error);
+            }
+            add_warning("\"" + name + "\" no está disponible");
+        }
+        if (member.channel_names.empty())
+            member.channel_names = {"Out 1", "Out 2"};
+        member.channel_count = static_cast<int>(member.channel_names.size());
+        // The virtual layout never exceeds what the mixer can address.
+        const int room = std::max(0, aggregate::kMaxVirtualChannels - total);
+        member.channel_count = std::min(member.channel_count, room);
+        member.channel_names.resize(static_cast<std::size_t>(member.channel_count));
+        total += member.channel_count;
+        session->members.push_back(std::move(member));
+    }
+
+    std::vector<int> counts;
+    for (const auto& m : session->members) counts.push_back(m.channel_count);
+    const auto parts = aggregate::partition_channels(counts, request.active_output_channels);
+    const auto offsets = aggregate::channel_offsets(counts);
+    for (std::size_t k = 0; k < session->members.size(); ++k)
+        session->members[k].active_physical = parts[k];
+
+    // --- Clock master ---------------------------------------------------
+    auto& master = session->members[0];
+    juce::BigInteger master_bits;
+    for (int ch : master.active_physical) master_bits.setBit(ch);
+    if (master_bits.isZero())
+        master_bits.setBit(0);  // it must run to be the clock; plays silence
+    const double wanted_rate =
+        (request.sample_rate > 0 && !backend_lies_about_sample_rate(master.backend))
+            ? static_cast<double>(request.sample_rate) : 0.0;
+    const double master_rate_req = choose_sample_rate(*master.device, wanted_rate);
+    const int master_bs_req = choose_buffer_size(*master.device, request.buffer_size);
+    juce::String err = master.device->open({}, master_bits, master_rate_req, master_bs_req);
+    if (err.isNotEmpty()) {
+        last_error = "No se pudo abrir \"" + master.name + "\": " + err.toStdString();
+        session->close_all();
+        return Result<void>::err(last_error);
+    }
+    const double master_rate = master.device->getCurrentSampleRate() > 0
+        ? master.device->getCurrentSampleRate() : master_rate_req;
+    const int master_bs = master.device->getCurrentBufferSizeSamples() > 0
+        ? master.device->getCurrentBufferSizeSamples() : master_bs_req;
+
+    // --- Other devices --------------------------------------------------
+    struct Opened { double rate = 0; int block = 0; int latency = 0; };
+    std::vector<Opened> opened(session->members.size());
+    opened[0] = {master_rate, master_bs, master.device->getOutputLatencyInSamples()};
+    for (std::size_t k = 1; k < session->members.size(); ++k) {
+        auto& m = session->members[k];
+        if (!m.device) continue;
+        if (m.active_physical.empty()) {
+            // Nothing routed here: leave the device alone.
+            m.device.reset();
+            continue;
+        }
+        juce::BigInteger bits;
+        for (int ch : m.active_physical) bits.setBit(ch);
+        const double rate = choose_sample_rate(*m.device, master_rate);
+        const int bs = choose_buffer_size(*m.device, master_bs);
+        const juce::String e = m.device->open({}, bits, rate, bs);
+        if (e.isNotEmpty()) {
+            add_warning("no se pudo abrir \"" + m.name + "\": " + e.toStdString());
+            m.device.reset();
+            continue;
+        }
+        opened[k].rate = m.device->getCurrentSampleRate() > 0 ? m.device->getCurrentSampleRate() : rate;
+        opened[k].block = m.device->getCurrentBufferSizeSamples() > 0
+            ? m.device->getCurrentBufferSizeSamples() : bs;
+        opened[k].latency = m.device->getOutputLatencyInSamples();
+    }
+
+    // --- Latency alignment and rings -------------------------------------
+    std::vector<int> targets(session->members.size(), 0);
+    std::vector<int> paths(session->members.size(), 0);
+    paths[0] = std::max(0, opened[0].latency);
+    for (std::size_t k = 1; k < session->members.size(); ++k) {
+        if (!session->members[k].device) continue;
+        const double ratio = master_rate / opened[k].rate;
+        targets[k] = aggregate::ring_target_frames(master_bs, opened[k].block, ratio);
+        paths[k] = targets[k] + static_cast<int>(std::lround(std::max(0, opened[k].latency) * ratio));
+    }
+    const auto extra = aggregate::alignment_delays(paths);
+    int slowest = 0;
+    for (std::size_t k = 0; k < paths.size(); ++k)
+        if (k == 0 || session->members[k].device) slowest = std::max(slowest, paths[k]);
+
+    std::vector<aggregate::Renderer::Member> render_members;
+    for (std::size_t k = 0; k < session->members.size(); ++k) {
+        auto& m = session->members[k];
+        aggregate::Renderer::Member rm;
+        for (int ch : m.active_physical) rm.virtual_channels.push_back(offsets[k] + ch);
+        if (k > 0 && m.device) {
+            const int target = targets[k] + extra[k];
+            m.ring = std::make_unique<aggregate::FrameRing>(
+                static_cast<int>(m.active_physical.size()), std::max(8192, target * 4));
+            m.callback = std::make_unique<AggregateSecondaryCallback>(
+                m.ring.get(), master_rate, opened[k].rate, target);
+            rm.ring = m.ring.get();
+        }
+        render_members.push_back(std::move(rm));
+    }
+    session->renderer = std::make_unique<aggregate::Renderer>(
+        callback, std::move(render_members), extra[0], std::max(4096, master_bs * 2));
+
+    // --- Go live ------------------------------------------------------------
+    adaptor = std::make_unique<JuceCallbackAdaptor>(session->renderer.get());
+    for (std::size_t k = 1; k < session->members.size(); ++k) {
+        auto& m = session->members[k];
+        if (m.device && m.callback) m.device->start(m.callback.get());
+    }
+    stop_pump_locked();
+    master.device->start(adaptor.get());
+
+    // --- Report -----------------------------------------------------------
+    device_name.clear();
+    output_channel_names.clear();
+    for (const auto& m : session->members) {
+        if (!device_name.empty()) device_name += " + ";
+        device_name += m.name;
+        for (const auto& cn : m.channel_names)
+            output_channel_names.push_back(m.name + " · " + cn);
+    }
+    backend = aggregate::kBackend;
+    sample_rate = static_cast<int>(std::lround(master_rate));
+    buffer_size = master_bs;
+    output_latency_samples = slowest;
+    output_channel_count = static_cast<int>(output_channel_names.size());
+    supported_sample_rates.clear();
+    for (double r : master.device->getAvailableSampleRates())
+        if (r > 0) supported_sample_rates.push_back(static_cast<int>(std::lround(r)));
+    last_error = warnings;
+    aggregate_request = request;
+    aggregate = std::move(session);
+    open_generation.fetch_add(1, std::memory_order_relaxed);
+    last_open_time = std::chrono::steady_clock::now();
+    ensure_monitor_started_locked();
+    lt_debug_log("[LT_DEVICE] salida personalizada abierta: %d dispositivo(s), %d canales, "
+                 "sr=%d buffer=%d latencia=%d muestras\n",
+                 static_cast<int>(aggregate->members.size()), output_channel_count,
+                 sample_rate, buffer_size, output_latency_samples);
+    return Result<void>::ok();
+}
+
+// ---------------------------------------------------------------------------
 AudioDeviceManager::AudioDeviceManager() : impl_(std::make_unique<Impl>()) {
     // juce_manager initialises lazily on first device query/open.
 }
@@ -630,12 +934,24 @@ std::vector<DeviceDescriptor> AudioDeviceManager::list_devices(bool force_rescan
     juce::AudioIODevice* open_dev = mgr.getCurrentAudioDevice();
     const std::string active_backend =
         open_dev ? open_dev->getTypeName().toStdString() : std::string{};
+    // A custom output keeps its devices outside the JUCE manager: every
+    // backend it uses counts as active.
+    const auto aggregate_backends = impl_->aggregate_backends();
+    // A forced rescan tears those streams down too; reopen afterwards.
+    const bool restore_aggregate = force_rescan && impl_->aggregate != nullptr;
+    AudioRenderCallback* aggregate_callback = impl_->user_callback;
+    if (restore_aggregate) {
+        impl_->close_stream_locked();
+        impl_->start_pump_locked();  // keep the transport clock alive meanwhile
+    }
     for (auto* type : backend_types) {
         const juce::String backend_name = type->getTypeName();
         const auto t_scan = clk::now();
         const bool is_active_backend =
-            !active_backend.empty() &&
-            backend_name.toStdString() == active_backend;
+            (!active_backend.empty() &&
+             backend_name.toStdString() == active_backend) ||
+            std::find(aggregate_backends.begin(), aggregate_backends.end(),
+                      backend_name.toStdString()) != aggregate_backends.end();
         if (is_active_backend && !force_rescan) {
             device_debug_log(
                 "[LT_AUDIO_DEBUG] list_devices: skipping scanForDevices on active "
@@ -765,6 +1081,17 @@ std::vector<DeviceDescriptor> AudioDeviceManager::list_devices(bool force_rescan
         }
     }
 
+    if (restore_aggregate && aggregate_callback != nullptr) {
+        const auto request = impl_->aggregate_request;
+        const auto reopen = impl_->open_aggregate_locked(
+            request, aggregate::parse_id(request.device_id), aggregate_callback);
+        if (reopen.is_err()) {
+            fprintf(stderr, "[LT_AUDIO] list_devices(force): no se pudo reabrir la salida "
+                            "personalizada: %s\n", reopen.error().c_str());
+            impl_->start_pump_locked();
+        }
+    }
+
 #if defined(LT_ENGINE_IOS_AUDIO_SESSION)
     // JUCE exposes the single system-openable iOS device. Replace its generic
     // label/channel metadata with AVAudioSession's active physical route so a
@@ -827,6 +1154,20 @@ Result<void> AudioDeviceManager::open_device(const DeviceOpenRequest& request,
     auto init = ensure_initialized(*impl_);
     if (init.is_err())
         return fail(init);
+
+#if !defined(LT_ENGINE_IOS_AUDIO_SESSION)
+    if (aggregate::is_aggregate_id(request.device_id)) {
+        const auto ids = aggregate::parse_id(request.device_id);
+        if (ids.empty())
+            return fail(Result<void>::err("La salida personalizada no tiene dispositivos"));
+        auto r = impl_->open_aggregate_locked(request, ids, callback);
+        if (r.is_err())
+            return fail(r);
+        const double total_ms = std::chrono::duration<double, std::milli>(clk::now() - t_open).count();
+        device_debug_log("[LT_AUDIO_DEBUG] open_device aggregate done total_ms=%.1f\n", total_ms);
+        return r;
+    }
+#endif
 
     impl_->adaptor = std::make_unique<JuceCallbackAdaptor>(callback);
 
@@ -1139,6 +1480,10 @@ Result<void> AudioDeviceManager::start() {
 Result<void> AudioDeviceManager::stop() {
     // Stopping without closing: remove callback, keep device open.
     std::lock_guard<std::mutex> stream_lk(impl_->stream_mtx);
+    if (impl_->aggregate) {
+        impl_->aggregate->stop_all();
+        return Result<void>::ok();
+    }
     if (impl_->adaptor)
         impl_->juce_manager.removeAudioCallback(impl_->adaptor.get());
     return Result<void>::ok();
@@ -1155,7 +1500,9 @@ DeviceInfo AudioDeviceManager::device_info() const {
     // last_error concurrently with this snapshot read.
     std::lock_guard<std::mutex> stream_lk(impl_->stream_mtx);
     DeviceInfo info;
-    info.device_id   = impl_->device_name.empty() ? std::string{} : make_device_id(impl_->backend, impl_->device_name);
+    info.device_id   = impl_->aggregate
+        ? impl_->aggregate->id
+        : (impl_->device_name.empty() ? std::string{} : make_device_id(impl_->backend, impl_->device_name));
     info.device_name = impl_->device_name;
     info.backend     = impl_->backend;
     info.sample_rate = impl_->sample_rate;

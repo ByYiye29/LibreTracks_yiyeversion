@@ -1700,7 +1700,9 @@ pub(crate) fn plan_audio_settings_change(
         || previous.output_buffer_size != next.output_buffer_size
         || previous.output_sample_format != next.output_sample_format
         || previous.output_channel_mapping != next.output_channel_mapping
-        || previous.low_latency_output != next.low_latency_output;
+        || previous.low_latency_output != next.low_latency_output
+        || previous.audio_output_mode != next.audio_output_mode
+        || previous.custom_audio_output != next.custom_audio_output;
     let output_channels_changed = previous.enabled_output_channels != next.enabled_output_channels;
 
     // El pool de render se cambia entre bloques, sin reabrir nada: va en `apply`

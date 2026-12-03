@@ -1800,6 +1800,12 @@ export type AppSettings = {
      * existentes: false activa la política automática; true fuerza un solo hilo.
    */
   audioSingleThreadRender: boolean;
+  /**
+   * «Tipo de salida de audio»: the original single device, or the
+   * «Salida personalizada» that joins up to four devices into one. Exclusive.
+   */
+  audioOutputMode: AudioOutputMode;
+  customAudioOutput: CustomAudioOutput;
   selectedMidiDevice: string | null;
   /** Port the timeline MIDI tracks send to. Separate from the input device. */
   selectedMidiOutputDevice: string | null;
@@ -2013,6 +2019,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   outputSampleFormat: null,
   lowLatencyOutput: false,
   audioSingleThreadRender: false,
+  audioOutputMode: "device",
+  customAudioOutput: { name: "", deviceIds: [], deviceNames: [] },
   selectedMidiDevice: null,
   selectedMidiOutputDevice: null,
   midiControllerOutput: null,
@@ -2303,6 +2311,8 @@ export function normalizeAppSettings(settings: AppSettings): AppSettings {
     outputSampleFormat,
     lowLatencyOutput: Boolean(settings.lowLatencyOutput),
     audioSingleThreadRender: Boolean(settings.audioSingleThreadRender),
+    audioOutputMode: settings.audioOutputMode === "custom" ? "custom" : "device",
+    customAudioOutput: normalizeCustomAudioOutput(settings.customAudioOutput),
     selectedMidiDevice,
     selectedMidiOutputDevice,
     midiControllerOutput,
@@ -2487,7 +2497,63 @@ export type AudioOutputDevices = {
   channelCounts?: Record<string, number>;
   backends?: AudioBackendKind[];
   deviceDescriptors?: AudioDeviceDescriptor[];
+  /** The «Salida personalizada» the engine has open, if any. */
+  customOutput?: CustomOutputStatus | null;
 };
+
+export type AudioOutputMode = "device" | "custom";
+
+/** Up to four devices played as one output. The first is the clock master. */
+export type CustomAudioOutput = {
+  name: string;
+  /** Engine device ids ("backend::name"), clock master first. */
+  deviceIds: string[];
+  /** Display names parallel to `deviceIds` (kept while a device is unplugged). */
+  deviceNames: string[];
+};
+
+export type CustomOutputStatus = {
+  deviceId: string;
+  /** "<device> · <channel>" for every channel of the combined output. */
+  channelNames: string[];
+  sampleRate: number;
+  bufferSize: number;
+  /** Devices that could not be opened (empty when all play). */
+  warning: string;
+};
+
+export const MAX_CUSTOM_OUTPUT_DEVICES = 4;
+/** Must match `lt::aggregate::kIdPrefix` in the engine and the Rust settings. */
+export const CUSTOM_OUTPUT_DEVICE_ID_PREFIX = "LibreTracks Aggregate::";
+
+export function normalizeCustomAudioOutput(
+  value: Partial<CustomAudioOutput> | null | undefined,
+): CustomAudioOutput {
+  const ids: string[] = [];
+  const names: string[] = [];
+  const rawIds = Array.isArray(value?.deviceIds) ? value.deviceIds : [];
+  const rawNames = Array.isArray(value?.deviceNames) ? value.deviceNames : [];
+  rawIds.forEach((raw, index) => {
+    const id = typeof raw === "string" ? raw.trim() : "";
+    if (!id || ids.includes(id) || ids.length >= MAX_CUSTOM_OUTPUT_DEVICES) {
+      return;
+    }
+    ids.push(id);
+    const name = rawNames[index];
+    names.push(typeof name === "string" && name.trim() ? name : id.split("::").pop() ?? id);
+  });
+  return {
+    name: typeof value?.name === "string" ? value.name : "",
+    deviceIds: ids,
+    deviceNames: names,
+  };
+}
+
+/** The id the engine opens for a custom output (mirrors the Rust side). */
+export function customOutputEngineDeviceId(output: CustomAudioOutput): string | null {
+  const { deviceIds } = normalizeCustomAudioOutput(output);
+  return deviceIds.length ? `${CUSTOM_OUTPUT_DEVICE_ID_PREFIX}${deviceIds.join("||")}` : null;
+}
 
 export type PitchPrepareStatus = "idle" | "preparing" | "failed" | string;
 

@@ -1,4 +1,5 @@
 target_sources(lt_audio_engine_v2 PRIVATE
+    aggregate_output.cpp
     audio_device_manager.cpp
     audio_device_manager_oboe.cpp
     driver_call_guard.cpp

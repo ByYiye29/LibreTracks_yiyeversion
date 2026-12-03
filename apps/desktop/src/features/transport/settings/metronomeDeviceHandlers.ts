@@ -222,6 +222,35 @@ export function createMetronomeDeviceHandlers(
   };
 
   return {
+    /**
+     * «Tipo de salida de audio» / «Salida personalizada»: persist (reopens the
+     * device) and then re-read the device list, which carries the combined
+     * output's real channel count once the engine has it open.
+     */
+    handleCustomAudioOutputChange(
+      patch: Pick<Partial<AppSettings>, "audioOutputMode" | "customAudioOutput">,
+    ) {
+      persistAudioSettings(
+        normalizeAppSettings({ ...appSettingsRef.current, ...patch }),
+        (savedSettings) => {
+          void getAudioOutputDevices()
+            .then((next) => {
+              setAudioDeviceDescriptors(next.deviceDescriptors ?? []);
+              setAudioOutputChannelCounts(next.channelCounts ?? {});
+              setDefaultAudioOutputDevice(next.defaultDevice ?? null);
+            })
+            .catch(() => {});
+          return savedSettings.audioOutputMode === "custom"
+            ? t("transport.status.customOutputActive", {
+                defaultValue: "Custom output active.",
+              })
+            : t("transport.status.audioRoutingUpdated", {
+                defaultValue: "Audio routing updated.",
+              });
+        },
+      );
+    },
+
     handleRefreshAudioDevices() {
       // Re-entrancy guard: force:true re-scans the active backend and reopens
       // the device, so a second overlapping refresh could tear down the stream

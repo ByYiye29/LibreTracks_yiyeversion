@@ -342,6 +342,7 @@ import {
 } from "./helpers";
 import { createSettingsHandlers } from "./settings/settingsHandlers";
 import { createMetronomeDeviceHandlers } from "./settings/metronomeDeviceHandlers";
+import { selectedOutputChannelCountFor } from "./settings/outputChannelCount";
 import { allSettingsTabs, visibleSettingsTabs } from "./settings/visibleSettingsTabs";
 import { createLibraryHandlers } from "./library/libraryHandlers";
 import {
@@ -1939,7 +1940,7 @@ export function TransportPanelContent() {
     [persistAudioSettings, runAction, setStatus, formatErrorStatus, t],
   );
   const {
-    handleRefreshAudioDevices,
+    handleRefreshAudioDevices, handleCustomAudioOutputChange,
     handleMetronomeSoundChange,
     handleVoiceGuideChange,
     handleVoiceGuideVolumeDraftChange,
@@ -6360,20 +6361,8 @@ export function TransportPanelContent() {
     null;
   const selectedMidiInputDevice = appSettings.selectedMidiDevice ?? "";
   const selectedLocale = appSettings.locale ?? "";
-  const selectedOutputChannelCount = Math.max(
-    1,
-    Math.min(
-      64,
-      (previewAudioOutputDescriptor
-        ? audioOutputChannelCounts[previewAudioOutputDescriptor.stableId]
-        : undefined) ??
-        audioOutputChannelCounts[appSettings.selectedOutputDevice ?? ""] ??
-        (defaultAudioOutputDevice
-          ? audioOutputChannelCounts[defaultAudioOutputDevice]
-          : undefined) ??
-        HARDWARE_OUTPUT_CHANNEL_COUNT,
-    ),
-  );
+  const selectedOutputChannelCount = selectedOutputChannelCountFor(appSettings, audioOutputChannelCounts,
+    previewAudioOutputDescriptor?.stableId ?? null, defaultAudioOutputDevice, HARDWARE_OUTPUT_CHANNEL_COUNT);
   selectedOutputChannelCountRef.current = selectedOutputChannelCount;
   enabledOutputChannelsDraftRef.current = enabledOutputChannelsDraft;
   audioDeviceDescriptorsRef.current = audioDeviceDescriptors;
@@ -7675,7 +7664,7 @@ export function TransportPanelContent() {
               audioRoutingOptions={audioRoutingOptions}
               onAudioBackendChange={handleAudioBackendChange}
               onAudioOutputDeviceChange={handleAudioOutputDeviceChange}
-              onRefreshAudioDevices={handleRefreshAudioDevices}
+              onRefreshAudioDevices={handleRefreshAudioDevices} onCustomAudioOutputChange={handleCustomAudioOutputChange}
               isAudioRefreshing={isAudioRefreshing}
               onOutputSampleRateChange={handleOutputSampleRateChange}
               onOutputBufferSizeChange={handleOutputBufferSizeChange}
