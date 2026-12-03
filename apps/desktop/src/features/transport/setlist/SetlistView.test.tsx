@@ -144,6 +144,21 @@ describe("SetlistView skeleton", () => {
     expect(openMenu).toHaveBeenCalledWith(expect.anything(), "transport.menu.createMarker", []);
   });
 
+  it("the setlist can be saved or exported (.ltset) from its song row", () => {
+    const openMenu = vi.fn();
+    const setlistFile = { save: vi.fn(), saveAs: vi.fn(), share: vi.fn(), open: vi.fn() };
+    const props = { ...testSetlistProps(), menus: { openMenu } as never, setlistFile };
+    render(<SetlistView {...props} layoutClass="wide" />);
+    fireEvent.click(screen.getByRole("button", { name: "performanceView.setlist.file" }));
+    const [, title, actions] = openMenu.mock.calls[0];
+    expect(title).toBe("performanceView.setlist.file");
+    actions.forEach((action: { onSelect: () => void }) => action.onSelect());
+    expect(setlistFile.save).toHaveBeenCalled();
+    expect(setlistFile.saveAs).toHaveBeenCalled();
+    expect(setlistFile.share).toHaveBeenCalled();
+    expect(setlistFile.open).toHaveBeenCalled();
+  });
+
   it("short: editing marks keeps the primary waveform and its handles, not a second scrub view", () => {
     const { container } = render(<SetlistView {...testSetlistProps()} layoutClass="short" />);
     act(() => useSetlistStore.getState().setShortPane("mixer"));

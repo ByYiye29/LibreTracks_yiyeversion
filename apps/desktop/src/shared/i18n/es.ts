@@ -3538,10 +3538,10 @@ const es = {
       addSong: "Añadir canción",
       addPackage: "Paquete LibreTracks (.ltpkg o .zip)…",
       addExternal: "Proyecto de Ableton o Reaper (.als, .rpp)…",
-      file: "Guardar o compartir setlist",
+      file: "Guardar o exportar setlist",
       save: "Guardar setlist",
       saveAs: "Guardar setlist como…",
-      share: "Compartir setlist (.ltset)…",
+      share: "Exportar setlist para compartir (.ltset)…",
       open: "Abrir setlist compartido (.ltset)…",
     },
     transport: {

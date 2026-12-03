@@ -29,13 +29,9 @@ import { useSetlistStore } from "../setlist/setlistStore";
 import { usePerformanceStore } from "./performanceStore";
 import "../setlist/setlist.css";
 import "./performance.css";
+import { openSetlistFileMenu, type SetlistFileActions } from "../setlist/setlistFileMenu";
 
-export type PerformanceSetlistFile = {
-  save: () => void;
-  saveAs: () => void;
-  share: () => void;
-  open: () => void;
-};
+export type PerformanceSetlistFile = SetlistFileActions;
 
 export type PerformanceViewProps = SongViewBindings & {
   performance: PerformanceBindings;
@@ -167,15 +163,6 @@ function PerformanceViewComponent({
         onSelect: () => onImportExternalProject?.(),
       },
     ]);
-  const openSetlistFileMenu = (event: ReactMouseEvent<HTMLElement>) => {
-    if (!setlistFile) return;
-    menus.openMenu(event, t("performanceView.setlist.file"), [
-      { label: t("performanceView.setlist.save"), onSelect: setlistFile.save },
-      { label: t("performanceView.setlist.saveAs"), onSelect: setlistFile.saveAs },
-      { label: t("performanceView.setlist.share"), onSelect: setlistFile.share },
-      { label: t("performanceView.setlist.open"), onSelect: setlistFile.open },
-    ]);
-  };
   // Marcador o aviso en el cabezal, en la línea de la rejilla (libre con «Off»).
   const openMarkerMenu = (event: ReactMouseEvent<HTMLElement>) => {
     if (!shownRegion) return;
@@ -315,7 +302,7 @@ function PerformanceViewComponent({
           {t("performanceView.setlist.addSong")}
         </button>
         {setlistFile ? (
-          <button type="button" className="lt-performance-add-song" onClick={openSetlistFileMenu}>
+          <button type="button" className="lt-performance-add-song" onClick={(event) => openSetlistFileMenu(event, menus, t, setlistFile)}>
             <span className="material-symbols-outlined" aria-hidden="true">ios_share</span>
             {t("performanceView.setlist.file")}
           </button>

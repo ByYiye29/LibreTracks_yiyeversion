@@ -7628,6 +7628,7 @@ export function TransportPanelContent() {
 
                   {viewMode === "setlist" && songBindings && performanceBindings ? (
                     <SetlistView {...songBindings} performance={performanceBindings}
+                      setlistFile={{ save: handleSaveProjectClick, saveAs: handleSaveProjectAsClick, open: () => void importSessionWithChoice(handleImportSessionClick), share: () => void beginExportWithChoice("session", () => setIsExportSessionModalOpen(true)) }}
                       onImportSongPackageFromDialog={() => void importSongWithChoice(songViewHandlers.importSongPackageFromDialog)}
                       menus={timelineMenus} onOpenInDaw={songViewHandlers.openInDaw}
                       dragPreview={compactDragPreview} videoLanes={video.lanes} />

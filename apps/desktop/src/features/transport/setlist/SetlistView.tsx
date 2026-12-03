@@ -4,6 +4,7 @@ import { useNetworkPermissions } from "../../network/useNetworkPermissions";
 import type { SongRegionSummary } from "@libretracks/shared/models";
 
 import type { TimelineMenus } from "../menus/timelineMenus";
+import { openSetlistFileMenu, type SetlistFileActions } from "./setlistFileMenu";
 import { MarkerPositionEditor } from "../timeline/MarkerPositionEditor";
 import type {
   PerformanceBindings,
@@ -62,6 +63,8 @@ export type SetlistViewProps = SongViewBindings & {
   layoutClass?: SetlistLayoutClass;
   /** The video feature's lane bindings (useVideoFeature, once per panel). */
   videoLanes?: VideoLaneBindings;
+  /** Guardar o exportar el setlist (.ltset) y abrir uno recibido. */
+  setlistFile?: SetlistFileActions;
 };
 
 /**
@@ -128,6 +131,7 @@ function SetlistViewComponent({
   onImportSongPackageFromDialog,
   onImportSongPackageFromOsFile,
   onTapTempo,
+  setlistFile,
 }: SetlistViewProps) {
   const { t } = useTranslation();
   const rootRef = useRef<HTMLElement | null>(null);
@@ -604,6 +608,7 @@ function SetlistViewComponent({
         onSnapshotApplied={onSnapshotApplied}
         onImportSongPackageFromDialog={onImportSongPackageFromDialog}
         onImportSongPackageFromOsFile={onImportSongPackageFromOsFile}
+        onOpenSetlistFile={setlistFile ? (event) => openSetlistFileMenu(event, menus, t, setlistFile) : undefined}
         editing={editMode !== null}
       />
       {/* Phone, waveform pane: these ride over the waveform instead. */}

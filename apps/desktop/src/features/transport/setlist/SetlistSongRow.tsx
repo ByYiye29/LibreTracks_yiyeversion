@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type DragEvent as ReactDragEvent,
+  type MouseEvent as ReactMouseEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { FEATURE_FLAGS } from "@libretracks/shared/featureFlags";
@@ -51,6 +52,8 @@ type SetlistSongRowProps = Pick<
   | "onImportSongPackageFromOsFile"
 > & {
   layout: SetlistLayoutClass;
+  /** «Guardar o exportar setlist» (sin él, no hay botón). */
+  onOpenSetlistFile?: (event: ReactMouseEvent<HTMLElement>) => void;
   positionSecondsRef: { readonly current: number };
   dragPreview?: SetlistDragPreview;
   transitionMode: AppSettings["songTransitionMode"];
@@ -97,6 +100,7 @@ function SetlistSongRowComponent({
   onSnapshotApplied,
   onImportSongPackageFromDialog,
   onImportSongPackageFromOsFile,
+  onOpenSetlistFile,
   layout,
   positionSecondsRef,
   dragPreview = null,
@@ -290,6 +294,17 @@ function SetlistSongRowComponent({
           >
             <span className="material-symbols-outlined" aria-hidden="true">folder_open</span>
           </button>
+          {onOpenSetlistFile ? (
+            <button
+              type="button"
+              className="lt-setlist-add-song-button"
+              aria-label={t("performanceView.setlist.file")}
+              title={t("performanceView.setlist.file")}
+              onClick={onOpenSetlistFile}
+            >
+              <span className="material-symbols-outlined" aria-hidden="true">ios_share</span>
+            </button>
+          ) : null}
           {editing ? (
             <button
               type="button"
