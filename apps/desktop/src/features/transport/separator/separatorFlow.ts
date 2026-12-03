@@ -2,7 +2,13 @@
  * Lógica pura de "Separar canción en pistas": ajustes guardados, dirección del
  * servidor, progreso y mensajes de error. Sin React, para probarla sola.
  */
-import type { SeparatorJob, SeparatorMode, SeparatorPreset } from "./separatorClient";
+import type {
+  SeparatorChoiceGroup,
+  SeparatorJob,
+  SeparatorMode,
+  SeparatorPreset,
+  SeparatorSelection,
+} from "./separatorClient";
 import { SeparatorError } from "./separatorClient";
 
 export const DEFAULT_SEPARATOR_URL = "http://localhost:8000";
@@ -14,6 +20,8 @@ export type SeparatorPrefs = {
   mode: SeparatorMode;
   preset: SeparatorPreset;
   names: "es" | "en";
+  /** Analizar la canción y elegir las pistas antes de separar. */
+  choose: boolean;
 };
 
 export const DEFAULT_SEPARATOR_PREFS: SeparatorPrefs = {
@@ -22,6 +30,7 @@ export const DEFAULT_SEPARATOR_PREFS: SeparatorPrefs = {
   mode: "max",
   preset: "libretracks",
   names: "es",
+  choose: true,
 };
 
 export const SEPARATOR_PRESETS: SeparatorPreset[] = ["libretracks", "secuencias", "karaoke", "todo"];
@@ -40,6 +49,7 @@ export function readSeparatorPrefs(storage: Pick<Storage, "getItem"> | null = sa
         ? (parsed.preset as SeparatorPreset)
         : "libretracks",
       names: parsed.names === "en" ? "en" : "es",
+      choose: parsed.choose !== false,
     };
   } catch {
     return { ...DEFAULT_SEPARATOR_PREFS };
@@ -155,4 +165,50 @@ export function errorMessage(error: unknown): string {
 /** Nombre de la canción a partir del archivo (sin extensión). */
 export function titleFromFileName(name: string): string {
   return name.replace(/\.[^./\\]+$/, "").trim() || name;
+}
+
+/** Las casillas que el análisis sugiere marcar (lo que suena y suele usarse). */
+export function suggestedChecks(groups: SeparatorChoiceGroup[]): Record<string, boolean> {
+  const checks: Record<string, boolean> = {};
+  for (const group of groups) {
+    if (group.whole) checks[group.whole.key] = group.whole.suggested;
+    for (const item of group.items) checks[item.key] = item.suggested;
+  }
+  return checks;
+}
+
+/** De las casillas marcadas a lo que se pide al separador. */
+export function selectionFromChecks(
+  groups: SeparatorChoiceGroup[],
+  checks: Record<string, boolean>,
+): SeparatorSelection {
+  const selection: SeparatorSelection = { stems: [], combined: [], extras_list: [] };
+  for (const group of groups) {
+    for (const item of group.whole ? [group.whole, ...group.items] : group.items) {
+      if (!checks[item.key]) continue;
+      const list = item.kind === "combined" ? selection.combined : item.kind === "extra" ? selection.extras_list : selection.stems;
+      if (!list.includes(item.key)) list.push(item.key);
+    }
+  }
+  return selection;
+}
+
+export function selectionCount(selection: SeparatorSelection): number {
+  return selection.stems.length + selection.combined.length + selection.extras_list.length;
+}
+
+/** Nivel del análisis («fuerte», «casi nada»…) -> clave para traducir. */
+export function levelKey(level: string): "strong" | "medium" | "low" | "none" | "unknown" {
+  switch (level) {
+    case "fuerte":
+      return "strong";
+    case "medio":
+      return "medium";
+    case "poco":
+      return "low";
+    case "casi nada":
+      return "none";
+    default:
+      return "unknown";
+  }
 }

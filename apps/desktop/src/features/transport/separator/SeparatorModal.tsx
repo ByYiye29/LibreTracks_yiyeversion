@@ -4,8 +4,10 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 
 import {
   SeparatorClient,
+  type SeparatorAnalysis,
   type SeparatorInfo,
 } from "./separatorClient";
+import { SeparatorChoice } from "./SeparatorChoice";
 import {
   DEFAULT_SEPARATOR_URL,
   SEPARATOR_MODES,
@@ -14,7 +16,10 @@ import {
   isColabAddress,
   parseSeparatorAddress,
   readSeparatorPrefs,
+  selectionCount,
+  selectionFromChecks,
   separatorErrorKind,
+  suggestedChecks,
   titleFromFileName,
   writeSeparatorPrefs,
   type SeparatorPrefs,
@@ -26,12 +31,20 @@ import { useSeparatorStore } from "./separatorStore";
 export const SEPARATOR_COLAB_URL =
   "https://colab.research.google.com/github/ByYiye29/separador_secuencias_xyiye/blob/main/colab/Separador_Colab.ipynb";
 
-/** El mismo cuaderno abierto en Kaggle (GPU gratis unas 30 h por semana). */
+/** El cuaderno en Kaggle (GPU gratis unas 30 h por semana): la versión que usa
+ * las dos GPU de Kaggle y comprueba que el enlace responde antes de darlo. */
 export const SEPARATOR_KAGGLE_URL =
-  "https://www.kaggle.com/kernels/welcome?src=https://github.com/ByYiye29/separador_secuencias_xyiye/blob/main/colab/Separador_Colab.ipynb";
+  "https://www.kaggle.com/kernels/welcome?src=https://github.com/ByYiye29/separador_secuencias_xyiye/blob/main/colab/Separador_Experimental.ipynb";
 
 
 type Phase = { kind: "setup"; notice: string | null };
+
+/** Análisis previo para elegir pistas. */
+type Analysis =
+  | { state: "idle" }
+  | { state: "running"; progress: number }
+  | { state: "done"; data: SeparatorAnalysis; checks: Record<string, boolean> }
+  | { state: "fail"; message: string };
 
 type Connection =
   | { state: "idle" }
@@ -85,6 +98,8 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
   const [title, setTitle] = useState(initialSong?.title ?? "");
   const [phase] = useState<Phase>({ kind: "setup", notice: null });
   const [connection, setConnection] = useState<Connection>({ state: "idle" });
+  const [analysis, setAnalysis] = useState<Analysis>({ state: "idle" });
+  const analysisAbort = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
 
@@ -92,8 +107,16 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
     alive.current = true;
     return () => {
       alive.current = false;
+      analysisAbort.current?.abort();
     };
   }, []);
+
+  /** Otra canción u otro modo: el análisis anterior ya no vale. */
+  function resetAnalysis() {
+    analysisAbort.current?.abort();
+    analysisAbort.current = null;
+    setAnalysis({ state: "idle" });
+  }
 
   const client = useMemo(() => new SeparatorClient(prefs.url, prefs.token || undefined), [prefs.url, prefs.token]);
 
@@ -143,13 +166,68 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** Sube la canción y espera el análisis: qué suena y cuánto, por grupos. */
+  async function analyze() {
+    if (!file || analysis.state === "running") return;
+    if (connection.state !== "ok" && !(await testConnection())) return;
+    analysisAbort.current?.abort();
+    const controller = new AbortController();
+    analysisAbort.current = controller;
+    setAnalysis({ state: "running", progress: 0 });
+    let failures = 0;
+    try {
+      const { id } = await client.createAnalysis(file.blob, file.name, prefs.mode, controller.signal);
+      for (;;) {
+        if (!alive.current || controller.signal.aborted) return;
+        try {
+          const result = await client.getAnalysis(id, controller.signal);
+          failures = 0;
+          if (!alive.current || controller.signal.aborted) return;
+          if (result.status === "done" && result.groups) {
+            setAnalysis({ state: "done", data: result, checks: suggestedChecks(result.groups) });
+            return;
+          }
+          if (result.status === "error") {
+            setAnalysis({
+              state: "fail",
+              message: t("transport.separator.choice.failed", { error: result.error ?? "" }),
+            });
+            return;
+          }
+          setAnalysis({ state: "running", progress: result.progress ?? 0 });
+        } catch (error) {
+          // Un corte puntual del enlace no tira el análisis.
+          failures += 1;
+          if (controller.signal.aborted || separatorErrorKind(error) !== "network" || failures >= 20) throw error;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+    } catch (error) {
+      if (alive.current && !controller.signal.aborted) setAnalysis({ state: "fail", message: describeError(error) });
+    }
+  }
+
+  const selection = analysis.state === "done" && analysis.data.groups
+    ? selectionFromChecks(analysis.data.groups, analysis.checks)
+    : null;
+  const chosenCount = selection ? selectionCount(selection) : 0;
+
   /** La separación sigue en segundo plano: la ventana se cierra y se puede
    * seguir usando LibreTracks; un aviso dice cuándo está lista. Antes se
    * comprueba la conexión: sin separador no se sube nada. */
   async function start() {
     if (!file) return;
     if (connection.state !== "ok" && !(await testConnection())) return;
-    useSeparatorJobs.getState().start(file.blob, file.name, title.trim() || titleFromFileName(file.name), prefs);
+    const songTitle = title.trim() || titleFromFileName(file.name);
+    if (prefs.choose) {
+      if (analysis.state !== "done" || !selection || chosenCount === 0) return;
+      useSeparatorJobs.getState().start(file.blob, file.name, songTitle, prefs, {
+        analysisId: analysis.data.id,
+        selection,
+      });
+    } else {
+      useSeparatorJobs.getState().start(file.blob, file.name, songTitle, prefs);
+    }
     onClose();
   }
 
@@ -263,6 +341,7 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
                   const picked = event.target.files?.[0] ?? null;
                   setFile(picked ? { blob: picked, name: picked.name } : null);
                   if (picked) setTitle(titleFromFileName(picked.name));
+                  resetAnalysis();
                 }}
               />
               <div className="lt-render-track-tools">
@@ -288,7 +367,10 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
                   <span className="lt-settings-field-label">{t("transport.separator.mode")}</span>
                   <select
                     value={prefs.mode}
-                    onChange={(event) => update({ mode: event.target.value as SeparatorPrefs["mode"] })}
+                    onChange={(event) => {
+                      update({ mode: event.target.value as SeparatorPrefs["mode"] });
+                      resetAnalysis();
+                    }}
                   >
                     {SEPARATOR_MODES.map((mode) => (
                       <option key={mode} value={mode}>
@@ -297,6 +379,7 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
                     ))}
                   </select>
                 </label>
+                {prefs.choose ? null : (
                 <label className="lt-settings-field">
                   <span className="lt-settings-field-label">{t("transport.separator.preset")}</span>
                   <select
@@ -310,6 +393,7 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
                     ))}
                   </select>
                 </label>
+                )}
                 <label className="lt-settings-field">
                   <span className="lt-settings-field-label">{t("transport.separator.names")}</span>
                   <select
@@ -321,8 +405,37 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
                   </select>
                 </label>
               </div>
-              <p className="lt-render-hint">{t(`transport.separator.presetHints.${prefs.preset}`)}</p>
+              <label className="lt-separator-choose-toggle">
+                <input
+                  type="checkbox"
+                  checked={prefs.choose}
+                  onChange={(event) => update({ choose: event.target.checked })}
+                />
+                <span>{t("transport.separator.chooseToggle")}</span>
+              </label>
+              <p className="lt-render-hint">
+                {prefs.choose ? t("transport.separator.chooseHint") : t(`transport.separator.presetHints.${prefs.preset}`)}
+              </p>
             </fieldset>
+
+            {prefs.choose && analysis.state !== "idle" ? (
+              <fieldset className="lt-render-section">
+                <legend className="lt-settings-field-label">{t("transport.separator.choice.title")}</legend>
+                {analysis.state === "running" ? (
+                  <p className="lt-render-status" aria-live="polite">
+                    {t("transport.separator.analyzing", { percent: Math.round(analysis.progress * 100) })}
+                  </p>
+                ) : null}
+                {analysis.state === "fail" ? <p className="lt-render-warning">{analysis.message}</p> : null}
+                {analysis.state === "done" && analysis.data.groups ? (
+                  <SeparatorChoice
+                    groups={analysis.data.groups}
+                    checks={analysis.checks}
+                    onChange={(checks) => setAnalysis({ ...analysis, checks })}
+                  />
+                ) : null}
+              </fieldset>
+            ) : null}
           </div>
         ) : null}
 
@@ -334,14 +447,27 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
               <button type="button" className="lt-secondary-button" onClick={onClose}>
                 {t("transport.separator.cancel")}
               </button>
-              <button
-                type="button"
-                className="is-primary"
-                disabled={!file || connection.state === "testing"}
-                onClick={() => void start()}
-              >
-                {t("transport.separator.start")}
-              </button>
+              {prefs.choose && analysis.state !== "done" ? (
+                <button
+                  type="button"
+                  className="is-primary"
+                  disabled={!file || connection.state === "testing" || analysis.state === "running"}
+                  onClick={() => void analyze()}
+                >
+                  {t(analysis.state === "running" ? "transport.separator.analyzingShort" : "transport.separator.analyze")}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="is-primary"
+                  disabled={!file || connection.state === "testing" || (prefs.choose && chosenCount === 0)}
+                  onClick={() => void start()}
+                >
+                  {prefs.choose
+                    ? t("transport.separator.startSelected", { count: chosenCount })
+                    : t("transport.separator.start")}
+                </button>
+              )}
             </>
           ) : null}
         </div>

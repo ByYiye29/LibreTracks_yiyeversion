@@ -9,7 +9,7 @@
  */
 import { create } from "zustand";
 
-import { SeparatorClient, SeparatorError, type SeparatorJob } from "./separatorClient";
+import { SeparatorClient, SeparatorError, type SeparatorJob, type SeparatorSelection } from "./separatorClient";
 import {
   errorMessage,
   separatorErrorKind,
@@ -55,7 +55,14 @@ type SeparatorJobsState = {
   /** Panel de abajo a la derecha recogido en una píldora. */
   minimized: boolean;
   setMinimized: (minimized: boolean) => void;
-  start: (file: Blob, fileName: string, title: string, prefs: SeparatorPrefs) => string;
+  /** `chosen`: pistas elegidas tras un análisis (la canción ya está en el separador). */
+  start: (
+    file: Blob,
+    fileName: string,
+    title: string,
+    prefs: SeparatorPrefs,
+    chosen?: { analysisId: string; selection: SeparatorSelection },
+  ) => string;
   cancel: (localId: string) => Promise<void>;
   dismiss: (localId: string) => void;
   openPreview: (localId: string) => void;
@@ -148,7 +155,7 @@ export const useSeparatorJobs = create<SeparatorJobsState>((set, get) => {
     minimized: false,
     setMinimized: (minimized) => set({ minimized }),
 
-    start: (file, fileName, title, prefs) => {
+    start: (file, fileName, title, prefs, chosen) => {
       const localId = newLocalId();
       const item: BackgroundSeparation = {
         localId,
@@ -164,7 +171,7 @@ export const useSeparatorJobs = create<SeparatorJobsState>((set, get) => {
       };
       set((state) => ({ items: [...state.items, item] }));
       requestNotificationPermission();
-      void upload(localId, file, fileName, prefs, patch, get);
+      void upload(localId, file, fileName, prefs, patch, get, chosen);
       return localId;
     },
 
@@ -203,20 +210,31 @@ export const useSeparatorJobs = create<SeparatorJobsState>((set, get) => {
 type Patch = (localId: string, change: Partial<BackgroundSeparation>) => void;
 type Get = () => SeparatorJobsState;
 
-async function upload(localId: string, file: Blob, fileName: string, prefs: SeparatorPrefs, patch: Patch, get: Get) {
+async function upload(
+  localId: string,
+  file: Blob,
+  fileName: string,
+  prefs: SeparatorPrefs,
+  patch: Patch,
+  get: Get,
+  chosen?: { analysisId: string; selection: SeparatorSelection },
+) {
   const item = get().items.find((candidate) => candidate.localId === localId);
   if (!item) return;
   const client = new SeparatorClient(prefs.url, prefs.token || undefined);
   const controller = new AbortController();
   controllers.set(localId, controller);
   try {
-    const created = await client.createJob(
-      file,
-      fileName,
-      prefs.preset,
-      { mode: prefs.mode, names: prefs.names, title: item.title },
-      controller.signal,
-    );
+    const options = { mode: prefs.mode, names: prefs.names, title: item.title };
+    // Con pistas elegidas, el preset LibreTracks solo pone el formato y los nombres.
+    const created = chosen
+      ? await client.createJobFromAnalysis(
+          chosen.analysisId,
+          "libretracks",
+          { ...options, ...chosen.selection },
+          controller.signal,
+        )
+      : await client.createJob(file, fileName, prefs.preset, options, controller.signal);
     if (isCanceled(get, localId) || controller.signal.aborted) {
       // Se detuvo justo cuando el servidor ya lo tenía: pararlo allí también.
       void cancelOnServer(prefs.url, prefs.token, created.id);

@@ -77,7 +77,11 @@ describe("SeparatorModal", () => {
     const { useSeparatorJobs } = await import("./separatorJobs");
     const start = vi.fn(() => "sep-1");
     useSeparatorJobs.setState({ start } as never);
-    localStorage.setItem("libretracks.separator", JSON.stringify({ url: "https://x.trycloudflare.com", token: "t" }));
+    // Sin elegir pistas: «Separar» manda la canción directamente con el preset.
+    localStorage.setItem(
+      "libretracks.separator",
+      JSON.stringify({ url: "https://x.trycloudflare.com", token: "t", choose: false }),
+    );
     fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     useSeparatorStore.getState().showWith({ file: new Blob(["abc"]), fileName: "Canción [x].wav", title: "Canción" });
     render(<SeparatorModal onImportPackage={() => {}} />);

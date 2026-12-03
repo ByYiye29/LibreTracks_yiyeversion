@@ -39,13 +39,17 @@ describe("separator prefs", () => {
     const store = new Map<string, string>();
     const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
     expect(readSeparatorPrefs(storage)).toEqual(DEFAULT_SEPARATOR_PREFS);
-    writeSeparatorPrefs({ url: "https://x.trycloudflare.com", token: "t", mode: "fast", preset: "karaoke", names: "en" }, storage);
+    writeSeparatorPrefs(
+      { url: "https://x.trycloudflare.com", token: "t", mode: "fast", preset: "karaoke", names: "en", choose: false },
+      storage,
+    );
     expect(readSeparatorPrefs(storage)).toEqual({
       url: "https://x.trycloudflare.com",
       token: "t",
       mode: "fast",
       preset: "karaoke",
       names: "en",
+      choose: false,
     });
     store.set("libretracks.separator", JSON.stringify({ mode: "ultra", preset: "nope" }));
     expect(readSeparatorPrefs(storage)).toEqual(DEFAULT_SEPARATOR_PREFS);

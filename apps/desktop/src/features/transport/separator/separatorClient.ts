@@ -63,6 +63,50 @@ export type SeparatorJobOptions = {
   mode?: SeparatorMode;
   names?: "es" | "en";
   title?: string;
+} & Partial<SeparatorSelection>;
+
+/** Pistas elegidas tras el análisis (claves del separador). */
+export type SeparatorSelection = {
+  /** Pistas normales y derivadas: `kick`, `bass`, `overhead_l`… */
+  stems: string[];
+  /** Grupos completos en una pista: `drums_all`, `keys_all`… */
+  combined: string[];
+  /** Instrumentos extra: `x_violin`, `x_trumpet`… */
+  extras_list: string[];
+};
+
+/** Una pista que se puede elegir: un grupo completo, una pieza o un instrumento extra. */
+export type SeparatorChoiceItem = {
+  key: string;
+  kind: "stem" | "combined" | "extra";
+  label: string;
+  hint?: string;
+  /** dB relativos a la mezcla (null si no se pudo medir). */
+  level_db: number | null;
+  /** «fuerte», «medio», «poco», «casi nada» o «?». */
+  level: string;
+  suggested: boolean;
+};
+
+export type SeparatorChoiceGroup = {
+  key: string;
+  label: string;
+  level: string;
+  level_db: number | null;
+  /** La pista del grupo completo (o null si el grupo no tiene). */
+  whole: SeparatorChoiceItem | null;
+  items: SeparatorChoiceItem[];
+};
+
+/** Análisis previo de una canción: qué suena y cuánto, por grupos. */
+export type SeparatorAnalysis = {
+  id: string;
+  status: "queued" | "running" | "done" | "error";
+  /** 0..1 */
+  progress?: number;
+  duration?: number;
+  groups?: SeparatorChoiceGroup[];
+  error?: string | null;
 };
 
 export class SeparatorError extends Error {
@@ -125,6 +169,32 @@ export class SeparatorClient {
     form.append("preset", preset);
     form.append("options", JSON.stringify(options));
     return this.request("/jobs", { method: "POST", body: form, signal });
+  }
+
+  /** Separa la canción de un análisis previo (ya está en el separador: no se sube otra vez). */
+  createJobFromAnalysis(
+    analysisId: string,
+    preset: SeparatorPreset,
+    options: SeparatorJobOptions,
+    signal?: AbortSignal,
+  ): Promise<{ id: string }> {
+    const form = new FormData();
+    form.append("analysis_id", analysisId);
+    form.append("preset", preset);
+    form.append("options", JSON.stringify(options));
+    return this.request("/jobs", { method: "POST", body: form, signal });
+  }
+
+  /** Sube la canción para analizar qué suena antes de elegir pistas. */
+  createAnalysis(file: Blob, fileName: string, mode: SeparatorMode, signal?: AbortSignal): Promise<{ id: string }> {
+    const form = new FormData();
+    form.append("file", file, fileName);
+    form.append("mode", mode);
+    return this.request("/analyses", { method: "POST", body: form, signal });
+  }
+
+  getAnalysis(id: string, signal?: AbortSignal): Promise<SeparatorAnalysis> {
+    return this.request(`/analyses/${encodeURIComponent(id)}`, { signal });
   }
 
   getJob(id: string, signal?: AbortSignal): Promise<SeparatorJob> {

@@ -2510,6 +2510,68 @@ html.lt-ios body {
   max-width: 44rem;
 }
 
+/* «Separar canción en pistas»: elegir pistas tras el análisis, por grupos. */
+.lt-separator-choose-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-weight: 600;
+}
+
+.lt-separator-choice {
+  display: grid;
+  gap: 10px;
+}
+
+.lt-separator-choice-group {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid rgb(var(--lt-c-bacac5, 186 202 197) / 0.18);
+  border-radius: 8px;
+}
+
+.lt-separator-choice-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.lt-separator-level {
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.lt-separator-choice-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 4px 12px;
+  padding-left: 22px;
+}
+
+.lt-separator-choice-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.lt-separator-choice-item small {
+  font-size: 11px;
+  opacity: 0.6;
+}
+
+.lt-separator-choice-item.is-whole {
+  font-weight: 600;
+}
+
+/* Lo que casi no suena, más apagado (se puede marcar igual). */
+.lt-separator-choice-item.is-none span {
+  opacity: 0.55;
+}
+
 .lt-separator-stages {
   margin: 0.5rem 0 0;
   padding: 0;
