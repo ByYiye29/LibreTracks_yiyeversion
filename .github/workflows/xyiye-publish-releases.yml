@@ -1,0 +1,46 @@
+name: xYiye releases
+
+# Publica como release (con el EXE y el DMG) cada versión de
+# .github/xyiye-releases.json que aún no exista. Solo se dispara al cambiar
+# esa lista en xYiye.
+on:
+  push:
+    branches:
+      - 'xYiye'
+    paths:
+      - '.github/xyiye-releases.json'
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Crear las releases que faltan
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          count=$(jq length .github/xyiye-releases.json)
+          for i in $(seq 0 $((count - 1))); do
+            entry=$(jq ".[$i]" .github/xyiye-releases.json)
+            tag=$(jq -r .tag <<<"$entry")
+            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "$tag ya existe"; continue
+            fi
+            run=$(jq -r .run <<<"$entry")
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .head_sha)
+            dir="dl/$tag"; mkdir -p "$dir"
+            gh run download "$run" --repo "$GITHUB_REPOSITORY" -p 'libretracks-*' -D "$dir"
+            mapfile -d '' files < <(find "$dir" -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.msi' \) -print0)
+            if [ "${#files[@]}" -eq 0 ]; then echo "::warning::$tag sin instaladores"; continue; fi
+            jq -r .notes <<<"$entry" > notes.md
+            gh release create "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
+              --target "$sha" --title "$(jq -r .title <<<"$entry")" --notes-file notes.md \
+              --latest="$(jq -r '.latest // false' <<<"$entry")"
+            rm -rf "$dir"
+          done
