@@ -237,7 +237,7 @@ export function TrackHeadersPane({
             return (
               <div
                 key={track.id}
-                className="lt-track-header-row"
+                className="lt-track-header-row is-pinned"
                 data-track-id={track.id}
                 data-area-skip
                 style={{ height: rowHeight, ...pinnedLaneStyle(trackLayout.topOf(track.id) ?? 0) }}
@@ -276,12 +276,12 @@ export function TrackHeadersPane({
           }
 
           if (track.isPitch) {
-            // Carril de automatización de tempo: sin mezcla ni arrastre (va
+            // Carril de tono: sin mezcla ni arrastre (va
             // siempre arriba); solo su nombre y el botón para ocultarlo.
             return (
               <div
                 key={track.id}
-                className="lt-track-header-row"
+                className="lt-track-header-row is-pinned"
                 data-track-id={track.id}
                 data-area-skip
                 style={{ height: rowHeight, ...pinnedLaneStyle(trackLayout.topOf(track.id) ?? 0) }}

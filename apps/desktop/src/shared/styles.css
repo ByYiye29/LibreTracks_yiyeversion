@@ -5160,6 +5160,17 @@ html.lt-ios body {
   background: rgb(var(--lt-c-0e0e0e, 14 14 14));
 }
 
+/* Sus encabezados también: el tinte de color va encima de un fondo opaco, así
+   los nombres y controles de las pistas que pasan debajo no se transparentan. */
+.lt-track-header-row.is-pinned {
+  background: rgb(var(--lt-c-232323, 35 35 35));
+}
+
+.lt-track-header-row.is-pinned > .lt-track-header {
+  position: relative;
+  z-index: 1;
+}
+
 .lt-pinned-lane-canvas {
   position: absolute;
   top: 0;
