@@ -631,3 +631,16 @@
 .lt-performance-transport.is-compact .lt-performance-transport-button .material-symbols-outlined {
   font-size: 1.3rem;
 }
+
+/* «Añadir canción» y «Guardar o compartir setlist», uno junto al otro. */
+.lt-performance-setlist-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.5rem 0.6rem 0.75rem;
+}
+
+.lt-performance-setlist-actions .lt-performance-add-song {
+  margin: 0;
+  flex: 1 1 10rem;
+}

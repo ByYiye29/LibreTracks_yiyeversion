@@ -70,6 +70,7 @@ import {
 } from "./LibraryPreviewLanes";
 import type { TrackRowLayout } from "../tracks/trackLayout";
 import { renderTrackRows } from "../tracks/trackRowWindowing";
+import { pinnedLaneStyle } from "../tracks/pinnedLanes";
 import { useTrackRowWindow } from "../tracks/useTrackRowWindow";
 import {
   LANE_CUES,
@@ -1281,7 +1282,7 @@ export function TimelineCanvasPane({
                     key={track.id}
                     className="lt-track-lane-row"
                     data-track-id={track.id}
-                    style={{ height: rowHeight }}
+                    style={{ height: rowHeight, ...pinnedLaneStyle(trackLayout.topOf(track.id) ?? 0) }}
                   >
                     <div
                       className="lt-track-lane is-tempo"
@@ -1310,7 +1311,7 @@ export function TimelineCanvasPane({
                     key={track.id}
                     className="lt-track-lane-row"
                     data-track-id={track.id}
-                    style={{ height: rowHeight }}
+                    style={{ height: rowHeight, ...pinnedLaneStyle(trackLayout.topOf(track.id) ?? 0) }}
                   >
                     <div
                       className="lt-track-lane is-pitch"

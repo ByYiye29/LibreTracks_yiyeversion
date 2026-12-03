@@ -130,6 +130,21 @@ describe("tempo from the music", () => {
     expect(musicTempoTrackIds(song(), "b")).toEqual(["keys"]);
   });
 
+  it("with drums (the kick, or a track in a Drums folder), reads the beat from them alone", () => {
+    const withDrums = song();
+    withDrums.tracks.push(audioTrack("drums-folder", "Batería", "folder"));
+    withDrums.tracks.push(audioTrack("bombo", "Bombo"));
+    withDrums.tracks.push({
+      ...(audioTrack("tom", "Low") as object),
+      parentTrackId: "drums-folder",
+    } as never);
+    withDrums.clips.push(
+      { id: "c5", trackId: "bombo", timelineStartSeconds: 100, durationSeconds: 100 } as never,
+      { id: "c6", trackId: "tom", timelineStartSeconds: 100, durationSeconds: 100 } as never,
+    );
+    expect(musicTempoTrackIds(withDrums, "b")).toEqual(["bombo", "tom"]);
+  });
+
   it("scales the song's tempo markers", () => {
     const scaled = scaleTempoRows(reviewRows(proposal), 2);
     expect(scaled.filter((row) => row.kind === "tempo").map((row) => row.text)).toEqual(["184"]);

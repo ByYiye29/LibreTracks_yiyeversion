@@ -207,6 +207,28 @@ describe("rejilla de los carriles de Performance", () => {
     expect(onImportExternalProject).toHaveBeenCalled();
   });
 
+  it("el setlist se guarda para otra ocasión o se comparte como .ltset", () => {
+    const openMenu = vi.fn();
+    const setlistFile = { save: vi.fn(), saveAs: vi.fn(), share: vi.fn(), open: vi.fn() };
+    const base = props();
+    render(
+      <PerformanceView
+        {...base}
+        menus={{ ...(base.menus as object), openMenu } as never}
+        setlistFile={setlistFile}
+        layoutClass="wide"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /performanceView.setlist.file/ }));
+    const [, title, actions] = openMenu.mock.calls[0];
+    expect(title).toBe("performanceView.setlist.file");
+    actions.forEach((action: { onSelect: () => void }) => action.onSelect());
+    expect(setlistFile.save).toHaveBeenCalled();
+    expect(setlistFile.saveAs).toHaveBeenCalled();
+    expect(setlistFile.share).toHaveBeenCalled();
+    expect(setlistFile.open).toHaveBeenCalled();
+  });
+
   it("el botón de marcador pone sección o aviso en el cabezal, en la rejilla", () => {
     const openMenu = vi.fn();
     const openCreateSectionKindMenu = vi.fn();

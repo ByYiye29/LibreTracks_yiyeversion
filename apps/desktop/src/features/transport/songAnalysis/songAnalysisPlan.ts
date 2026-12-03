@@ -115,18 +115,37 @@ export function keyTrackOptions(song: SongView, regionId: string): KeyTrackOptio
     });
 }
 
+/** The drum kit (or its kick) carries the beat: without a click the tempo is
+ * read from it alone when the song has one. */
+const DRUM_NAME =
+  /\b(drums?|bater[ií]a|kick|bombo|bd|snare|caja|hi-?hats?|hats?|toms?|overheads?|oh|perc\w*|loops?)\b/i;
+
 /**
- * No click: the tracks the tempo is estimated from. Everything with sound in
- * the song but the click and the cues; drums are the best of it.
+ * No click: the tracks the tempo is estimated from. The drums (kick, kit,
+ * percussion; a track inside a "Drums" folder counts) when the song has them:
+ * with stems split from a record, the rest of the mix only blurs the beat and
+ * hides the tempo changes. Otherwise everything with sound but the click and
+ * the cues.
  */
 export function musicTempoTrackIds(song: SongView, regionId: string): string[] {
-  return keyTrackOptions(song, regionId)
+  const byId = new Map(song.tracks.map((track) => [track.id, track]));
+  const chain = (trackId: string) => {
+    const names: string[] = [];
+    let current = byId.get(trackId);
+    for (let depth = 0; current && depth < 8; depth += 1) {
+      names.push(current.name);
+      current = current.parentTrackId ? byId.get(current.parentTrackId) : undefined;
+    }
+    return names;
+  };
+  const music = keyTrackOptions(song, regionId)
     .filter((option) => {
-      const track = song.tracks.find((candidate) => candidate.id === option.id);
-      const name = track?.name ?? "";
+      const name = byId.get(option.id)?.name ?? "";
       return !isCueTrackName(name) && !CLICK_NAME.test(name);
     })
     .map((option) => option.id);
+  const drums = music.filter((id) => chain(id).some((name) => DRUM_NAME.test(name)));
+  return drums.length > 0 ? drums : music;
 }
 
 /** "Digno de Adorar-MSM-D-71bpm", "Bb 70 Bpm", "(120 BPM)". */

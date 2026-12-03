@@ -3,6 +3,7 @@ import { create } from "zustand";
 
 import { TIMELINE_RULER_HEIGHT } from "../constants";
 import { useTimelineUIStore } from "../uiStore";
+import { pinnedLaneIndices, type PinnableLane } from "./pinnedLanes";
 import type { TrackRowLayout } from "./trackLayout";
 import {
   bindViewport,
@@ -31,7 +32,8 @@ import {
  *   one being resized by its edge, a clip being dragged in its lane. Removing
  *   a pointer's target mid-gesture loses its touch events;
  * - the row holding keyboard focus (a fader moved with the arrows);
- * - on mobile, the expanded track, whose mixer panel would close otherwise.
+ * - on mobile, the expanded track, whose mixer panel would close otherwise;
+ * - the tempo and pitch lanes, which stay stuck under the ruler.
  */
 
 type TrackRowWindowState = {
@@ -52,7 +54,7 @@ export const useTrackRowWindowStore = create<TrackRowWindowState>()(() => ({
   onRowsMounted: null,
 }));
 
-type RowTrack = { id: string };
+type RowTrack = { id: string } & PinnableLane;
 
 function rowTrackId(target: EventTarget | null): string | null {
   if (!(target instanceof Element)) {
@@ -88,7 +90,8 @@ export function trackRowWindowFor(
   if (!window.isWindowed) {
     return { ...window, pinnedIndices: [] };
   }
-  const pinned: number[] = [];
+  // Tempo y tono se quedan fijos arriba: siempre montados.
+  const pinned: number[] = pinnedLaneIndices(tracks);
   for (const id of [state.pressedTrackId, state.focusedTrackId, expandedTrackId]) {
     if (id === null) continue;
     const index = tracks.findIndex((track) => track.id === id);

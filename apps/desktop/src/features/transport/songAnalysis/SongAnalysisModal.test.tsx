@@ -363,10 +363,11 @@ describe("SongAnalysisModal", () => {
       (screen.getByLabelText("transport.songAnalysis.clickTrack") as HTMLSelectElement).value,
     ).toBe("__music__");
     await analyzeAndReview();
-    // Drums count for the tempo, though not for the key.
+    // The drums carry the beat: the tempo is read from them alone (they do
+    // not count for the key).
     expect(analyzeSong.mock.calls[0][0]).toMatchObject({
       clickTrackIds: [],
-      musicTempoTrackIds: ["keys", "drums"],
+      musicTempoTrackIds: ["drums"],
     });
 
     await screen.findByText(/transport\.songAnalysis\.estimatedNotice/);

@@ -30,6 +30,13 @@ import { usePerformanceStore } from "./performanceStore";
 import "../setlist/setlist.css";
 import "./performance.css";
 
+export type PerformanceSetlistFile = {
+  save: () => void;
+  saveAs: () => void;
+  share: () => void;
+  open: () => void;
+};
+
 export type PerformanceViewProps = SongViewBindings & {
   performance: PerformanceBindings;
   /** The DAW's context menus and modals (stable). */
@@ -40,6 +47,9 @@ export type PerformanceViewProps = SongViewBindings & {
   /** «Añadir canción» → proyecto de Ableton/Reaper (el paquete va por
    * `onImportSongPackageFromDialog`, como en el Setlist). */
   onImportExternalProject?: () => void;
+  /** Guardar el setlist (la sesión) para otra ocasión, o compartirlo como
+   * .ltset con otro músico que tenga LibreTracks, y abrir uno recibido. */
+  setlistFile?: PerformanceSetlistFile;
   /** Tests force the size class; otherwise it is measured. */
   layoutClass?: SetlistLayoutClass;
 };
@@ -90,6 +100,7 @@ function PerformanceViewComponent({
   onSnapshotApplied,
   onImportSongPackageFromDialog,
   onImportExternalProject,
+  setlistFile,
 }: PerformanceViewProps) {
   const { t } = useTranslation();
   const rootRef = useRef<HTMLElement | null>(null);
@@ -156,6 +167,15 @@ function PerformanceViewComponent({
         onSelect: () => onImportExternalProject?.(),
       },
     ]);
+  const openSetlistFileMenu = (event: ReactMouseEvent<HTMLElement>) => {
+    if (!setlistFile) return;
+    menus.openMenu(event, t("performanceView.setlist.file"), [
+      { label: t("performanceView.setlist.save"), onSelect: setlistFile.save },
+      { label: t("performanceView.setlist.saveAs"), onSelect: setlistFile.saveAs },
+      { label: t("performanceView.setlist.share"), onSelect: setlistFile.share },
+      { label: t("performanceView.setlist.open"), onSelect: setlistFile.open },
+    ]);
+  };
   // Marcador o aviso en el cabezal, en la línea de la rejilla (libre con «Off»).
   const openMarkerMenu = (event: ReactMouseEvent<HTMLElement>) => {
     if (!shownRegion) return;
@@ -289,10 +309,18 @@ function PerformanceViewComponent({
         onEndActionMenu={openEndActionMenu}
         appSettings={appSettings}
       />
-      <button type="button" className="lt-performance-add-song" onClick={openAddSongMenu}>
-        <span className="material-symbols-outlined" aria-hidden="true">add</span>
-        {t("performanceView.setlist.addSong")}
-      </button>
+      <div className="lt-performance-setlist-actions">
+        <button type="button" className="lt-performance-add-song" onClick={openAddSongMenu}>
+          <span className="material-symbols-outlined" aria-hidden="true">add</span>
+          {t("performanceView.setlist.addSong")}
+        </button>
+        {setlistFile ? (
+          <button type="button" className="lt-performance-add-song" onClick={openSetlistFileMenu}>
+            <span className="material-symbols-outlined" aria-hidden="true">ios_share</span>
+            {t("performanceView.setlist.file")}
+          </button>
+        ) : null}
+      </div>
     </>
   );
   const pads = (

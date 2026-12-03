@@ -15,6 +15,7 @@ import { useVideoStore } from "../video/videoStore";
 import { drawVideoLane } from "./drawVideoLane";
 import { drawTempoLane } from "./drawTempoLane";
 import { drawPitchLane } from "./drawPitchLane";
+import { drawGridLines } from "./drawBackground";
 import { clipWithTrimPreview } from "../clipTrim/clipTrimDrag";
 import { visibleTrackWindow, type TrackRowLayout } from "../tracks/trackLayout";
 import {
@@ -750,6 +751,67 @@ export function drawMidiLane(
   }
 }
 
+/**
+ * Tempo y tono se quedan fijos bajo la regla al desplazar en vertical: se
+ * repintan a la altura del desplazamiento sobre un fondo opaco, así las pistas
+ * pasan por debajo (las filas DOM de esos carriles son `sticky`).
+ */
+export function drawPinnedLanes(
+  context: CanvasRenderingContext2D,
+  snapshot: TrackSceneSnapshot,
+  scrollTop: number,
+) {
+  if (!(scrollTop > 0)) {
+    return;
+  }
+  const layout = snapshot.trackLayout;
+  const pinned: number[] = [];
+  snapshot.visibleTracks.forEach((track, index) => {
+    if (track.isTempo || track.isPitch) pinned.push(index);
+  });
+  if (pinned.length === 0) {
+    return;
+  }
+  for (const index of pinned) {
+    const track = snapshot.visibleTracks[index];
+    const top = scrollTop + (layout.tops[index] ?? 0);
+    const rowHeight = layout.heights[index] ?? 0;
+    if (rowHeight <= 0) continue;
+    context.fillStyle = trackBackdrop();
+    context.fillRect(0, top, snapshot.width, rowHeight);
+    if (snapshot.timelineGrid) {
+      context.save();
+      context.beginPath();
+      context.rect(0, top, snapshot.width, rowHeight);
+      context.clip();
+      context.translate(0, top);
+      drawGridLines(
+        context,
+        snapshot.timelineGrid,
+        snapshot.width,
+        rowHeight,
+        snapshot.cameraX,
+        snapshot.zoomLevel,
+      );
+      context.restore();
+    }
+    if (track.isTempo) {
+      drawTempoLane(context, snapshot, top, rowHeight);
+    } else {
+      drawPitchLane(context, snapshot, top, rowHeight);
+    }
+  }
+  // Una línea que separa la banda fija de las pistas que pasan por debajo.
+  const last = pinned[pinned.length - 1];
+  const bottom = Math.round(scrollTop + (layout.tops[last] ?? 0) + (layout.heights[last] ?? 0)) + 0.5;
+  context.strokeStyle = themedRgba(19, 19, 19, 0.9);
+  context.lineWidth = 1;
+  context.beginPath();
+  context.moveTo(0, bottom);
+  context.lineTo(snapshot.width, bottom);
+  context.stroke();
+}
+
 export function drawTrackClipsLayer(
   context: CanvasRenderingContext2D,
   snapshot: TrackSceneSnapshot,
@@ -1255,6 +1317,7 @@ export function drawTrackClipsLayer(
     context.lineTo(snapshot.width, y);
     context.stroke();
   }
+  drawPinnedLanes(context, snapshot, viewport.scrollTop);
   context.restore();
 
   // Una sola publicación por pintado (no por tile): el HUD sólo necesita el

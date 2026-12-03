@@ -24,6 +24,7 @@ import { useTimelineUIStore } from "../uiStore";
 import { useHeaderAreaSelection } from "../mobile/useAreaSelection";
 import { useRenderCounter } from "../perf/useRenderCounter";
 import { renderTrackRows } from "./trackRowWindowing";
+import { pinnedLaneStyle } from "./pinnedLanes";
 import { useTrackRowWindow } from "./useTrackRowWindow";
 import { ClearSoloButton } from "./ClearSoloButton";
 import { NetworkControls } from "../../network/NetworkControls";
@@ -239,7 +240,7 @@ export function TrackHeadersPane({
                 className="lt-track-header-row"
                 data-track-id={track.id}
                 data-area-skip
-                style={{ height: rowHeight }}
+                style={{ height: rowHeight, ...pinnedLaneStyle(trackLayout.topOf(track.id) ?? 0) }}
               >
                 <div
                   className={`lt-track-header lt-midi-track-header ${trackDensityClass} is-tempo`}
@@ -283,7 +284,7 @@ export function TrackHeadersPane({
                 className="lt-track-header-row"
                 data-track-id={track.id}
                 data-area-skip
-                style={{ height: rowHeight }}
+                style={{ height: rowHeight, ...pinnedLaneStyle(trackLayout.topOf(track.id) ?? 0) }}
               >
                 <div
                   className={`lt-track-header lt-midi-track-header ${trackDensityClass} is-pitch`}

@@ -3506,6 +3506,11 @@ const en = {
       addSong: "Add song",
       addPackage: "LibreTracks package (.ltpkg or .zip)…",
       addExternal: "Ableton or Reaper project (.als, .rpp)…",
+      file: "Save or share set list",
+      save: "Save set list",
+      saveAs: "Save set list as…",
+      share: "Share set list (.ltset)…",
+      open: "Open a shared set list (.ltset)…",
     },
     transport: {
       label: "Transport",

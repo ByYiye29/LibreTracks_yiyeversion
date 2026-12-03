@@ -394,6 +394,7 @@ import { useWaveformProgress } from "./hooks/useWaveformProgress";
 import { useVisibleTracks } from "./hooks/useVisibleTracks";
 import { ChangesFromHere } from "./tempo/ChangesFromHere";
 import { useClipTrimDrag } from "./clipTrim/useClipTrimDrag";
+import { clipGroupAcrossSelectedTracks, clipsForGroupEdit } from "./trackGroupEdit/trackGroupEdit";
 import { useLaneActions } from "./tempo/useLaneActions";
 import { NetworkControls } from "../network/NetworkControls";
 import { useMidiRawMessages } from "./hooks/useMidiRawMessages";
@@ -4075,7 +4076,7 @@ export function TransportPanelContent() {
   // cursor are split, batched into one command. No-op when nothing qualifies.
   const splitSelectedClipsUnderCursor = useCallback(async () => {
     const cursorSeconds = displayPositionSecondsRef.current;
-    const splittable = selectedClipSummaries.filter(
+    const splittable = clipsForGroupEdit(selectedClipSummaries, songRef.current, useTimelineUIStore.getState().selectedTrackIds).filter(
       (clip) =>
         cursorSeconds > clip.timelineStartSeconds &&
         cursorSeconds < clip.timelineStartSeconds + clip.durationSeconds,
@@ -4123,7 +4124,8 @@ export function TransportPanelContent() {
   // timeline start. No-op when nothing is selected.
   const nudgeSelectedClips = useCallback(
     async (direction: -1 | 1) => {
-      if (!selectedClipSummaries.length) {
+      const targets = clipsForGroupEdit(selectedClipSummaries, songRef.current, useTimelineUIStore.getState().selectedTrackIds);
+      if (!targets.length) {
         return false;
       }
       const grid = timelineGridSnapRef.current;
@@ -4135,7 +4137,7 @@ export function TransportPanelContent() {
         return false;
       }
       const delta = step * direction;
-      const moves = selectedClipSummaries.map((clip) => ({
+      const moves = targets.map((clip) => ({
         clipId: clip.id,
         timelineStartSeconds: Math.max(0, clip.timelineStartSeconds + delta),
       }));
@@ -5923,7 +5925,10 @@ export function TransportPanelContent() {
           clipSelectionAnchorRef.current = hitClip.id;
         }
       } else if (!currentSelection.includes(hitClip.id)) {
-        selectClip(hitClip.id, track.id);
+        // Con varias pistas seleccionadas, el clip arrastra a los de las demás.
+        const group = currentSong && clipGroupAcrossSelectedTracks(currentSong, hitClip, useTimelineUIStore.getState().selectedTrackIds);
+        if (group) setSelectedClipIds(group);
+        else selectClip(hitClip.id, track.id);
         clipSelectionAnchorRef.current = hitClip.id;
       } else {
         // Clicked on an already-selected clip while several were selected.
@@ -7631,6 +7636,7 @@ export function TransportPanelContent() {
                   {viewMode === "performance" && songBindings && performanceBindings ? (
                     <PerformanceView {...songBindings} performance={performanceBindings} menus={timelineMenus}
                       tempoLaneActions={tempoLaneActions} pitchLaneActions={pitchLaneActions} onImportExternalProject={handleImportExternalProjectClick}
+                      setlistFile={{ save: handleSaveProjectClick, saveAs: handleSaveProjectAsClick, open: () => void importSessionWithChoice(handleImportSessionClick), share: () => void beginExportWithChoice("session", () => setIsExportSessionModalOpen(true)) }}
                       onImportSongPackageFromDialog={() => void importSongWithChoice(songViewHandlers.importSongPackageFromDialog)} />
                   ) : null}
                   {viewMode === "live" && performanceBindings ? (
