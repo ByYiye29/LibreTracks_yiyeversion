@@ -80,3 +80,29 @@ describe("ajustar con la rejilla elegida", () => {
     expect(grid.snapIntervalSeconds).toBeCloseTo(0.125);
   });
 });
+
+describe("«Off» keeps the grid visible", () => {
+  it("draws the last chosen grid's lines, softer", async () => {
+    const { buildVisibleTimelineGrid } = await import("./timelineMath");
+    const params = {
+      durationSeconds: 60,
+      bpm: 120,
+      timeSignature: "4/4",
+      zoomLevel: 10,
+      pixelsPerSecond: 100,
+      viewportStartSeconds: 0,
+      viewportEndSeconds: 60,
+    } as never;
+    setGridSetting({ mode: "fixed", value: "1/16", triplet: false } as never);
+    const fine = buildVisibleTimelineGrid(params);
+    setGridSetting({ mode: "off", triplet: false });
+    const off = buildVisibleTimelineGrid(params);
+    expect(off.subdivisions.length).toBe(fine.subdivisions.length);
+    expect(off.subdivisions.length).toBeGreaterThan(0);
+    expect(off.beats.length).toBe(fine.beats.length);
+    expect(off.offLineScale).toBeGreaterThan(0);
+    expect(off.offLineScale).toBeLessThan(1);
+    expect(fine.offLineScale).toBeUndefined();
+    setGridSetting(DEFAULT_GRID_SETTING);
+  });
+});

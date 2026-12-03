@@ -354,7 +354,8 @@ export function drawGridLines(
   );
   const visibleEndSeconds = screenXToSeconds(width, cameraX, pixelsPerSecond);
   const barLineStep = Math.max(1, Math.floor(grid.barLineStep ?? 1));
-  const alphaScale = opacityScale * Math.max(0, grid.lineIntensity ?? 1);
+  const alphaScale =
+    opacityScale * Math.max(0, grid.lineIntensity ?? 1) * (grid.offLineScale ?? 1);
   if (alphaScale <= 0) {
     return;
   }

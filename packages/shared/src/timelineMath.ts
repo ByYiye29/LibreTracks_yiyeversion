@@ -1,4 +1,4 @@
-import { DEFAULT_GRID_SETTING, getGridSetting, gridStepBeats, type GridSetting } from "./gridMode";
+import { DEFAULT_GRID_SETTING, GRID_OFF_LINE_SCALE, drawnGridSetting, getGridSetting, gridStepBeats, type GridSetting } from "./gridMode";
 
 export const BASE_PIXELS_PER_SECOND = 18;
 export const TIMELINE_TIMEBASE_HZ = 48_000;
@@ -44,6 +44,8 @@ export type TimelineGrid = {
   /** Multiplicador de opacidad de las lineas (ajuste "Intensidad de la linea
    * de la rejilla"). Lo pone la vista; 1 si falta. */
   lineIntensity?: number;
+  /** «Off»: las líneas siguen, más suaves (multiplica su opacidad). */
+  offLineScale?: number;
   beats: number[];
   subdivisions: number[];
   markers: Array<{
@@ -604,7 +606,7 @@ export function buildVisibleTimelineGrid(params: TimelineGridParams): TimelineGr
   const barPixels = beatPixels * beatsPerBar;
   // La rejilla elegida (menú «Rejilla»). Sin ajuste (off) se dibuja la de
   // siempre; la adaptable media ES la de siempre, así que con ella nada cambia.
-  const setting = drawableGridSetting(getGridSetting());
+  const setting = drawnGridSetting();
   const customGrid = !isDefaultGrid(setting);
   const beatUnit = primaryVisibleRegion ? 4 / primaryVisibleRegion.quartersPerBeat : parseTimeSignature(params.timeSignature).beatUnit;
   const stepBeats = gridStepBeats(setting, beatsPerBar, beatUnit, beatPixels) ?? 1;
@@ -710,6 +712,7 @@ export function buildVisibleTimelineGrid(params: TimelineGridParams): TimelineGr
     snapIntervalSeconds,
     visibleStartSeconds,
     visibleEndSeconds,
+    ...(getGridSetting().mode === "off" ? { offLineScale: GRID_OFF_LINE_SCALE } : {}),
   };
 }
 

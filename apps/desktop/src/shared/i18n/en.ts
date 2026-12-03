@@ -1070,7 +1070,7 @@ const en = {
       detailLabel: "Tempo changes:",
       detail: {
         simplified: "Simplified",
-        follow: "Follow the click",
+        follow: "Follow every change",
         initial: "Starting tempo only",
       },
       unchanged: "The song already has this tempo and meter.",

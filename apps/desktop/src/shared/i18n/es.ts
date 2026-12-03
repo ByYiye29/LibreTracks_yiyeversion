@@ -1086,7 +1086,7 @@ const es = {
       detailLabel: "Cambios de tempo:",
       detail: {
         simplified: "Simplificados",
-        follow: "Seguir el click",
+        follow: "Seguir todos los cambios",
         initial: "Solo el tempo inicial",
       },
       unchanged: "La canción ya tiene este tempo y este compás.",

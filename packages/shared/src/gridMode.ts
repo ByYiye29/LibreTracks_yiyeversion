@@ -50,6 +50,8 @@ const ADAPTIVE: Record<AdaptiveGridWidth, { minPixels: number; finestBeats: numb
 };
 
 let current: GridSetting = DEFAULT_GRID_SETTING;
+/** La última rejilla con ajuste: con «Off» se siguen viendo SUS líneas. */
+let lastDrawn: GridSetting = DEFAULT_GRID_SETTING;
 
 export function getGridSetting(): GridSetting {
   return current;
@@ -57,7 +59,17 @@ export function getGridSetting(): GridSetting {
 
 export function setGridSetting(setting: GridSetting): void {
   current = setting;
+  if (setting.mode !== "off") lastDrawn = setting;
 }
+
+/** Las líneas que se dibujan: con «Off», las de la última rejilla elegida
+ * (sin ajuste, pero visibles). */
+export function drawnGridSetting(): GridSetting {
+  return current.mode === "off" ? lastDrawn : current;
+}
+
+/** Con «Off» las líneas se ven más suaves: siguen ahí, sin imán. */
+export const GRID_OFF_LINE_SCALE = 0.55;
 
 /**
  * El paso de la rejilla en tiempos (beats) de la canción, o `null` sin ajuste
