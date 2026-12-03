@@ -1230,6 +1230,7 @@ const es = {
         tooLarge: "El archivo es demasiado grande para el separador.",
         notFound: "El separador no encontró el trabajo. Puede que se haya reiniciado; inténtalo de nuevo.",
         other: "La separación falló: {{error}}",
+        unknown: "La separación se detuvo sin dar el motivo (suele ser que el enlace de Colab o Kaggle se cortó). En el cuaderno, pulsa ▶ en el paso 5: guarda lo que ya se separó y muestra qué pasó.",
       },
     },
     levelSongs: {

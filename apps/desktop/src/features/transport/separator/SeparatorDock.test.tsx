@@ -108,4 +108,28 @@ describe("panel de tareas en segundo plano", () => {
     expect(api.separatorExtractStems).not.toHaveBeenCalled();
     expect(useSeparatorJobs.getState().items[0].phase).toBe("imported");
   });
+
+  it("el aviso de error dice el motivo y no se va solo", () => {
+    vi.useFakeTimers();
+    try {
+      const failed: BackgroundSeparation = { ...ready, phase: "error", error: "OutOfMemoryError: CUDA out of memory", errorKind: "other" };
+      act(() =>
+        useSeparatorJobs.setState({ items: [failed], notice: { localId: "sep-1", title: "Canción", kind: "error" } }),
+      );
+      render(<SeparatorDock />);
+      // motivo en el aviso y en la tarea, que se abre sola
+      expect(screen.getAllByText("transport.separator.errors.other").length).toBeGreaterThanOrEqual(2);
+      act(() => vi.advanceTimersByTime(20000));
+      expect(screen.getByText("transport.separator.dock.errorNotice")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sin motivo del separador, explica cómo recuperar lo separado", () => {
+    const failed: BackgroundSeparation = { ...ready, phase: "error", error: "", errorKind: "other" };
+    act(() => useSeparatorJobs.setState({ items: [failed], notice: { localId: "sep-1", title: "Canción", kind: "error" } }));
+    render(<SeparatorDock />);
+    expect(screen.getAllByText("transport.separator.errors.unknown").length).toBeGreaterThanOrEqual(1);
+  });
 });

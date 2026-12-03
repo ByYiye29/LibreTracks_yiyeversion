@@ -1213,6 +1213,7 @@ const en = {
         tooLarge: "The file is too large for the separator.",
         notFound: "The separator could not find the job. It may have restarted; try again.",
         other: "Splitting failed: {{error}}",
+        unknown: "Splitting stopped without a reason (usually the Colab or Kaggle link dropped). In the notebook, press ▶ on step 5: it saves whatever was already split and shows what happened.",
       },
     },
     levelSongs: {

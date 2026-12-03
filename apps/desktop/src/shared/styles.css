@@ -16109,6 +16109,15 @@ html.lt-mobile .lt-setlist-mixer.is-short > .lt-setlist-mixer-header > .lt-setli
   flex: 1;
 }
 
+/* Motivo del error, bajo el aviso: sin él el usuario no sabe qué hacer. */
+.lt-separator-notice .lt-separator-notice-reason {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  opacity: 0.85;
+  overflow-wrap: anywhere;
+}
+
 .lt-separator-dock-close {
   border: 0;
   background: transparent;

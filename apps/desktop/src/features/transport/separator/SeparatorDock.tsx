@@ -8,6 +8,19 @@ import { chooseStemsFolder, importSeparation } from "./separatorImport";
 import { useSeparatorJobs, type BackgroundSeparation } from "./separatorJobs";
 import { openSeparator } from "./separatorStore";
 
+/**
+ * Por qué falló una separación, en palabras del usuario. Sin motivo (el
+ * separador no lo dio), indica cómo recuperarla desde el cuaderno.
+ */
+export function separationErrorText(
+  t: (key: string, options?: Record<string, unknown>) => string,
+  item: Pick<BackgroundSeparation, "error" | "errorKind" | "url">,
+): string {
+  if (item.errorKind && item.errorKind !== "other") return t(`transport.separator.errors.${item.errorKind}`, { url: item.url });
+  if (!item.error) return t("transport.separator.errors.unknown");
+  return t("transport.separator.errors.other", { error: item.error });
+}
+
 /** Barra, etapa en curso, tiempo y lista de etapas de un trabajo. */
 export function SeparationProgress({ job, compact = false }: { job: SeparatorJob; compact?: boolean }) {
   const { t } = useTranslation();
@@ -70,12 +83,18 @@ export function SeparatorDock() {
   const youtubePhase = useYoutubeStore((state) => state.phase);
   const [expanded, setExpanded] = useState<string | null>(null);
 
-  // El aviso de fin se va solo a los 12 s (la separación sigue en el panel).
+  // El aviso de «lista» se va solo a los 12 s (la separación sigue en el panel).
+  // El de error se queda hasta cerrarlo, con su tarea abierta para ver el motivo.
   useEffect(() => {
     if (!notice || minimized) return;
+    if (notice.kind === "error") {
+      setExpanded(notice.localId);
+      return;
+    }
     const timer = window.setTimeout(() => clearNotice(), 12000);
     return () => window.clearTimeout(timer);
   }, [notice, minimized, clearNotice]);
+  const noticeItem = notice ? items.find((item) => item.localId === notice.localId) : undefined;
 
   const visible = items.filter((item) => item.phase !== "imported" && item.phase !== "canceled");
   const showYoutube = !youtubeOpen && (youtubePhase.kind === "working" || youtubePhase.kind === "done");
@@ -141,6 +160,9 @@ export function SeparatorDock() {
             {t(notice.kind === "ready" ? "transport.separator.dock.readyNotice" : "transport.separator.dock.errorNotice", {
               title: notice.title,
             })}
+            {notice.kind === "error" && noticeItem ? (
+              <span className="lt-separator-notice-reason">{separationErrorText(t, noticeItem)}</span>
+            ) : null}
           </span>
           {notice.kind === "ready" ? (
             <button type="button" className="lt-secondary-button is-primary" onClick={() => openPreview(notice.localId)}>
@@ -281,11 +303,7 @@ function DockItem({
         <div className="lt-separator-dock-body">
           {item.phase === "processing" && item.job ? <SeparationProgress job={item.job} /> : null}
           {item.phase === "error" ? (
-            <p className="lt-render-warning">
-              {item.errorKind && item.errorKind !== "other"
-                ? t(`transport.separator.errors.${item.errorKind}`, { url: item.url })
-                : t("transport.separator.errors.other", { error: item.error ?? "" })}
-            </p>
+            <p className="lt-render-warning">{separationErrorText(t, item)}</p>
           ) : null}
         </div>
       ) : null}
