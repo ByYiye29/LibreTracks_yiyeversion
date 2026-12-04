@@ -26,10 +26,13 @@ describe("section scrub model", () => {
   it("follows the grid chosen in the Grid menu (1/16 → every quarter beat)", () => {
     setGridSetting({ mode: "fixed", value: "1/16", triplet: false });
     const region = { startSeconds: 0, endSeconds: 10 };
-    // 120 BPM: a 1/16 lasts 0.125 s, whatever the zoom.
-    expect(resolveSongSeekSeconds(song({ regions: [] }), region, 3.06, true, 100)).toBeCloseTo(3.0);
-    expect(resolveSongSeekSeconds(song({ regions: [] }), region, 3.07, true, 100)).toBeCloseTo(3.125);
-    expect(resolveSongSeekSeconds(song({ regions: [] }), region, 3.07, false, 100)).toBe(3.07);
+    // 120 BPM: a 1/16 lasts 0.125 s; 2000 px for 10 s draws it 25 px apart.
+    expect(resolveSongSeekSeconds(song({ regions: [] }), region, 3.06, true, 2000)).toBeCloseTo(3.0);
+    expect(resolveSongSeekSeconds(song({ regions: [] }), region, 3.07, true, 2000)).toBeCloseTo(3.125);
+    expect(resolveSongSeekSeconds(song({ regions: [] }), region, 3.07, false, 2000)).toBe(3.07);
+    // So narrow that the 1/16 lines are not drawn: it lands on the beat lines
+    // that are, never between them.
+    expect(resolveSongSeekSeconds(song({ regions: [] }), region, 3.07, true, 100)).toBeCloseTo(3.0);
   });
 
   it("a 4/4 song at 120 BPM has a bar every 2 s from its start", () => {

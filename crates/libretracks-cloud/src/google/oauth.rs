@@ -46,7 +46,7 @@ impl OAuthProvider for GoogleOAuth {
     fn authorization_url(&self, session: &AuthSession) -> String {
         let mut url = Url::parse(AUTH_ENDPOINT).expect("AUTH_ENDPOINT is a valid URL");
         url.query_pairs_mut()
-            .append_pair("client_id", client_config::client_id())
+            .append_pair("client_id", &client_config::client_id())
             .append_pair("redirect_uri", session.redirect_uri())
             .append_pair("response_type", "code")
             .append_pair("scope", DRIVE_SCOPE)
@@ -69,26 +69,26 @@ impl OAuthProvider for GoogleOAuth {
 
     fn exchange_form(&self, session: &AuthSession, code: &str) -> Vec<(&'static str, String)> {
         let mut form = vec![
-            ("client_id", client_config::client_id().to_string()),
+            ("client_id", client_config::client_id()),
             ("code", code.to_string()),
             ("code_verifier", session.code_verifier().to_string()),
             ("grant_type", "authorization_code".to_string()),
             ("redirect_uri", session.redirect_uri().to_string()),
         ];
-        if let Some(secret) = client_config::CLIENT_SECRET {
-            form.push(("client_secret", secret.to_string()));
+        if let Some(secret) = client_config::client_secret() {
+            form.push(("client_secret", secret));
         }
         form
     }
 
     fn refresh_form(&self, refresh_token: &str) -> Vec<(&'static str, String)> {
         let mut form = vec![
-            ("client_id", client_config::client_id().to_string()),
+            ("client_id", client_config::client_id()),
             ("refresh_token", refresh_token.to_string()),
             ("grant_type", "refresh_token".to_string()),
         ];
-        if let Some(secret) = client_config::CLIENT_SECRET {
-            form.push(("client_secret", secret.to_string()));
+        if let Some(secret) = client_config::client_secret() {
+            form.push(("client_secret", secret));
         }
         form
     }

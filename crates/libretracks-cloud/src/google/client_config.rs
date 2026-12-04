@@ -131,34 +131,92 @@ pub enum RedirectUri {
     CustomScheme(String),
 }
 
+/// A desktop OAuth client the user registered in their own Google Cloud
+/// project and typed into the app (cloud panel → «Usar mi propio cliente»).
+///
+/// Overrides the built-in client, which belongs to the upstream project and
+/// whose secret this build may not carry. Desktop only: mobile clients are
+/// tied to the app's signing certificate and cannot be swapped at run time.
+static DESKTOP_OVERRIDE: std::sync::RwLock<Option<(String, String)>> =
+    std::sync::RwLock::new(None);
+
+/// Install (or, with `None`, remove) the user's own desktop client.
+pub fn set_desktop_client(client: Option<(String, String)>) {
+    let client = client
+        .map(|(id, secret)| (id.trim().to_string(), secret.trim().to_string()))
+        .filter(|(id, secret)| !id.is_empty() && !secret.is_empty());
+    if let Ok(mut slot) = DESKTOP_OVERRIDE.write() {
+        *slot = client;
+    }
+}
+
+/// The user's own desktop client id, when one is installed.
+pub fn desktop_client_override() -> Option<String> {
+    if cfg!(any(target_os = "ios", target_os = "android")) {
+        return None;
+    }
+    DESKTOP_OVERRIDE
+        .read()
+        .ok()
+        .and_then(|slot| slot.as_ref().map(|(id, _)| id.clone()))
+}
+
+/// The desktop client id built in: `LIBRETRACKS_GOOGLE_CLIENT_ID` at compile
+/// time when set and non-empty (a fork's own client), the upstream one
+/// otherwise.
+pub const BUILT_IN_DESKTOP_CLIENT_ID: &str = match option_env!("LIBRETRACKS_GOOGLE_CLIENT_ID") {
+    Some(id) if !id.is_empty() => id,
+    _ => DESKTOP_CLIENT_ID,
+};
+
 /// The OAuth client this build must present.
 ///
 /// Android resolves at compile time through `debug_assertions` rather than by
 /// inspecting the running app's signature: a debug build is signed by the debug
 /// key by definition, so the build profile already carries the answer.
-pub const fn client_id() -> &'static str {
+pub fn client_id() -> String {
     #[cfg(target_os = "ios")]
     {
-        IOS_CLIENT_ID
+        IOS_CLIENT_ID.to_string()
     }
     #[cfg(target_os = "android")]
     {
         if cfg!(debug_assertions) {
-            ANDROID_DEBUG_CLIENT_ID
+            ANDROID_DEBUG_CLIENT_ID.to_string()
         } else {
-            ANDROID_PLAY_CLIENT_ID
+            ANDROID_PLAY_CLIENT_ID.to_string()
         }
     }
     #[cfg(not(any(target_os = "ios", target_os = "android")))]
     {
-        DESKTOP_CLIENT_ID
+        desktop_client_override().unwrap_or_else(|| BUILT_IN_DESKTOP_CLIENT_ID.to_string())
     }
+}
+
+/// The secret to send with the token requests: the user's own client's when
+/// one is installed, the build's otherwise. An empty build value (a CI secret
+/// that was never set) counts as none, so the panel says "not configured"
+/// instead of failing at Google's last step with `client_secret is missing`.
+pub fn client_secret() -> Option<String> {
+    if cfg!(any(target_os = "ios", target_os = "android")) {
+        return None;
+    }
+    if let Some(secret) = DESKTOP_OVERRIDE
+        .read()
+        .ok()
+        .and_then(|slot| slot.as_ref().map(|(_, secret)| secret.clone()))
+    {
+        return Some(secret);
+    }
+    CLIENT_SECRET
+        .filter(|secret| !secret.trim().is_empty())
+        .map(str::to_string)
 }
 
 /// The redirect this build listens on.
 pub fn redirect_uri() -> RedirectUri {
     if cfg!(any(target_os = "ios", target_os = "android")) {
-        RedirectUri::CustomScheme(reversed_client_scheme(client_id()))
+        RedirectUri::CustomScheme(reversed_client_scheme(&client_id()))
     } else {
         RedirectUri::Loopback
     }
@@ -275,7 +333,17 @@ mod tests {
 
     #[test]
     fn desktop_builds_use_the_desktop_client_and_loopback() {
-        assert_eq!(client_id(), DESKTOP_CLIENT_ID);
+        assert_eq!(client_id(), BUILT_IN_DESKTOP_CLIENT_ID);
         assert_eq!(redirect_uri(), RedirectUri::Loopback);
+    }
+
+    #[test]
+    fn the_users_own_client_overrides_the_built_in_one() {
+        set_desktop_client(Some((" my-id.apps.googleusercontent.com ".into(), "GOCSPX-x".into())));
+        assert_eq!(client_id(), "my-id.apps.googleusercontent.com");
+        assert_eq!(client_secret().as_deref(), Some("GOCSPX-x"));
+        set_desktop_client(Some(("id".into(), "  ".into())));
+        assert_eq!(client_id(), BUILT_IN_DESKTOP_CLIENT_ID);
+        set_desktop_client(None);
     }
 }

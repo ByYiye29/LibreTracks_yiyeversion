@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { DEFAULT_GRID_SETTING, setGridSetting } from "./gridMode";
 import {
   BASE_PIXELS_PER_SECOND,
   buildVisibleTimelineGrid,
@@ -103,5 +104,40 @@ describe("aclarado de lineas de compas al alejar", () => {
     const grid = gridAt(126);
     expect(grid.barNumbers).toHaveLength(grid.bars.length);
     expect(grid.barNumbers?.slice(0, 3)).toEqual([1, 2, 3]);
+  });
+});
+
+describe("con una rejilla fija del menú «Rejilla», el snap cae en una línea dibujada", () => {
+  afterEach(() => setGridSetting(DEFAULT_GRID_SETTING));
+
+  /** Todas las líneas que se pintan: divisiones, tiempos (si se ven) y compases
+   * (saltando como al dibujar). */
+  function drawnLines(pixelsPerSecond: number) {
+    const grid = gridAt(pixelsPerSecond);
+    const step = Math.max(1, grid.barLineStep ?? 1);
+    const bars = grid.bars.filter((_, index) => ((grid.barNumbers?.[index] ?? 1) - 1) % step === 0);
+    return [...bars, ...(grid.showBeatGridLines ? grid.beats : []), ...(grid.subdivisions ?? [])];
+  }
+
+  it("1/32 alejado: ajusta al tiempo visible, no a la división de 2 px que no se pinta", () => {
+    setGridSetting({ mode: "fixed", value: "1/32", triplet: false });
+    // Un tiempo de 0,5 s a 40 px/s mide 20 px: las divisiones de 1/32 (2,5 px)
+    // no se dibujan, los tiempos sí.
+    expect(gridAt(40).subdivisions ?? []).toHaveLength(0);
+    expect(snapToTimelineGrid(1.43, BPM, SIG, 0, 40)).toBeCloseTo(1.5, 6);
+  });
+
+  it("a cualquier zoom y con cualquier figura, el punto ajustado es una línea pintada", () => {
+    for (const value of ["1/32", "1/16", "1/8", "1/4", "1/2", "1bar", "2bars"] as const) {
+      setGridSetting({ mode: "fixed", value, triplet: false });
+      for (const pixelsPerSecond of [2, 5, 12, 40, 126, 400]) {
+        const lines = drawnLines(pixelsPerSecond);
+        for (const seconds of [0.37, 3.21, 17.9, 61.4]) {
+          const snapped = snapToTimelineGrid(seconds, BPM, SIG, 0, pixelsPerSecond);
+          const nearest = Math.min(...lines.map((line) => Math.abs(line - snapped)));
+          expect(nearest, `${value} a ${pixelsPerSecond} px/s, ${seconds} s`).toBeLessThan(1e-6);
+        }
+      }
+    }
   });
 });

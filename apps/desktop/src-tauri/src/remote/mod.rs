@@ -14,7 +14,12 @@ use crate::{
     state::DesktopState,
 };
 
+mod overview;
+
 const DEFAULT_REMOTE_PORT: u16 = 3030;
+/// How often the song overview is checked for changes (a waveform arriving
+/// or growing while it is analysed does not move the song feed).
+const OVERVIEW_POLL: std::time::Duration = std::time::Duration::from_millis(1500);
 
 pub struct RemoteServiceState {
     pub handle: RemoteServerHandle,
@@ -82,6 +87,10 @@ pub fn initialize_remote(app: &App) -> Result<(), String> {
     tauri::async_runtime::spawn(run_remote_command_bridge(
         app_handle.clone(),
         runtime.command_rx,
+        handle.clone(),
+    ));
+    tauri::async_runtime::spawn(run_remote_overview_publisher(
+        app_handle.clone(),
         handle.clone(),
     ));
     tauri::async_runtime::spawn(run_remote_sync_forwarder(app_handle, handle));
@@ -170,6 +179,37 @@ async fn run_remote_sync_forwarder(app: AppHandle, handle: RemoteServerHandle) {
         if feed.changed().await.is_err() {
             return;
         }
+    }
+}
+
+/// Publishes the song's overview waveform (remote/overview.rs) whenever the
+/// clips or their waveforms change. Holds the session lock only to read the
+/// cached summaries: the song itself comes from the shared feed.
+async fn run_remote_overview_publisher(app: AppHandle, handle: RemoteServerHandle) {
+    let feed = app.state::<SessionFeed>().subscribe();
+    let mut last_key: Option<u64> = None;
+    loop {
+        tokio::time::sleep(OVERVIEW_POLL).await;
+        let Some(frame_song) = feed.borrow().song.clone() else {
+            continue;
+        };
+        let Some(song) = frame_song.as_ref() else {
+            continue;
+        };
+        let state = app.state::<DesktopState>();
+        let overview = {
+            let Ok(session) = state.session.lock() else {
+                continue;
+            };
+            let summary = |key: &str| session.waveform_summary(key);
+            let key = overview::overview_key(song.duration_seconds, &song.clips, summary);
+            if last_key == Some(key) {
+                continue;
+            }
+            last_key = Some(key);
+            overview::song_overview(song.duration_seconds, &song.clips, summary)
+        };
+        handle.publish_song_overview(&overview);
     }
 }
 
@@ -327,6 +367,30 @@ async fn run_remote_command_bridge(
                 region_id,
                 master_gain,
             } => session.update_song_region_master_gain(region_id, *master_gain, &state.audio),
+            RemoteCommand::SetRegionTempo { region_id, bpm } => {
+                session.set_song_region_tempo(region_id, *bpm, &state.audio)
+            }
+            RemoteCommand::CreateSectionMarker {
+                start_seconds,
+                kind,
+                name,
+            } => session.create_section_marker_with_count(
+                *start_seconds,
+                *kind,
+                None,
+                name.clone(),
+                None,
+                None,
+                None,
+                &state.audio,
+            ),
+            RemoteCommand::SetClickTempoAt { start_seconds, bpm } => {
+                session.set_song_click_tempo_at(*start_seconds, *bpm, &state.audio)
+            }
+            RemoteCommand::UpsertTimeSignatureMarker {
+                start_seconds,
+                signature,
+            } => session.upsert_song_time_signature_marker(*start_seconds, signature, &state.audio),
             RemoteCommand::UpdateTrackTransposeEnabled {
                 track_id,
                 transpose_enabled,

@@ -149,6 +149,30 @@ pub enum RemoteCommand {
         region_id: String,
         master_gain: f64,
     },
+    /// «BPM» of the Performance tab: the song's general tempo (its tempo
+    /// points follow in proportion), as the computer's Performance does.
+    SetRegionTempo {
+        region_id: String,
+        bpm: f64,
+    },
+    /// The Performance tab's pencil: a section at the playhead.
+    CreateSectionMarker {
+        start_seconds: f64,
+        #[serde(default)]
+        kind: Option<libretracks_core::MarkerKind>,
+        #[serde(default)]
+        name: Option<String>,
+    },
+    /// The pencil's tempo change at the playhead (click and grid only).
+    SetClickTempoAt {
+        start_seconds: f64,
+        bpm: f64,
+    },
+    /// The pencil's time signature change at the playhead.
+    UpsertTimeSignatureMarker {
+        start_seconds: f64,
+        signature: String,
+    },
     UpdateTrackTransposeEnabled {
         track_id: String,
         transpose_enabled: bool,
@@ -184,6 +208,8 @@ enum ServerEvent {
     /// Redundancy (step 17): where the backup's remote is, and whether it
     /// took over.
     Redundancy(Value),
+    /// The song's overview waveform for the Performance tab (`songOverview`).
+    SongOverview(Value),
 }
 
 #[derive(Debug, Clone, Default)]
@@ -193,6 +219,7 @@ struct RemoteStateCache {
     latest_settings: Option<Value>,
     latest_pads_catalog: Option<Value>,
     latest_redundancy: Option<Value>,
+    latest_song_overview: Option<Value>,
 }
 
 #[derive(Debug, Clone)]
@@ -320,6 +347,17 @@ impl RemoteServerHandle {
         }
     }
 
+    /// The song's overview waveform (`{ durationSeconds, bucketSeconds,
+    /// levelsBase64 }`), for the Performance tab. Cached for late joiners.
+    pub fn publish_song_overview<T: Serialize>(&self, overview: &T) {
+        if let Ok(value) = serde_json::to_value(overview) {
+            if let Ok(mut cache) = self.cache.write() {
+                cache.latest_song_overview = Some(value.clone());
+            }
+            let _ = self.events_tx.send(ServerEvent::SongOverview(value));
+        }
+    }
+
     /// Redundancy (step 17): `{ backupRemoteUrl, handover }`. Cached, so a
     /// browser that connects later learns where the backup is too.
     pub fn publish_redundancy<T: Serialize>(&self, info: &T) {
@@ -419,18 +457,25 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
     let (mut sender, mut receiver) = socket.split();
     let mut events_rx = state.events_tx.subscribe();
 
-    let (latest_snapshot, latest_song_view, latest_settings, latest_pads_catalog, latest_redundancy) =
-        if let Ok(cache) = state.cache.read() {
-            (
-                cache.latest_snapshot.clone(),
-                cache.latest_song_view.clone(),
-                cache.latest_settings.clone(),
-                cache.latest_pads_catalog.clone(),
-                cache.latest_redundancy.clone(),
-            )
-        } else {
-            (None, None, None, None, None)
-        };
+    let (
+        latest_snapshot,
+        latest_song_view,
+        latest_settings,
+        latest_pads_catalog,
+        latest_redundancy,
+        latest_song_overview,
+    ) = if let Ok(cache) = state.cache.read() {
+        (
+            cache.latest_snapshot.clone(),
+            cache.latest_song_view.clone(),
+            cache.latest_settings.clone(),
+            cache.latest_pads_catalog.clone(),
+            cache.latest_redundancy.clone(),
+            cache.latest_song_overview.clone(),
+        )
+    } else {
+        (None, None, None, None, None, None)
+    };
 
     if let Some(redundancy) = latest_redundancy {
         let _ = sender
@@ -472,6 +517,17 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                 serde_json::to_string(&OutboundEnvelope {
                     event: "settings",
                     payload: settings,
+                })
+                .unwrap_or_default(),
+            ))
+            .await;
+    }
+    if let Some(overview) = latest_song_overview {
+        let _ = sender
+            .send(Message::Text(
+                serde_json::to_string(&OutboundEnvelope {
+                    event: "songOverview",
+                    payload: overview,
                 })
                 .unwrap_or_default(),
             ))
@@ -530,6 +586,17 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                         .send(Message::Text(
                             serde_json::to_string(&OutboundEnvelope {
                                 event: "redundancy",
+                                payload,
+                            })
+                            .unwrap_or_default(),
+                        ))
+                        .await;
+                }
+                Ok(ServerEvent::SongOverview(payload)) => {
+                    let _ = sender
+                        .send(Message::Text(
+                            serde_json::to_string(&OutboundEnvelope {
+                                event: "songOverview",
                                 payload,
                             })
                             .unwrap_or_default(),

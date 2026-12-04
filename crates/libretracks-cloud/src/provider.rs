@@ -71,7 +71,7 @@ impl CloudProvider {
         match self {
             CloudProvider::GoogleDrive => {
                 cfg!(any(target_os = "android", target_os = "ios"))
-                    || crate::google::client_config::CLIENT_SECRET.is_some()
+                    || crate::google::client_config::client_secret().is_some()
             }
             // On mobile the sign-in comes back through a private scheme that
             // must be declared in tauri.conf.json (Android) and

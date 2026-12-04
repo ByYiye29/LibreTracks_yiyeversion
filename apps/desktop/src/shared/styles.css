@@ -6535,6 +6535,10 @@ html[data-lt-light="1"] .lt-track-header::before {
   touch-action: none;
 }
 
+.lt-playhead.is-handle::before {
+  left: calc(50% + 0.5px);
+}
+
 .lt-playhead::before {
   content: "";
   position: absolute;
@@ -6548,6 +6552,9 @@ html[data-lt-light="1"] .lt-track-header::before {
   border-top: 7px solid currentColor;
 }
 
+/* La línea del asa ocupa el mismo píxel que la del cabezal de las pistas y
+   que las líneas de la rejilla: [x, x + 1], sin centrarla en x (eso la dejaba
+   medio píxel a la izquierda). */
 .lt-playhead.is-handle::after {
   content: "";
   position: absolute;
@@ -6555,7 +6562,6 @@ html[data-lt-light="1"] .lt-track-header::before {
   bottom: 0;
   left: 50%;
   width: 1px;
-  transform: translateX(-50%);
   background: currentColor;
   box-shadow: 0 0 8px rgb(var(--lt-accent-rgb) / 0.55);
 }
@@ -13305,6 +13311,47 @@ html[data-lt-light="1"] .lt-compact-clip-entry.is-coloured::before {
   padding: 0.6rem 0;
   border-bottom: 1px solid rgb(var(--lt-accent-rgb) / 0.14);
   font-size: 0.9rem;
+}
+
+/* Cliente de Google propio del usuario (GoogleClientSetup). */
+.lt-cloud-google-client {
+  padding: 0.6rem 0;
+  border-bottom: 1px solid rgb(var(--lt-accent-rgb) / 0.14);
+  font-size: 0.85rem;
+}
+
+.lt-cloud-google-client-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.lt-cloud-google-client-form ol {
+  margin: 0;
+  padding-left: 1.2rem;
+  line-height: 1.5;
+  color: rgb(var(--lt-c-d6e2e0, 214 226 224) / 0.72);
+}
+
+.lt-cloud-google-client-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.lt-cloud-google-client-form input {
+  padding: 0.45rem 0.6rem;
+  border: 1px solid rgb(var(--lt-accent-rgb) / 0.3);
+  border-radius: 2px;
+  background: rgb(0 0 0 / 0.3);
+  color: inherit;
+  font: inherit;
+}
+
+.lt-cloud-google-client-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
 }
 
 .lt-cloud-account.is-active .lt-cloud-account-name {

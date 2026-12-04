@@ -26,6 +26,8 @@
     "cloud_quota",
     "cloud_staging_dir",
     "cloud_status",
+    "cloud_google_client_get",
+    "cloud_google_client_set",
     "cloud_upload",
     "connect_bluetooth_midi",
     "create_library_folder",

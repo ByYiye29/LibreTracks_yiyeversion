@@ -3810,6 +3810,18 @@ export type CloudTransferProgressEvent = {
 };
 
 /** Every provider the app knows, in display order, with its state. */
+/** The user's own Google OAuth client (cloud panel), if one is saved. */
+export type GoogleClientInfo = { customClientId: string | null; configured: boolean };
+
+export async function getGoogleCloudClient(): Promise<GoogleClientInfo> {
+  return invokeCommand<GoogleClientInfo>("cloud_google_client_get");
+}
+
+/** Save the user's own Google client; empty values go back to the built-in one. */
+export async function setGoogleCloudClient(clientId: string, clientSecret: string): Promise<GoogleClientInfo> {
+  return invokeCommand<GoogleClientInfo>("cloud_google_client_set", { clientId, clientSecret });
+}
+
 export async function getCloudStatus(): Promise<CloudStatus[]> {
   return invokeCommand<CloudStatus[]>("cloud_status");
 }

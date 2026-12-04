@@ -94,6 +94,20 @@ import {
   useLiveMusicalContext,
 } from "./liveWidgets";
 import { LyricsWidget } from "./lyricsWidget";
+import {
+  PerformanceScreen,
+  type PerformanceActions,
+  type PerformanceJumpSettings,
+  type TrackPatch,
+} from "./performanceScreen";
+import {
+  decodeSongOverview,
+  mixerTracks,
+  type PerformanceSection,
+  type SongOverview,
+  type SongOverviewPayload,
+} from "./performanceModel";
+import "./performanceScreen.css";
 import { FEATURE_FLAGS } from "@libretracks/shared/featureFlags";
 import {
   DEFAULT_METRONOME_WIDGET_HEIGHT,
@@ -164,6 +178,8 @@ type RemoteSyncState = {
   settings: AppSettings | null;
   padsCatalog: PadsCatalog | null;
   meters: Record<string, AudioMeterLevel>;
+  /** The song's overview waveform the computer sends (Performance tab). */
+  songOverview: SongOverview | null;
   /** The visual clock, and the ONLY record of when a snapshot landed: the
    * arrival time lives inside the anchor. Folded forward on every snapshot so a
    * poll that merely confirms the extrapolation leaves the playhead gliding. */
@@ -173,6 +189,7 @@ type RemoteSyncState = {
   setSettings: (settings: AppSettings) => void;
   setPadsCatalog: (catalog: PadsCatalog) => void;
   setMeters: (meters: AudioMeterLevel[]) => void;
+  setSongOverview: (overview: SongOverview | null) => void;
 };
 
 type TrackOptimisticState = {
@@ -438,6 +455,7 @@ const useRemoteSyncStore = create<RemoteSyncState>()(
     settings: null,
     padsCatalog: null,
     meters: {},
+    songOverview: null,
     visualAnchor: idleRemoteAnchor(performance.now()),
     setSnapshot: (snapshot) => {
       set((state) => {
@@ -466,6 +484,9 @@ const useRemoteSyncStore = create<RemoteSyncState>()(
       set({
         meters: Object.fromEntries(meters.map((meter) => [meter.trackId, meter])),
       });
+    },
+    setSongOverview: (songOverview) => {
+      set({ songOverview });
     },
   })),
 );
@@ -988,6 +1009,13 @@ function useRemoteBridge() {
 
         if (message.event === "settings") {
           useRemoteSyncStore.getState().setSettings(message.payload as AppSettings);
+          return;
+        }
+
+        if (message.event === "songOverview") {
+          useRemoteSyncStore
+            .getState()
+            .setSongOverview(decodeSongOverview(message.payload as SongOverviewPayload | null));
           return;
         }
 
@@ -4244,6 +4272,154 @@ function TimelineWidget() {
 // The live widgets need the derived musical context; each wrapper reads it from
 // the shared rAF hook so they stay drop-in placeable. Cheap: the hook only
 // re-renders when a displayed value changes.
+/**
+ * The Performance tab: the fixed screen (performanceScreen.tsx) fed from the
+ * remote's stores and wired to the computer's commands.
+ */
+function PerformanceScreenHost({
+  tabs,
+  activeTabId,
+  onSelectTab,
+}: {
+  tabs: ReadonlyArray<{ id: string; name: string }>;
+  activeTabId: string;
+  onSelectTab: (tabId: string) => void;
+}) {
+  const songView = useRemoteSyncStore((state) => state.songView);
+  const snapshot = useRemoteSyncStore((state) => state.snapshot);
+  const overview = useRemoteSyncStore((state) => state.songOverview);
+  const optimisticTracks = useOptimisticStore((state) => state.tracks);
+  const optimisticPending = useOptimisticStore((state) => state.pendingJumpTargetId);
+  const activeRegionId = useActiveRegionId();
+  const selectedRegionId = useRemoteUiStore((state) => state.selectedRegionId);
+  const jumpStore = useRemoteJumpStore();
+  const regions = songView?.regions ?? [];
+  const region =
+    regions.find((candidate) => candidate.id === activeRegionId) ??
+    regions.find((candidate) => candidate.id === selectedRegionId) ??
+    regions[0] ??
+    null;
+  const playing = snapshot?.playbackState === "playing";
+
+  // The song's tracks (in a setlist, only the ones this song uses).
+  const tracks = useMemo(() => {
+    const all = mixerTracks(songView?.tracks ?? []).map((track) =>
+      resolveEffectiveTrack(track, optimisticTracks[track.id]),
+    );
+    if (!songView || !region) return all;
+    const ids = computeActiveSongTrackIds(songView, (region.startSeconds + region.endSeconds) / 2);
+    return ids && ids.size > 0 ? all.filter((track) => ids.has(track.id)) : all;
+  }, [songView, region, optimisticTracks]);
+
+  const readPosition = useCallback(
+    () => resolveLivePosition(useRemoteSyncStore.getState().visualAnchor),
+    [],
+  );
+
+  const jump: PerformanceJumpSettings = {
+    mode: jumpStore.mode,
+    songTrigger: jumpStore.songTrigger,
+    songTransition: jumpStore.songTransition,
+    vampMode: jumpStore.vampMode,
+    setMode: jumpStore.setMode,
+    setSongTrigger: jumpStore.setSongTrigger,
+    setSongTransition: jumpStore.setSongTransition,
+    setVampMode: jumpStore.setVampMode,
+  };
+
+  const mixUpdate = (trackId: string, patch: TrackPatch, live: boolean) => {
+    useOptimisticStore.getState().setTrackState(trackId, patch);
+    sendCommand({ cmd: live ? "updateTrackMixLive" : "updateTrack", trackId, ...patch });
+  };
+
+  const actions: PerformanceActions = {
+    play: () => sendCommand({ cmd: "play" }),
+    pause: () => sendCommand({ cmd: "pause" }),
+    stop: () => sendCommand({ cmd: "stop" }),
+    fade: () => sendCommand({ cmd: "fadeOutStop" }),
+    toggleVamp: () => {
+      const { vampMode, vampBars } = useRemoteJumpStore.getState();
+      sendCommand({ cmd: "toggleVamp", mode: vampMode, bars: vampMode === "bars" ? vampBars : undefined });
+    },
+    goToSong: (target) => {
+      useRemoteUiStore.getState().setSelectedRegionId(target.id);
+      if (useRemoteSyncStore.getState().snapshot?.playbackState === "playing") {
+        scheduleRegionJumpFromStore(target.id);
+      } else {
+        sendCommand({ cmd: "seek", positionSeconds: target.startSeconds });
+      }
+    },
+    tapSection: (section: PerformanceSection) => {
+      const pending =
+        useRemoteSyncStore.getState().snapshot?.pendingMarkerJump?.targetMarkerId ??
+        useOptimisticStore.getState().pendingJumpTargetId;
+      const isMarker = section.id !== "lead-in";
+      if (isMarker && pending === section.id) {
+        useOptimisticStore.getState().setPendingJumpTarget(null);
+        sendCommand({ cmd: "cancelMarkerJump" });
+        return;
+      }
+      if (isMarker && useRemoteSyncStore.getState().snapshot?.playbackState === "playing") {
+        const { mode, bars } = useRemoteJumpStore.getState();
+        useOptimisticStore.getState().setPendingJumpTarget(section.id);
+        sendCommand({
+          cmd: "scheduleMarkerJump",
+          targetMarkerId: section.id,
+          trigger: mode,
+          bars: mode === "after_bars" ? bars : undefined,
+        });
+        return;
+      }
+      sendCommand({ cmd: "seek", positionSeconds: section.startSeconds });
+    },
+    setTempo: (target, bpm) => sendCommand({ cmd: "setRegionTempo", regionId: target.id, bpm }),
+    transpose: (target, semitones) =>
+      sendCommand({
+        cmd: "updateRegionTranspose",
+        regionId: target.id,
+        transposeSemitones: Math.max(-12, Math.min(12, Math.round(semitones))),
+      }),
+    createSection: (kind, name) =>
+      sendCommand({ cmd: "createSectionMarker", startSeconds: readPosition(), kind, name }),
+    tempoAt: (bpm) => sendCommand({ cmd: "setClickTempoAt", startSeconds: readPosition(), bpm }),
+    signatureAt: (signature) =>
+      sendCommand({ cmd: "upsertTimeSignatureMarker", startSeconds: readPosition(), signature }),
+    trackLive: (trackId, patch) => mixUpdate(trackId, patch, true),
+    trackCommit: (trackId, patch) => mixUpdate(trackId, patch, false),
+    masterLive: (target, gain) =>
+      sendCommand({ cmd: "updateRegionMasterGainLive", regionId: target.id, masterGain: gain }),
+    masterCommit: (target, gain) =>
+      sendCommand({ cmd: "updateRegionMasterGain", regionId: target.id, masterGain: gain }),
+  };
+
+  return (
+    <PerformanceScreen
+      regions={regions}
+      region={region}
+      sectionMarkers={songView?.sectionMarkers ?? []}
+      overview={overview}
+      tracks={tracks}
+      playing={playing}
+      readPosition={readPosition}
+      bpm={region && songView ? bpmForRegion(songView, region) : null}
+      songKey={region ? keyForRegion(region) : null}
+      pendingMarkerId={snapshot?.pendingMarkerJump?.targetMarkerId ?? optimisticPending}
+      vampActive={Boolean(snapshot?.activeVamp)}
+      jump={jump}
+      tabs={tabs}
+      activeTabId={activeTabId}
+      onSelectTab={onSelectTab}
+      actions={actions}
+      sheets={{
+        guide: <PerformanceSettingsWidget mode="guide" />,
+        setlist: <SetlistWidget />,
+        pads: <PadsWidget />,
+        clickSettings: <PerformanceSettingsWidget mode="metronome" />,
+      }}
+    />
+  );
+}
+
 function useSharedLiveContext() {
   return useLiveMusicalContext(() => {
     const { songView, visualAnchor } = useRemoteSyncStore.getState();
@@ -5842,12 +6018,24 @@ export function App() {
     [],
   );
 
+  const activeLayoutTab =
+    layout.tabs.find((tab) => tab.id === layout.activeTabId) ?? layout.tabs[0];
+  const showPerformance = !editing && activeLayoutTab?.kind === "performance";
+  const rotateGuardVisible = showRotateGuard && !showPerformance;
+
   return (
     <>
     <RedundancyNoticeBanner strings={REDUNDANCY_NOTICE_STRINGS} />
     <RemoteEqEditorMount />
+    {showPerformance ? (
+      <PerformanceScreenHost
+        tabs={layout.tabs}
+        activeTabId={activeLayoutTab.id}
+        onSelectTab={(tabId) => updateLayout({ ...layout, activeTabId: tabId })}
+      />
+    ) : null}
     <main
-      className={`remote-shell remote-profile-${presetProfile} remote-size-${sizeLevel} ${sizeLevel > 0 ? "is-large-controls" : ""} ${editing ? "is-editing-layout" : ""} ${showRotateGuard ? "is-rotate-locked" : ""} ${chromeHidden ? "is-immersive" : ""}`}
+      className={`remote-shell remote-profile-${presetProfile} remote-size-${sizeLevel} ${sizeLevel > 0 ? "is-large-controls" : ""} ${editing ? "is-editing-layout" : ""} ${rotateGuardVisible ? "is-rotate-locked" : ""} ${chromeHidden ? "is-immersive" : ""}`}
     >
       {chromeHidden ? (
         <ImmersivePill
@@ -5860,7 +6048,7 @@ export function App() {
       {/* Phone-shaped screens in landscape are too short to fit the transport
           view; this overlay hides the shell content and prompts a rotate to
           portrait. Tablets are unaffected -- see isPhoneShapedScreen. */}
-      {showRotateGuard ? (
+      {rotateGuardVisible ? (
         <div className="rotate-guard" role="alertdialog" aria-label={STRINGS.rotateTitle}>
           <div className="rotate-guard-icon" aria-hidden="true">↻</div>
           <strong>{STRINGS.rotateTitle}</strong>

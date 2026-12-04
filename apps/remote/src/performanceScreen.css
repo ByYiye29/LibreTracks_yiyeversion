@@ -1,0 +1,662 @@
+/* Pantalla Performance del remote (performanceScreen.tsx): la muestra que
+   dibujó el usuario. Medidas en proporción a la pantalla, para un teléfono
+   en horizontal (la muestra) y que en una tableta se vea igual. */
+
+.perf-screen {
+  --perf-bg: #0a0d16;
+  --perf-dark: #1b1f2a;
+  --perf-slate: #2e3749;
+  --perf-slate-hover: #38435a;
+  --perf-text: #ffffff;
+  --perf-muted: #9aa3b5;
+  --perf-cyan: #00d1ff;
+  --perf-red: #ff4566;
+  --perf-playhead: #e5293b;
+  --perf-gap: clamp(6px, 1.1vw, 12px);
+  --perf-radius: clamp(7px, 1vw, 12px);
+  --perf-control-h: clamp(40px, 11dvh, 64px);
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  box-sizing: border-box;
+  padding:
+    max(8px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right), 6vw)
+    max(8px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left), 6vw);
+  background: var(--perf-bg);
+  color: var(--perf-text);
+  font-family: inherit;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.perf-screen button {
+  font: inherit;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ── Transporte ─────────────────────────────────────────────── */
+.perf-transport {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: clamp(16px, 4.5vw, 64px);
+  height: var(--perf-control-h);
+}
+
+.perf-transport-main,
+.perf-transport-side {
+  display: flex;
+  align-items: stretch;
+  gap: var(--perf-gap);
+}
+
+.perf-transport-main {
+  flex: 1 1 52%;
+  max-width: 56%;
+}
+
+.perf-tbutton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--perf-radius);
+  background: var(--perf-slate);
+  color: var(--perf-text);
+  font-size: clamp(14px, 2.3dvh + 0.4vw, 22px);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 120ms ease, filter 120ms ease;
+}
+
+.perf-tbutton:active:not(:disabled) {
+  filter: brightness(1.25);
+}
+
+.perf-tbutton:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.perf-tbutton.is-wide {
+  flex: 1 1 0;
+}
+
+.perf-tbutton.is-dark {
+  background: var(--perf-dark);
+}
+
+.perf-tbutton.is-play {
+  background: #ffffff;
+  color: var(--perf-bg);
+}
+
+.perf-tbutton.is-square {
+  width: calc(var(--perf-control-h) * 0.84);
+}
+
+.perf-tbutton.is-active {
+  background: var(--perf-cyan);
+  color: var(--perf-bg);
+}
+
+.perf-tbutton.is-readout {
+  min-width: calc(var(--perf-control-h) * 0.84);
+  padding: 0 clamp(6px, 1vw, 12px);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.perf-tbutton.is-time {
+  min-width: calc(var(--perf-control-h) * 1.9);
+  cursor: default;
+}
+
+.perf-time-total {
+  white-space: pre;
+}
+
+/* ── Vista de la canción ───────────────────────────────────── */
+.perf-overview-row {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+  gap: clamp(10px, 1.6vw, 18px);
+  height: clamp(64px, 22dvh, 240px);
+  /* El aire de la muestra entre el transporte y la canción. */
+  margin-top: clamp(10px, 13dvh, 150px);
+}
+
+.perf-overview {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--perf-radius);
+  background: #0f141f;
+}
+
+.perf-overview.is-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--perf-muted);
+}
+
+.perf-overview-canvas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.perf-section {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.perf-section-chip {
+  position: absolute;
+  top: 16%;
+  left: clamp(3px, 0.7vw, 8px);
+  max-width: calc(100% - 6px);
+  padding: 0.18em 0.42em;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #0a0e17;
+  color: var(--perf-cyan);
+  font-size: clamp(11px, 2.6dvh, 18px);
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  text-overflow: clip;
+}
+
+.perf-section.is-pending {
+  box-shadow: inset 0 0 0 2px var(--perf-cyan);
+  animation: perf-pending 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes perf-pending {
+  from { box-shadow: inset 0 0 0 2px rgb(0 209 255 / 0.95); }
+  to { box-shadow: inset 0 0 0 2px rgb(0 209 255 / 0.25); }
+}
+
+.perf-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  margin-left: -1px;
+  background: var(--perf-playhead);
+  pointer-events: none;
+}
+
+.perf-playhead-handle {
+  position: absolute;
+  top: 44%;
+  left: -2px;
+  width: 9px;
+  height: 18%;
+  border-radius: 2px;
+  background: var(--perf-playhead);
+}
+
+.perf-overview-side {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(6px, 3dvh, 24px);
+}
+
+.perf-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: clamp(32px, 5vw, 44px);
+  height: clamp(32px, 5vw, 44px);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--perf-text);
+  cursor: pointer;
+}
+
+.perf-icon-button.is-active {
+  color: var(--perf-cyan);
+}
+
+/* ── Mezclador ─────────────────────────────────────────────── */
+.perf-mixer-row {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  gap: clamp(10px, 1.6vw, 18px);
+  margin-top: clamp(6px, 2dvh, 20px);
+}
+
+.perf-mixer {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  gap: clamp(10px, 2.4vw, 32px);
+}
+
+.perf-strips {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  gap: clamp(8px, 1.4vw, 18px);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+.perf-strips::-webkit-scrollbar {
+  display: none;
+}
+
+.perf-strip {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(4px, 1.4dvh, 10px);
+  width: clamp(56px, 7.4vw, 96px);
+  min-height: 0;
+}
+
+.perf-strip.is-master {
+  width: clamp(48px, 5.6vw, 76px);
+}
+
+.perf-strip-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: clamp(18px, 6dvh, 34px);
+}
+
+.perf-strip-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: clamp(11px, 2.5dvh, 17px);
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.perf-strip.is-master .perf-strip-name {
+  font-weight: 500;
+  min-height: clamp(18px, 6dvh, 34px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.perf-strip-gear {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: clamp(24px, 3.6vw, 40px);
+  height: clamp(24px, 3.6vw, 40px);
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--perf-slate);
+  cursor: pointer;
+}
+
+.perf-fader {
+  --fader-color: var(--perf-cyan);
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  gap: clamp(4px, 0.8vw, 10px);
+}
+
+.perf-fader.is-cue {
+  --fader-color: var(--perf-red);
+}
+
+.perf-fader.is-master {
+  --fader-color: #ffffff;
+}
+
+.perf-fader.is-dimmed {
+  opacity: 0.4;
+}
+
+.perf-fader.is-disabled {
+  opacity: 0.35;
+}
+
+.perf-fader-meter {
+  flex: 0 0 auto;
+  width: clamp(4px, 0.6vw, 7px);
+  border-radius: 3px;
+  background: #1a1f2b;
+}
+
+.perf-fader-track {
+  position: relative;
+  flex: 1 1 auto;
+  overflow: hidden;
+  border-radius: clamp(5px, 0.8vw, 9px);
+  background: color-mix(in srgb, var(--fader-color) 14%, transparent);
+  touch-action: none;
+  cursor: ns-resize;
+}
+
+.perf-fader-fill {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: inherit;
+  background: var(--fader-color);
+}
+
+.perf-strip-buttons {
+  display: flex;
+  gap: clamp(4px, 0.8vw, 10px);
+  padding-left: clamp(8px, 1.4vw, 17px);
+}
+
+.perf-ms {
+  flex: 1 1 0;
+  height: clamp(22px, 6.2dvh, 40px);
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: #3a4256;
+  font-size: clamp(11px, 2.4dvh, 16px);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.perf-ms.is-mute {
+  background: #f5b335;
+  color: var(--perf-bg);
+}
+
+.perf-ms.is-solo {
+  background: #39d98a;
+  color: var(--perf-bg);
+}
+
+/* ── Guía / Setlist / Pads ─────────────────────────────────── */
+.perf-rail {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(6px, 2dvh, 16px);
+  width: clamp(64px, 10vw, 140px);
+}
+
+.perf-rail-button {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(2px, 1dvh, 8px);
+  padding: 4px;
+  border: 0;
+  border-radius: var(--perf-radius);
+  background: var(--perf-dark);
+  font-size: clamp(11px, 2.5dvh, 17px);
+  cursor: pointer;
+}
+
+.perf-rail-button svg {
+  width: clamp(18px, 6dvh, 30px);
+  height: clamp(18px, 6dvh, 30px);
+}
+
+/* ── Hojas (BPM, tono, lápiz, ajustes, Guía, Setlist, Pads) ── */
+.perf-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: rgb(0 0 0 / 0.55);
+}
+
+.perf-sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(420px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #151a26;
+  box-shadow: 0 18px 48px rgb(0 0 0 / 0.5);
+}
+
+.perf-sheet.is-wide {
+  width: min(760px, 100%);
+}
+
+.perf-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 8px 4px 16px;
+}
+
+.perf-sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px 16px 16px;
+}
+
+.perf-stepper {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 10px;
+  height: 48px;
+}
+
+.perf-stepper .perf-tbutton.is-square {
+  width: 52px;
+  font-size: 24px;
+}
+
+.perf-bpm-input {
+  width: 120px;
+  border: 0;
+  border-radius: 10px;
+  background: #0c1019;
+  color: var(--perf-text);
+  font: inherit;
+  font-size: 24px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.perf-hint {
+  margin: 10px 0;
+  color: var(--perf-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.perf-primary,
+.perf-secondary {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 10px;
+  border: 0;
+  border-radius: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.perf-primary {
+  background: var(--perf-cyan);
+  color: var(--perf-bg);
+}
+
+.perf-secondary {
+  background: var(--perf-slate);
+}
+
+.perf-primary:disabled,
+.perf-secondary:disabled {
+  opacity: 0.45;
+}
+
+.perf-key-current {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 110px;
+  border-radius: 10px;
+  background: #0c1019;
+}
+
+.perf-key-current small,
+.perf-key small {
+  color: var(--perf-muted);
+  font-size: 11px;
+}
+
+.perf-key-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.perf-key {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 2px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--perf-slate);
+  cursor: pointer;
+}
+
+.perf-key.is-active {
+  background: var(--perf-cyan);
+  color: var(--perf-bg);
+}
+
+.perf-key.is-active small {
+  color: var(--perf-bg);
+}
+
+.perf-menu-title {
+  margin: 12px 0 6px;
+  color: var(--perf-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.perf-menu-title:first-child {
+  margin-top: 0;
+}
+
+.perf-chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.perf-chip-button {
+  min-height: 38px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--perf-slate);
+  cursor: pointer;
+}
+
+.perf-chip-button.is-active {
+  background: var(--perf-cyan);
+  color: var(--perf-bg);
+  font-weight: 600;
+}
+
+/* En vertical: el transporte en dos filas, la canción y el mezclador debajo
+   y Guía / Setlist / Pads como una fila al pie. */
+@media (orientation: portrait) {
+  .perf-screen {
+    --perf-control-h: clamp(40px, 6.5dvh, 60px);
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+
+  .perf-transport {
+    flex-direction: column;
+    height: auto;
+    gap: var(--perf-gap);
+  }
+
+  .perf-transport-main,
+  .perf-transport-side {
+    height: var(--perf-control-h);
+    max-width: none;
+  }
+
+  .perf-transport-side {
+    justify-content: space-between;
+  }
+
+  .perf-transport-side > .perf-tbutton {
+    flex: 1 1 auto;
+    width: auto;
+  }
+
+  .perf-overview-row {
+    height: clamp(80px, 16dvh, 200px);
+    margin-top: clamp(10px, 3dvh, 40px);
+  }
+
+  .perf-mixer-row {
+    flex-direction: column;
+  }
+
+  .perf-rail {
+    flex-direction: row;
+    width: auto;
+    height: clamp(52px, 9dvh, 90px);
+  }
+}

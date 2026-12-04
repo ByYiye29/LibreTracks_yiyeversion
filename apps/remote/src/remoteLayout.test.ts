@@ -43,15 +43,9 @@ describe("remoteLayout", () => {
   it("default layout includes controls, mixer and performance tools", () => {
     const layout = defaultLayout();
     expect(layout.tabs.map((t) => t.name)).toEqual(["Controls", "Mixer", "Tools", "Performance"]);
-    // Performance, como la vista del ordenador: canción y secciones, setlist, faders y pads.
-    expect(layout.tabs[3].widgets.map((widget) => widget.type)).toEqual([
-      "timeline",
-      "markerGrid",
-      "transportButtons",
-      "setlist",
-      "mixerFaders",
-      "pads",
-    ]);
+    // Performance: la pantalla fija (performanceScreen.tsx), sin widgets.
+    expect(layout.tabs[3].kind).toBe("performance");
+    expect(layout.tabs[3].widgets).toEqual([]);
     expect(layout.tabs[2].widgets.map((widget) => widget.type)).toEqual([
       "metronomeSettings",
       "voiceGuideSettings",
@@ -811,6 +805,31 @@ describe("resolveStartupLayout", () => {
     expect(resolveStartupLayout(without, "phone")).toBe(without);
     // Survives a save and reload.
     expect(normalizeLayout(JSON.parse(JSON.stringify(without))).performanceTabOffered).toBe(true);
+  });
+
+  it("the first Performance tab (a grid of widgets) becomes the fixed screen", () => {
+    const legacyTab = {
+      id: "perf",
+      name: "Performance",
+      widgets: (["timeline", "markerGrid", "transportButtons", "setlist", "mixerFaders", "pads"] as const).map(
+        (type, index) => ({ id: `w${index}`, type, x: 0, y: index * 4, w: 24, h: 4 }),
+      ),
+    };
+    // Untouched preset: back to this device's preset, with the fixed screen.
+    const untouched = { ...defaultLayout("phone"), tabs: [...defaultLayout("phone").tabs.slice(0, 3), legacyTab] };
+    expect(isUntouchedPreset(untouched)).toBe(true);
+    const fresh = resolveStartupLayout(untouched, "phone");
+    expect(fresh.tabs[3].kind).toBe("performance");
+    // Edited layout: the same tab, same id and place, now the fixed screen.
+    const edited = { ...untouched, customized: true };
+    const upgraded = resolveStartupLayout(edited, "phone");
+    expect(upgraded.tabs.map((tab) => tab.name)).toEqual(["Controls", "Mixer", "Tools", "Performance"]);
+    expect(upgraded.tabs[3]).toMatchObject({ id: "perf", kind: "performance", widgets: [] });
+    // A Performance tab someone rearranged stays a grid.
+    const rearranged = { ...edited, tabs: [...edited.tabs.slice(0, 3), { ...legacyTab, widgets: legacyTab.widgets.slice(1) }] };
+    expect(resolveStartupLayout(rearranged, "phone").tabs[3].kind).toBeUndefined();
+    // The kind survives a save and reload.
+    expect(normalizeLayout(JSON.parse(JSON.stringify(upgraded))).tabs[3].kind).toBe("performance");
   });
 
   it("never stacks one preset widget over another", () => {

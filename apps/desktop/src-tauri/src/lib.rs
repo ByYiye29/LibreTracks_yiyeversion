@@ -175,6 +175,8 @@ pub fn run() {
 
     builder
         .setup(|app| {
+            // El cliente de Google propio que el usuario guardó (panel Nube).
+            commands::cloud::load_google_client(app.handle());
             // Una sola vez, no por intento de login: on_open_url no se puede
             // desregistrar, asi que instalarlo en cada pulsacion de Conectar
             // acumularia manejadores durante toda la vida del proceso.
@@ -413,6 +415,8 @@ pub fn run() {
             commands::cloud::cloud_staging_dir,
             commands::cloud::cloud_discard_staged,
             commands::cloud::cloud_status,
+            commands::cloud::cloud_google_client_get,
+            commands::cloud::cloud_google_client_set,
             commands::cloud::cloud_connect,
             commands::cloud::cloud_disconnect,
             commands::cloud::cloud_quota,

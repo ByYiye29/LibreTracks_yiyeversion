@@ -567,6 +567,10 @@ export const MIN_BEAT_GRID_PIXELS = 16;
  * debajo se salta compases (de 2 en 2, de 4 en 4…), como hace Live al alejar. */
 export const MIN_BAR_GRID_PIXELS = 12;
 
+/** Separación mínima (px) para que se dibujen las divisiones finas y los
+ * tiempos de una rejilla elegida en el menú «Rejilla». */
+const SUBDIVISION_MIN_PIXELS = 4;
+
 /** Paso de compases (potencia de 2) para que las lineas no queden a menos de
  * MIN_BAR_GRID_PIXELS. Solo afecta al dibujo, no al snap. */
 export function timelineBarLineStep(barPixels: number): number {
@@ -614,7 +618,7 @@ export function buildVisibleTimelineGrid(params: TimelineGridParams): TimelineGr
   const snapIntervalSeconds = customGrid ? beatDuration * stepBeats : beatDuration;
   const showBeatLabels = beatPixels >= 120 && params.zoomLevel >= 9;
   const showBeatGridLines = customGrid
-    ? stepBeats < beatsPerBar && beatPixels >= 4
+    ? stepBeats < beatsPerBar && beatPixels >= SUBDIVISION_MIN_PIXELS
     : timelineGridResolution(beatDuration, safePixelsPerSecond) === "beat";
   const barLabelStep =
     showBeatLabels ? 1 : barPixels >= 240 ? 1 : barPixels >= 120 ? 2 : barPixels >= 64 ? 4 : 8;
@@ -682,7 +686,7 @@ export function buildVisibleTimelineGrid(params: TimelineGridParams): TimelineGr
 
     // Líneas más finas que el tiempo (1/8, 1/16, tresillos…): solo si el
     // paso de la rejilla no cae en tiempos enteros y se distinguen en pantalla.
-    if (customGrid && !Number.isInteger(stepBeats) && stepBeats * region.beatDurationSeconds * safePixelsPerSecond >= 4) {
+    if (customGrid && !Number.isInteger(stepBeats) && stepBeats * region.beatDurationSeconds * safePixelsPerSecond >= SUBDIVISION_MIN_PIXELS) {
       const firstStep = Math.ceil((totalBeatsStart + Math.max(0, regionBeatsAt(region, regionVisibleStart))) / stepBeats);
       const lastStep = Math.floor((totalBeatsStart + Math.max(0, regionBeatsAt(region, regionVisibleEnd))) / stepBeats);
       for (let index = firstStep; index <= lastStep && subdivisions.length < 20000; index += 1) {
@@ -763,6 +767,35 @@ function beatDurationSecondsAt(
     if (region) return region.beatDurationSeconds;
   }
   return timebaseFramesToSeconds(getBeatFrames(bpm, timeSignature));
+}
+
+/**
+ * El paso de ajuste en tiempos de una rejilla elegida en el menú «Rejilla»,
+ * recortado a las líneas que de verdad se dibujan a este zoom
+ * (`buildVisibleTimelineGrid` y Renderer/drawBackground). Con
+ * 1/32 alejado, las divisiones quedan a 2 px y no se pintan: ajustar a ellas
+ * dejaba el cabezal o el clip a un par de píxeles de la línea visible. Aquí
+ * el paso sube a la línea visible más fina: división, tiempo o compás (y,
+ * muy alejado, cada 2, 4… compases, como se saltan al dibujar).
+ */
+export function visibleSnapStepBeats(
+  stepBeats: number,
+  beatsPerBar: number,
+  beatPixels: number,
+): number {
+  const barPixels = beatPixels * beatsPerBar;
+  const barsStep = (bars: number) => Math.max(bars, timelineBarLineStep(barPixels)) * beatsPerBar;
+  if (stepBeats >= beatsPerBar) {
+    return barsStep(Math.max(1, Math.round(stepBeats / beatsPerBar)));
+  }
+  let step = stepBeats;
+  if (!Number.isInteger(step) && step * beatPixels < SUBDIVISION_MIN_PIXELS) {
+    step = 1;
+  }
+  if (beatPixels < SUBDIVISION_MIN_PIXELS) {
+    return barsStep(1);
+  }
+  return step;
 }
 
 export function snapToTimelineGrid(
@@ -856,8 +889,12 @@ function snapToGridStep(
         ? null
         : (resolveTimelineRegionAtSeconds(seconds, resolvedRegions) ?? firstRegion);
     if (region) {
-      const step =
-        gridStepBeats(setting, region.beatsPerBar, 4 / region.quartersPerBeat, region.beatDurationSeconds * pixelsPerSecond) ?? 1;
+      const beatPixels = region.beatDurationSeconds * pixelsPerSecond;
+      const step = visibleSnapStepBeats(
+        gridStepBeats(setting, region.beatsPerBar, 4 / region.quartersPerBeat, beatPixels) ?? 1,
+        region.beatsPerBar,
+        beatPixels,
+      );
       const totalBeatsStart = region.cumulativeBarsStart * region.beatsPerBar;
       const totalBeats = totalBeatsStart + Math.max(0, regionBeatsAt(region, seconds));
       const snapped = Math.round(totalBeats / step) * step;
@@ -870,7 +907,12 @@ function snapToGridStep(
   }
   const { beatsPerBar, beatUnit } = parseTimeSignature(timeSignature);
   const beatFrames = getBeatFrames(bpm, timeSignature);
-  const step = gridStepBeats(setting, beatsPerBar, beatUnit, timebaseFramesToSeconds(beatFrames) * pixelsPerSecond) ?? 1;
+  const beatPixels = timebaseFramesToSeconds(beatFrames) * pixelsPerSecond;
+  const step = visibleSnapStepBeats(
+    gridStepBeats(setting, beatsPerBar, beatUnit, beatPixels) ?? 1,
+    beatsPerBar,
+    beatPixels,
+  );
   const stepFrames = beatFrames * step;
   const positionFrames = secondsToSignedTimebaseFrames(seconds);
   return timebaseFrameDeltaToSeconds(Math.round(positionFrames / stepFrames) * stepFrames);

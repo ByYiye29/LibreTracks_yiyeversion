@@ -9,6 +9,7 @@ import { describePackageMeta } from "./packageNaming";
 import { GoogleMark, ProviderMark } from "./ProviderMark";
 import { PlanningCenterAccountRow } from "../../chartSources/PlanningCenterAccountRow";
 import { statusOf, useCloudStore } from "./cloudStore";
+import { GoogleClientSetup } from "./GoogleClientSetup";
 
 /**
  * Connect the app to the user's own cloud accounts, and manage what is stored
@@ -266,12 +267,17 @@ export function CloudPanel() {
           {statuses === null ? (
             <p className="lt-cloud-note">{t("common.loading", { defaultValue: "Cargando…" })}</p>
           ) : configured.length === 0 ? (
-            <p className="lt-cloud-note">
-              {t("transport.cloud.notConfigured", {
-                defaultValue:
-                  "Esta compilación no incluye las credenciales de ningún proveedor, así que la nube no está disponible.",
-              })}
-            </p>
+            <>
+              <p className="lt-cloud-note">
+                {t("transport.cloud.notConfigured", {
+                  defaultValue:
+                    "Esta compilación no incluye las credenciales de ningún proveedor, así que la nube no está disponible.",
+                })}
+              </p>
+              <ul className="lt-cloud-accounts">
+                <GoogleClientSetup />
+              </ul>
+            </>
           ) : (
             <>
               {!firstConnected ? (
@@ -294,6 +300,7 @@ export function CloudPanel() {
                       onShow={setProvider}
                     />
                   ))}
+                  <GoogleClientSetup />
                   <PlanningCenterAccountRow />
                 </ul>
               </section>

@@ -4532,6 +4532,13 @@ fn playback_state_label(state: PlaybackState) -> &'static str {
     }
 }
 
+impl DesktopSession {
+    /// The cached waveform summaries, read-only (the remote's song overview).
+    pub(crate) fn waveform_summary(&self, waveform_key: &str) -> Option<&WaveformSummary> {
+        self.waveform_cache.summary(waveform_key)
+    }
+}
+
 impl WaveformMemoryCache {
     pub(crate) fn summary(&self, waveform_key: &str) -> Option<&WaveformSummary> {
         self.entries.get(waveform_key).map(|cached| &cached.summary)

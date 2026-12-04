@@ -167,6 +167,9 @@ export type LayoutTab = {
   /** User-chosen tab name. */
   name: string;
   widgets: WidgetPlacement[];
+  /** «performance»: the fixed Performance screen (performanceScreen.tsx)
+   * fills the tab instead of a widget grid. */
+  kind?: "performance";
 };
 
 export type RemoteLayout = {
@@ -318,32 +321,26 @@ export function defaultLayout(profile: LayoutPresetProfile = "standard"): Remote
 }
 
 /**
- * «Performance», como la vista del ordenador: la canción con sus secciones
- * (un toque elige la siguiente), el setlist, los faders y los pads. En un
- * teléfono, uno debajo de otro.
+ * «Performance»: la pantalla fija de performanceScreen.tsx, como la del
+ * ordenador en el móvil (transporte arriba, la canción con sus secciones, el
+ * mezclador y Guía / Setlist / Pads). No es una cuadrícula de widgets.
  */
-export function performanceTab(profile: LayoutPresetProfile = "standard"): LayoutTab {
-  const phone = profile === "phone";
-  const widgets = phone
-    ? [
-        placement("timeline", 0, 0, LAYOUT_COLUMNS, 4),
-        placement("markerGrid", 0, 4, LAYOUT_COLUMNS, 10),
-        placement("transportButtons", 0, 14, LAYOUT_COLUMNS, 3),
-        placement("setlist", 0, 17, LAYOUT_COLUMNS, 12),
-        placement("mixerFaders", 0, 29, LAYOUT_COLUMNS, 26),
-        placement("pads", 0, 55, LAYOUT_COLUMNS, DEFAULT_PADS_WIDGET_HEIGHT),
-      ]
-    : [
-        // Same order as the phone's (the untouched-preset check compares it).
-        placement("timeline", 0, 0, 17, 7),
-        placement("markerGrid", 0, 7, 17, 12),
-        // The transport bar along the bottom, as in the computer's Performance.
-        placement("transportButtons", 0, 43, 17, 5),
-        placement("setlist", 17, 0, 7, 19),
-        placement("mixerFaders", 0, 19, 17, 24),
-        placement("pads", 17, 19, 7, DEFAULT_PADS_WIDGET_HEIGHT),
-      ];
-  return { id: newTabId(), name: getRemoteStrings().defaultTabPerformance, widgets };
+export function performanceTab(_profile: LayoutPresetProfile = "standard"): LayoutTab {
+  return { id: newTabId(), name: getRemoteStrings().defaultTabPerformance, kind: "performance", widgets: [] };
+}
+
+/** The widgets the first Performance tab had (a grid, before the fixed
+ * screen); such a tab becomes the fixed screen. */
+const LEGACY_PERFORMANCE_TYPES: readonly WidgetType[] = [
+  "timeline", "markerGrid", "transportButtons", "setlist", "mixerFaders", "pads",
+];
+
+function isLegacyPerformanceTab(tab: LayoutTab): boolean {
+  return (
+    tab.kind === undefined &&
+    tab.name === getRemoteStrings().defaultTabPerformance &&
+    sameTypes(tab.widgets.map((widget) => widget.type), LEGACY_PERFORMANCE_TYPES)
+  );
 }
 
 /** Default tab names in every locale: a renamed tab means the user touched it. */
@@ -362,7 +359,11 @@ const sameTypes = (a: readonly WidgetType[], b: readonly WidgetType[]) =>
   a.length === b.length && a.every((type, index) => type === b[index]);
 
 const geometry = (layout: RemoteLayout) =>
-  layout.tabs.map((tab) => tab.widgets.map(({ type, x, y, w, h }) => [type, x, y, w, h].join(":")).join("|"));
+  layout.tabs.map((tab) =>
+    tab.kind === "performance"
+      ? "performance"
+      : tab.widgets.map(({ type, x, y, w, h }) => [type, x, y, w, h].join(":")).join("|"),
+  );
 
 /**
  * Whether a stored layout is a preset nobody edited: never customised, the
@@ -381,6 +382,10 @@ export function isUntouchedPreset(stored: RemoteLayout): boolean {
   if (stored.tabs.length > fresh.tabs.length || stored.tabs.length === 0) return false;
   return stored.tabs.every((tab, index) => {
     if (!DEFAULT_TAB_NAMES.has(tab.name)) return false;
+    if (fresh.tabs[index].kind === "performance") {
+      return tab.kind === "performance" || isLegacyPerformanceTab(tab);
+    }
+    if (tab.kind === "performance") return false;
     const types = tab.widgets.map((widget) => widget.type);
     const expected = fresh.tabs[index].widgets.map((widget) => widget.type);
     return (
@@ -410,7 +415,17 @@ export function resolveStartupLayout(stored: RemoteLayout, profile: LayoutPreset
  * if they delete it, it stays deleted.
  */
 export function withPerformanceTab(stored: RemoteLayout, profile: LayoutPresetProfile): RemoteLayout {
+  // The first Performance tab (a grid of widgets) becomes the fixed screen.
+  if (stored.tabs.some(isLegacyPerformanceTab)) {
+    stored = {
+      ...stored,
+      tabs: stored.tabs.map((tab) =>
+        isLegacyPerformanceTab(tab) ? { ...tab, kind: "performance" as const, widgets: [] } : tab,
+      ),
+    };
+  }
   if (stored.performanceTabOffered) return stored;
+  if (stored.tabs.some((tab) => tab.kind === "performance")) return { ...stored, performanceTabOffered: true };
   const hasSetlist = stored.tabs.some((tab) => tab.widgets.some((widget) => widget.type === "setlist"));
   if (hasSetlist) return { ...stored, performanceTabOffered: true };
   return { ...stored, tabs: [...stored.tabs, performanceTab(profile)], performanceTabOffered: true };
@@ -801,6 +816,7 @@ export function normalizeLayout(raw: unknown): RemoteLayout {
       id,
       name,
       widgets: fuseLegacySongWidgets(normalizeWidgets(item.widgets, legacyGrid)),
+      ...(item.kind === "performance" ? { kind: "performance" as const } : {}),
     });
   }
 

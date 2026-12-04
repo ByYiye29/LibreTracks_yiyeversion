@@ -242,7 +242,10 @@ export function PlayheadOverlay({
         effectivePixelsPerSecond,
       );
       const cameraX = latestPropsRef.current.cameraXRef?.current ?? 0;
-      const nextTransform = `translate3d(${absoluteX - cameraX}px, 0, 0)`;
+      // Al píxel entero, como las líneas de la rejilla (Renderer/drawBackground
+      // las pinta en `Math.round(x)`): sin esto el cabezal quedaba hasta medio
+      // píxel al lado de la línea en la que está.
+      const nextTransform = `translate3d(${Math.round(absoluteX - cameraX)}px, 0, 0)`;
 
       if (playheadRef.current && nextTransform !== lastTransform) {
         playheadRef.current.style.transform = nextTransform;

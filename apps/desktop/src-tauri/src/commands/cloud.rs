@@ -281,6 +281,104 @@ pub async fn cloud_discard_staged(app: AppHandle, path: String) -> Result<(), St
     }
 }
 
+/// Where the user's own Google OAuth client is kept on this device.
+const GOOGLE_CLIENT_FILE: &str = "google-oauth-client.json";
+
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct StoredGoogleClient {
+    client_id: String,
+    client_secret: String,
+}
+
+fn google_client_path(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_config_dir()
+        .map(|dir| dir.join(GOOGLE_CLIENT_FILE))
+        .map_err(|e| format!("no config directory: {e}"))
+}
+
+/// Install the Google client saved by an earlier run, if any. Called once at
+/// start-up.
+pub fn load_google_client(app: &AppHandle) {
+    let Ok(path) = google_client_path(app) else {
+        return;
+    };
+    let Ok(raw) = std::fs::read_to_string(path) else {
+        return;
+    };
+    if let Ok(stored) = serde_json::from_str::<StoredGoogleClient>(&raw) {
+        libretracks_cloud::google::client_config::set_desktop_client(Some((
+            stored.client_id,
+            stored.client_secret,
+        )));
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GoogleClientInfo {
+    /// The user's own client id, when one is saved.
+    custom_client_id: Option<String>,
+    /// Whether Google Drive can sign in at all (own client or the build's).
+    configured: bool,
+}
+
+#[tauri::command]
+pub async fn cloud_google_client_get() -> Result<GoogleClientInfo, String> {
+    Ok(GoogleClientInfo {
+        custom_client_id: libretracks_cloud::google::client_config::desktop_client_override(),
+        configured: CloudProvider::GoogleDrive.is_configured(),
+    })
+}
+
+/// Save (or, with empty values, remove) the user's own Google OAuth client.
+///
+/// A token issued to one client cannot be refreshed by another, so the Drive
+/// account is signed out whenever the client changes.
+#[tauri::command]
+pub async fn cloud_google_client_set(
+    app: AppHandle,
+    client_id: String,
+    client_secret: String,
+) -> Result<GoogleClientInfo, String> {
+    let client_id = client_id.trim().to_string();
+    let client_secret = client_secret.trim().to_string();
+    let path = google_client_path(&app)?;
+    if client_id.is_empty() || client_secret.is_empty() {
+        let _ = std::fs::remove_file(&path);
+        libretracks_cloud::google::client_config::set_desktop_client(None);
+    } else {
+        if !client_id.ends_with(".apps.googleusercontent.com") {
+            return Err(
+                "el ID de cliente debe terminar en .apps.googleusercontent.com".to_string(),
+            );
+        }
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        let stored = StoredGoogleClient {
+            client_id: client_id.clone(),
+            client_secret: client_secret.clone(),
+        };
+        std::fs::write(
+            &path,
+            serde_json::to_string_pretty(&stored).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| format!("could not save the Google client: {e}"))?;
+        libretracks_cloud::google::client_config::set_desktop_client(Some((
+            client_id,
+            client_secret,
+        )));
+    }
+    let provider = CloudProvider::GoogleDrive;
+    provider.forget_cached_state().await;
+    if let Ok(manager) = token_manager(&app, provider) {
+        let _ = manager.disconnect();
+    }
+    cloud_google_client_get().await
+}
+
 /// Every provider this app knows, in display order, with its state.
 ///
 /// Unconfigured ones are included rather than filtered out so the frontend can
