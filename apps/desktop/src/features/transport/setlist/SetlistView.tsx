@@ -40,6 +40,7 @@ import { useTimelineUIStore } from "../uiStore";
 import { resolveSetlistSongId } from "./songMapModel";
 import { activateSetlistSong } from "./setlistActivation";
 import { resolveSongSeekSeconds } from "./sectionScrubModel";
+import { snapPerformanceSeconds } from "../performance/performanceSnap";
 import { songDropHandlers } from "./songDrop";
 import { useSetlistStore } from "./setlistStore";
 import { useSetlistKeyboardBridge } from "./setlistKeyboard";
@@ -525,6 +526,7 @@ function SetlistViewComponent({
                 clickToSeek={editMode === "sections"}
                 onContextMenuAt={sectionHandlers.openMenuAt}
                 onDoubleClickAt={editMode !== null ? sectionHandlers.createAt : undefined}
+                snapSeconds={(at, pxPerSecond) => snapPerformanceSeconds(performance.song, at, pxPerSecond)}
               />
               <SongMap
                 part="blocks"

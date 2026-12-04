@@ -722,21 +722,51 @@ html.lt-mobile .lt-setlist-add-song-button {
 
 .lt-setlist-overview-playhead {
   position: absolute;
+  z-index: 3;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  /* Bien visible sobre cualquier color de sección: rojo, como el cabezal del
+     remote, con un halo oscuro que lo separa de la onda. */
+  width: 3px;
+  margin-left: -1.5px;
+  background: rgb(var(--lt-c-ff5d6c, 255 93 108));
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45), 0 0 10px rgb(var(--lt-c-ff5d6c, 255 93 108) / 0.55);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* La punta arriba, como el cabezal de la DAW. */
+.lt-setlist-overview-playhead::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 0;
+  height: 0;
+  transform: translateX(-50%);
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-top: 9px solid rgb(var(--lt-c-ff5d6c, 255 93 108));
+}
+
+/* Lo ya tocado de la canción, oscurecido: se lee como una barra de avance. */
+.lt-setlist-overview-elapsed {
+  position: absolute;
   z-index: 2;
   top: 0;
   bottom: 0;
   left: 0;
-  width: 2px;
-  margin-left: -1px;
-  background: var(--lt-setlist-accent);
-  visibility: hidden;
+  width: 0;
+  background: rgb(0 0 0 / 0.32);
+  border-bottom: 3px solid rgb(var(--lt-c-ff5d6c, 255 93 108));
+  box-sizing: border-box;
   pointer-events: none;
-  will-change: transform;
 }
 
 .lt-setlist-overview-playhead.is-dragging {
-  width: 3px;
-  margin-left: -1.5px;
+  width: 4px;
+  margin-left: -2px;
   background: rgb(var(--lt-c-ffe2ab, 255 226 171));
   box-shadow: 0 0 8px rgb(var(--lt-c-ffe2ab, 255 226 171) / 0.55);
 }

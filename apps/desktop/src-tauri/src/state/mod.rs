@@ -3081,6 +3081,9 @@ impl DesktopSession {
                 .sync_position_preserving_transport_state(runtime_source_position)?;
             self.transport_clock
                 .reanchor_playing(runtime_source_position);
+            if self.pause_at_project_end_if_needed(audio, runtime_source_position)? {
+                return Ok(());
+            }
             if let (Some(source_song), Some(active_vamp)) = (
                 self.engine.song().cloned(),
                 self.engine.active_vamp().cloned(),
@@ -3260,6 +3263,30 @@ impl DesktopSession {
         self.transport_clock.pause_at(position_seconds);
         self.release_all_midi_notes();
         self.song_gap_vamp_holding = snapshot.pitch.mixer_song_gap_vamp_active;
+        Ok(true)
+    }
+
+    /// Past the end of the last song nothing is left to play: pause there
+    /// exactly like the Pause button (audio, click, guide, loops and MIDI), in
+    /// every view. Without this the transport kept running into the empty
+    /// timeline with the click still going.
+    fn pause_at_project_end_if_needed(
+        &mut self,
+        audio: &AudioController,
+        position_seconds: f64,
+    ) -> Result<bool, DesktopError> {
+        let Some(song) = self.engine.song() else {
+            return Ok(false);
+        };
+        let Some(end) = project_playback_end_seconds(song) else {
+            return Ok(false);
+        };
+        if position_seconds + 1e-3 < end {
+            return Ok(false);
+        }
+        self.apply_pause(audio)?;
+        self.engine.sync_position_preserving_transport_state(end)?;
+        self.transport_clock.pause_at(end);
         Ok(true)
     }
 
@@ -5090,3 +5117,36 @@ mod channel_mode_tests;
 mod guide_track_tests;
 #[cfg(test)]
 mod track_eq_tests;
+
+/// Where playback has nothing left: the end of the last song (region), or of
+/// the last clip when the project has no songs. None for an empty project.
+pub(crate) fn project_playback_end_seconds(song: &libretracks_core::Song) -> Option<f64> {
+    let end = if song.regions.is_empty() {
+        song.clips
+            .iter()
+            .map(|clip| clip.timeline_start_seconds + clip.duration_seconds)
+            .fold(0.0_f64, f64::max)
+    } else {
+        song.regions
+            .iter()
+            .map(|region| region.end_seconds)
+            .fold(0.0_f64, f64::max)
+    };
+    (end.is_finite() && end > 0.0).then_some(end)
+}
+
+#[cfg(test)]
+mod project_end_tests {
+    use super::project_playback_end_seconds;
+
+    #[test]
+    fn an_empty_project_has_no_end() {
+        let song: libretracks_core::Song = serde_json::from_value(serde_json::json!({
+            "id": "s", "title": "s", "bpm": 120.0, "timeSignature": "4/4",
+            "durationSeconds": 0.0, "tempoMarkers": [], "regions": [],
+            "sectionMarkers": [], "clips": [], "tracks": []
+        }))
+        .expect("minimal song");
+        assert_eq!(project_playback_end_seconds(&song), None);
+    }
+}

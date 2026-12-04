@@ -56,6 +56,10 @@ type SongOverviewStripProps = {
   onContextMenuAt?: (event: ReactMouseEvent<HTMLElement>, seconds: number) => void;
   /** Double click at `seconds` (edit mode: a new section there). */
   onDoubleClickAt?: (seconds: number) => void;
+  /** Where a dragged playhead lands: the grid line nearest to `seconds` at
+   * this zoom (`pixelsPerSecond`), or `seconds` itself with the grid Off.
+   * Absent, it lands where it is dropped. */
+  snapSeconds?: (seconds: number, pixelsPerSecond: number) => number;
 };
 
 const MAX_PIXEL_RATIO = 2;
@@ -120,6 +124,7 @@ function SongOverviewStripComponent({
   showPlayhead = true,
   onContextMenuAt,
   onDoubleClickAt,
+  snapSeconds,
 }: SongOverviewStripProps) {
   const { canControl } = useNetworkPermissions();
   const onSeek = canControl ? seek : undefined;
@@ -128,6 +133,7 @@ function SongOverviewStripComponent({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const playheadRef = useRef<HTMLDivElement | null>(null);
+  const elapsedRef = useRef<HTMLDivElement | null>(null);
   const scrubCleanupRef = useRef<(() => void) | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
 
@@ -267,6 +273,25 @@ function SongOverviewStripComponent({
       const element = playheadRef.current;
       const position = ref.current;
       const visible = position >= current.startSeconds && position < current.endSeconds;
+      // The stretch already played, shaded: the bar reads like a progress bar.
+      const elapsed = elapsedRef.current;
+      if (elapsed) {
+        const played =
+          position <= current.startSeconds
+            ? 0
+            : position >= current.endSeconds
+              ? width
+              : createSongTimeScale({
+                  startSeconds: current.startSeconds,
+                  endSeconds: current.endSeconds,
+                  widthPx: width,
+                }).secondsToPx(position);
+        const next = `${Math.max(0, played)}px`;
+        if (elapsed.style.width !== next) {
+          elapsed.style.width = next;
+          markFrameActivity();
+        }
+      }
       if (element) {
         if (visible !== lastVisible) {
           element.style.setProperty("visibility", visible ? "visible" : "hidden");
@@ -301,6 +326,15 @@ function SongOverviewStripComponent({
       widthPx: element.offsetWidth || size.width,
     });
     return scale.clampSeconds(scale.pxToSeconds(localX(element, clientX)));
+  };
+  // A dragged playhead lands on the grid (free with the grid Off).
+  const seekSecondsAt = (clientX: number) => {
+    const raw = secondsAt(clientX);
+    if (!snapSeconds) return raw;
+    const width = rootRef.current?.offsetWidth || size.width;
+    const duration = Math.max(0.001, region.endSeconds - region.startSeconds);
+    const snapped = snapSeconds(raw, width > 0 ? width / duration : 1);
+    return Math.max(region.startSeconds, Math.min(region.endSeconds, snapped));
   };
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLElement>, fromPlayhead = false) => {
@@ -358,7 +392,7 @@ function SongOverviewStripComponent({
       const beforeOffset = zoomWindow.offset;
       const afterOffset = zoomWindow.panBy(velocity);
       if (Math.abs(afterOffset - beforeOffset) < 0.5) return;
-      pending = secondsAt(latestClientX);
+      pending = seekSecondsAt(latestClientX);
       if (!frame) frame = window.requestAnimationFrame(flush);
       autoScrollFrame = window.requestAnimationFrame(tickAutoScroll);
     };
@@ -377,7 +411,7 @@ function SongOverviewStripComponent({
       dragging = true;
       zoomWindow?.setScrubbing?.(true);
       playheadRef.current?.classList.add("is-dragging");
-      pending = secondsAt(latestClientX);
+      pending = seekSecondsAt(latestClientX);
       if (!frame) frame = window.requestAnimationFrame(flush);
       maybeStartAutoScroll();
     };
@@ -395,7 +429,7 @@ function SongOverviewStripComponent({
         return;
       }
       moved = true;
-      pending = secondsAt(latestClientX);
+      pending = seekSecondsAt(latestClientX);
       if (!frame) frame = window.requestAnimationFrame(flush);
       maybeStartAutoScroll();
     };
@@ -418,7 +452,7 @@ function SongOverviewStripComponent({
       if (frame) window.cancelAnimationFrame(frame);
       if (upEvent.type === "pointerup") {
         if (dragging) flush();
-        else if (clickToSeek && !moved) onSeek(secondsAt(upEvent.clientX));
+        else if (clickToSeek && !moved) onSeek(seekSecondsAt(upEvent.clientX));
       }
       cleanup();
     };
@@ -452,6 +486,7 @@ function SongOverviewStripComponent({
         aria-hidden="true"
         style={range.width < size.width ? { left: `${range.start}px`, width: `${range.width}px` } : undefined}
       />
+      {showPlayhead ? <div ref={elapsedRef} className="lt-setlist-overview-elapsed" aria-hidden="true" /> : null}
       {showPlayhead ? (
         <div ref={playheadRef} className="lt-setlist-overview-playhead">
           {onSeek ? (

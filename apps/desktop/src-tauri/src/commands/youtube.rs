@@ -188,13 +188,15 @@ pub async fn youtube_prepare_tools(app: AppHandle) -> Result<YoutubeToolsStatus,
         let zip_path = dir.join(deno_asset);
         let url = format!("https://github.com/denoland/deno/releases/latest/download/{deno_asset}");
         download_to(&app, &url, &zip_path, "Deno").await?;
-        let file = fs::File::open(&zip_path).map_err(|e| e.to_string())?;
+        let file = fs::File::open(&zip_path).map_err(|e| {
+            format!("Deno download vanished (an antivirus may have removed it): {e}")
+        })?;
         let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("invalid Deno archive: {e}"))?;
         let mut entry = archive
             .by_name(&exe("deno"))
             .map_err(|e| format!("Deno archive without deno: {e}"))?;
-        let mut out = fs::File::create(&deno).map_err(|e| e.to_string())?;
-        std::io::copy(&mut entry, &mut out).map_err(|e| e.to_string())?;
+        let mut out = fs::File::create(&deno).map_err(|e| format!("could not write Deno: {e}"))?;
+        std::io::copy(&mut entry, &mut out).map_err(|e| format!("could not extract Deno: {e}"))?;
         drop(out);
         let _ = fs::remove_file(&zip_path);
         make_executable(&deno)?;
@@ -244,7 +246,18 @@ pub async fn youtube_download_audio(
 
     // yt-dlp corre en un hilo aparte: su salida trae el progreso línea a línea.
     let downloaded = tauri::async_runtime::spawn_blocking(move || -> Result<(PathBuf, String), String> {
-        let mut child = Command::new(&yt)
+        let mut command = Command::new(&yt);
+        // UTF-8 en su salida: en Windows Python escribe en la página de códigos
+        // de la consola y los caracteres del título que no caben («｜», «：»,
+        // acentos…) llegaban como «?» o rompían la lectura.
+        command.env("PYTHONIOENCODING", "utf-8").env("PYTHONUTF8", "1");
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            command.creation_flags(CREATE_NO_WINDOW);
+        }
+        let mut child = command
             .args([
                 "--no-playlist",
                 "--no-warnings",
@@ -258,24 +271,34 @@ pub async fn youtube_download_audio(
                 "--print",
                 "before_dl:LTTITLE %(title)s",
                 "--print",
+                "before_dl:LTID %(id)s",
+                "--print",
                 "after_move:LTFILE %(filepath)s",
                 "-o",
-                &out_dir.join("%(title).120B [%(id)s].%(ext)s").to_string_lossy(),
+                // Solo el id (ASCII) en el disco: el nombre con el título se
+                // pone después aquí, en Unicode de verdad (ver named_download).
+                &out_dir.join("%(id)s.%(ext)s").to_string_lossy(),
                 &url,
             ])
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .map_err(|e| format!("could not start yt-dlp: {e}"))?;
+            .map_err(|e| format!("could not start yt-dlp ({}): {e}", yt.display()))?;
         let stdout = child.stdout.take().ok_or("no output from yt-dlp")?;
         let mut title = String::new();
+        let mut video_id = String::new();
         let mut file: Option<PathBuf> = None;
-        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            if let Some(percent) = parse_progress(&line) {
+        // Por bytes: una línea con bytes que no son UTF-8 no corta la lectura.
+        for raw in BufReader::new(stdout).split(b'\n').map_while(Result::ok) {
+            let line = String::from_utf8_lossy(&raw);
+            let line = line.trim_end_matches('\r');
+            if let Some(percent) = parse_progress(line) {
                 emit(&app_for_thread, "download", percent, "");
             } else if let Some(rest) = line.strip_prefix("LTTITLE ") {
                 title = rest.trim().to_string();
                 emit(&app_for_thread, "download", 0.0, title.clone());
+            } else if let Some(rest) = line.strip_prefix("LTID ") {
+                video_id = rest.trim().to_string();
             } else if let Some(rest) = line.strip_prefix("LTFILE ") {
                 file = Some(PathBuf::from(rest.trim()));
             }
@@ -289,7 +312,9 @@ pub async fn youtube_download_audio(
             let last = stderr.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or("");
             return Err(format!("yt-dlp failed: {last}"));
         }
-        let file = file.ok_or("yt-dlp did not report the file")?;
+        let file = find_download(&out_dir, file, &video_id)
+            .ok_or_else(|| "yt-dlp did not leave the downloaded file".to_string())?;
+        let file = named_download(&out_dir, &file, &title, &video_id);
         Ok((file, title))
     })
     .await
@@ -337,12 +362,64 @@ pub async fn youtube_download_audio(
     })
 }
 
+/// The file yt-dlp left: the path it reported when it exists, else the one
+/// named after the video id (its output template), whatever the extension.
+pub(crate) fn find_download(out_dir: &Path, reported: Option<PathBuf>, video_id: &str) -> Option<PathBuf> {
+    if let Some(path) = reported.filter(|path| path.is_file()) {
+        return Some(path);
+    }
+    if video_id.is_empty() {
+        return None;
+    }
+    fs::read_dir(out_dir)
+        .ok()?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file())
+        .filter(|path| path.file_stem().and_then(|stem| stem.to_str()) == Some(video_id))
+        .find(|path| path.extension().and_then(|ext| ext.to_str()) != Some("part"))
+}
+
+/// Rename `<id>.<ext>` to «<title> [<id>].<ext>», with only characters every
+/// system accepts in a file name. Keeps the id name if the rename fails.
+pub(crate) fn named_download(out_dir: &Path, file: &Path, title: &str, video_id: &str) -> PathBuf {
+    let clean: String = title
+        .chars()
+        .map(|c| if c.is_control() || r#"<>:"/\|?*"#.contains(c) { ' ' } else { c })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let clean: String = clean.chars().take(100).collect();
+    let clean = clean.trim_end_matches(['.', ' ']).to_string();
+    if clean.is_empty() {
+        return file.to_path_buf();
+    }
+    let ext = file.extension().and_then(|ext| ext.to_str()).unwrap_or("m4a");
+    let name = if video_id.is_empty() {
+        format!("{clean}.{ext}")
+    } else {
+        format!("{clean} [{video_id}].{ext}")
+    };
+    let target = out_dir.join(name);
+    if target == file {
+        return target;
+    }
+    let _ = fs::remove_file(&target);
+    match fs::rename(file, &target) {
+        Ok(()) => target,
+        Err(_) => file.to_path_buf(),
+    }
+}
+
 /// Los bytes de un archivo descargado (para mandarlo al separador).
 #[tauri::command(async)]
 pub fn youtube_read_file(app: AppHandle, path: String) -> Result<tauri::ipc::Response, String> {
     let staging = staging_dir(&app)?;
     let path = PathBuf::from(path);
-    let canonical = path.canonicalize().map_err(|e| e.to_string())?;
+    let canonical = path
+        .canonicalize()
+        .map_err(|e| format!("the downloaded file is missing ({}): {e}", path.display()))?;
     if !canonical.starts_with(staging.canonicalize().map_err(|e| e.to_string())?) {
         return Err("only downloaded files can be read".to_string());
     }
@@ -359,7 +436,9 @@ pub fn youtube_save_to(app: AppHandle, path: String, dir: String) -> Result<Stri
 }
 
 pub(crate) fn save_to(staging: &Path, path: &Path, dir: &Path) -> Result<PathBuf, String> {
-    let canonical = path.canonicalize().map_err(|e| e.to_string())?;
+    let canonical = path
+        .canonicalize()
+        .map_err(|e| format!("the downloaded file is missing ({}): {e}", path.display()))?;
     if !canonical.starts_with(staging.canonicalize().map_err(|e| e.to_string())?) {
         return Err("only downloaded files can be saved".to_string());
     }
@@ -461,7 +540,24 @@ pub(crate) fn decode_to_wav24(src: &Path, dst: &Path) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{decode_to_wav24, is_youtube_url, parse_progress, platform_assets};
+    #[test]
+    fn a_title_windows_cannot_store_still_names_the_file() {
+        let dir = std::env::temp_dir().join(format!("lt-yt-name-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("abc123.m4a");
+        fs::write(&file, b"x").unwrap();
+        // yt-dlp reported a path with «?» where «｜» was: it does not exist.
+        let found = find_download(&dir, Some(dir.join("Way Maker ? Live.m4a")), "abc123").unwrap();
+        assert_eq!(found, file);
+        let named = named_download(&dir, &found, "Way Maker | Live: Canción", "abc123");
+        assert_eq!(named.file_name().unwrap().to_str().unwrap(), "Way Maker Live Canción [abc123].m4a");
+        assert!(named.is_file());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    use super::{decode_to_wav24, find_download, is_youtube_url, named_download, parse_progress, platform_assets};
+    use std::fs;
 
     #[test]
     fn only_youtube_links_are_accepted() {

@@ -58,8 +58,9 @@ type SongMapProps = Pick<
     /** What to draw: the blocks (inside the band's zoom layer), the buttons
      * (outside it, so they do not slide) or both. */
     part?: "all" | "blocks" | "actions";
-    /** Performance: one tap picks the section even while playing (it jumps
-     * with the configured jump mode); the Setlist keeps the double tap. */
+    /** One tap picks the section even while playing (it jumps with the
+     * configured jump mode). On by default in Setlist and Performance; false
+     * brings back the old double tap while playing. */
     singleTapJump?: boolean;
   };
 
@@ -68,8 +69,8 @@ const VAMP_MATCH_SECONDS = 0.05;
 /**
  * The song map, Playback-style: one coloured block per section of the shown
  * song, width proportional to its length, the active one with its own
- * progress. A stopped tap jumps to the section; while playing, a double tap
- * does. Tapping the pending one cancels it. While a vamp loops, its span is
+ * progress. One tap jumps to the section, stopped or playing (with the
+ * configured jump mode). Tapping the pending one cancels it. While a vamp loops, its span is
  * drawn over the waveform (a pulsing frame with the loop icon), so it is
  * obvious what repeats. The menu is the DAW's section menu.
  */
@@ -89,7 +90,7 @@ function SongMapComponent({
   showBarRuler = false,
   arrangementPicker,
   part = "all",
-  singleTapJump = false,
+  singleTapJump = true,
 }: SongMapProps) {
   const { canControl, canEdit, canUseFiles } = useNetworkPermissions();
   const { t } = useTranslation();

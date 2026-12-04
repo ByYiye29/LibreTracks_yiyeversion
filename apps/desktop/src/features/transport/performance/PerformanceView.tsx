@@ -269,6 +269,7 @@ function PerformanceViewComponent({
             onSeek={performance.onSeek}
             clickToSeek={false}
             onContextMenuAt={openWaveMenu}
+            snapSeconds={(seconds, pixelsPerSecond) => snapPerformanceSeconds(song, seconds, pixelsPerSecond)}
           />
           <SongMap
             part="blocks"
