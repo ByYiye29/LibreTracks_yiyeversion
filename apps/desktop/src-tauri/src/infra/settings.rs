@@ -420,6 +420,12 @@ pub struct AppSettings {
     /// default.
     #[serde(default)]
     pub vamp_between_songs: bool,
+    /// «Panear (ClickL - SeqR)»: el click y las guías salen por la salida 1
+    /// y la secuencia, en mono, por la 2 (interfaces de dos salidas). `Some`
+    /// mientras está encendido y guarda cómo estaba todo para volver al
+    /// apagarlo. Ver `state::click_split`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub click_split: Option<ClickSplitBackup>,
     /// Where the track and folder meters measure (`postFader`, the default and
     /// Ableton's choice; `postPan`; `preFader`). Global, not per session: it is
     /// how this user reads meters, not a property of a song. The master meter
@@ -698,6 +704,7 @@ impl Default for AppSettings {
             vamp_bars: default_vamp_bars(),
             pause_at_song_end: false,
             vamp_between_songs: false,
+            click_split: None,
             track_meter_mode: lt_audio_engine_v2::TrackMeterMode::PostFader,
             timeline_navigation_scheme: default_timeline_navigation_scheme(),
             timeline_playhead_follow_mode: default_timeline_playhead_follow_mode(),
@@ -900,6 +907,26 @@ impl AppSettings {
             *binding = binding.clone().migrated();
         }
     }
+}
+
+/// Las salidas y pistas como estaban antes de «Panear (ClickL - SeqR)».
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ClickSplitBackup {
+    pub metronome_output: String,
+    pub voice_guide_output: String,
+    pub pad_output: String,
+    #[serde(default)]
+    pub tracks: Vec<ClickSplitTrackBackup>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ClickSplitTrackBackup {
+    pub track_id: String,
+    pub audio_to: String,
+    #[serde(default)]
+    pub channel_mode: libretracks_core::ChannelMode,
 }
 
 pub struct AppSettingsStore {

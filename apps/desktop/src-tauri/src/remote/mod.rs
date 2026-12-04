@@ -332,6 +332,7 @@ async fn run_remote_command_bridge(
                 pan,
                 muted,
                 solo,
+                audio_to,
             } => session.update_track(
                 track_id,
                 None,
@@ -339,7 +340,7 @@ async fn run_remote_command_bridge(
                 *pan,
                 *muted,
                 *solo,
-                None,
+                audio_to.as_deref(),
                 &state.audio,
             ),
             RemoteCommand::UpdateRegionTranspose {
@@ -451,6 +452,31 @@ async fn run_remote_command_bridge(
                     continue;
                 }
 
+                let _ = app.emit("settings:updated", saved_settings.clone());
+                handle.publish_settings(&saved_settings);
+                session.snapshot_with_sync(&state.audio)
+            }
+            RemoteCommand::SetClickSequenceSplit { enabled } => {
+                let settings_store = app.state::<AppSettingsStore>();
+                let Ok(current) = settings_store.current() else {
+                    continue;
+                };
+                let Ok(next_settings) =
+                    session.set_click_sequence_split(*enabled, &current, &state.audio)
+                else {
+                    continue;
+                };
+                let Ok(saved_settings) =
+                    session.update_audio_settings(next_settings, &state.audio)
+                else {
+                    continue;
+                };
+                if settings_store.set(saved_settings.clone()).is_err() {
+                    continue;
+                }
+                if save_app_settings(&app, &saved_settings).is_err() {
+                    continue;
+                }
                 let _ = app.emit("settings:updated", saved_settings.clone());
                 handle.publish_settings(&saved_settings);
                 session.snapshot_with_sync(&state.audio)

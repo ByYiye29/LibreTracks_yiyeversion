@@ -72,34 +72,9 @@ export function songOverviewColumns(
   return out;
 }
 
-/** Section kinds by colour family, as the sample: intros and links teal,
- * verses yellow, pre-choruses violet, choruses orange, bridges pink. */
-const KIND_FAMILY: Partial<Record<MarkerKind, string>> = {
-  intro: "#3fb8cf",
-  interlude: "#3fb8cf",
-  turnaround: "#3fb8cf",
-  instrumental: "#3fb8cf",
-  outro: "#2f9c8f",
-  ending: "#2f9c8f",
-  verse: "#e5d64a",
-  rap: "#e5d64a",
-  pre_chorus: "#c25be0",
-  chorus: "#f0ad70",
-  post_chorus: "#f0ad70",
-  refrain: "#f0ad70",
-  tag: "#f0ad70",
-  vamp: "#f0ad70",
-  bridge: "#ee6fcb",
-  breakdown: "#ee6fcb",
-  drop: "#ee6fcb",
-  solo: "#ee6fcb",
-  acapella: "#7cc4f0",
-  exhortation: "#7cc4f0",
-};
-
+/** A section's colour: the same palette as the computer's other views. */
 export function sectionColor(marker: Pick<SectionMarkerSummary, "kind" | "color">): string {
-  if (marker.color) return marker.color;
-  return (marker.kind && KIND_FAMILY[marker.kind]) || markerColor(marker);
+  return markerColor(marker);
 }
 
 const KIND_SHORT: Partial<Record<MarkerKind, string>> = {
@@ -164,7 +139,7 @@ export function songSections(
       id: "lead-in",
       name: "",
       label: "",
-      color: "#2f6f7d",
+      color: "#4a5553",
       startSeconds: region.startSeconds,
       endSeconds: firstStart,
     });

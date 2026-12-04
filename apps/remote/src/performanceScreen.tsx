@@ -16,9 +16,7 @@ import {
   type MarkerKind,
   type SectionMarkerSummary,
   type SongRegionSummary,
-  type TrackSummary,
 } from "@libretracks/shared/models";
-import { TRACK_FADER_SCALE, gainToPosition, positionToGain } from "@libretracks/shared/faderScale";
 
 import {
   CloseIcon,
@@ -40,7 +38,6 @@ import {
 } from "./performanceIcons";
 import {
   formatClock,
-  isCueTrackName,
   songOverviewColumns,
   songSections,
   type PerformanceSection,
@@ -73,8 +70,6 @@ export type PerformanceJumpSettings = {
   setVampMode: (mode: VampMode) => void;
 };
 
-export type TrackPatch = { volume?: number; muted?: boolean; solo?: boolean };
-
 export type PerformanceActions = {
   play: () => void;
   pause: () => void;
@@ -90,11 +85,10 @@ export type PerformanceActions = {
   createSection: (kind: MarkerKind, name: string) => void;
   tempoAt: (bpm: number) => void;
   signatureAt: (signature: string) => void;
-  trackLive: (trackId: string, patch: TrackPatch) => void;
-  trackCommit: (trackId: string, patch: TrackPatch) => void;
-  masterLive: (region: SongRegionSummary, gain: number) => void;
-  masterCommit: (region: SongRegionSummary, gain: number) => void;
 };
+
+export type CueKind = "click" | "guide";
+export type PerformanceView = "performance" | "setlist";
 
 export type PerformanceScreenProps = {
   regions: readonly SongRegionSummary[];
@@ -102,8 +96,6 @@ export type PerformanceScreenProps = {
   region: SongRegionSummary | null;
   sectionMarkers: readonly SectionMarkerSummary[];
   overview: SongOverview | null;
-  /** Audio tracks with the remote's optimistic mix applied. */
-  tracks: readonly TrackSummary[];
   playing: boolean;
   /** The live playhead (seconds), read every frame. */
   readPosition: () => number;
@@ -116,15 +108,39 @@ export type PerformanceScreenProps = {
   activeTabId: string;
   onSelectTab: (tabId: string) => void;
   actions: PerformanceActions;
-  /** The rail's sheets and the click strip's settings, from the host. */
-  sheets: { guide: ReactNode; setlist: ReactNode; pads: ReactNode; clickSettings: ReactNode };
+  /** The computer's mixer (master at one end), from the host. */
+  renderMixer: (options: { masterSide: "start" | "end"; onCueSettings: (kind: CueKind) => void }) => ReactNode;
+  /** «Only this song's tracks», shown in the Setlist view's tab row. */
+  mixerFilter: ReactNode;
+  /** A song's BPM and key for its card in the Setlist view. */
+  songMeta: (region: SongRegionSummary) => { bpm: number | null; key: string | null };
+  /** Bars between two times, for the Setlist view's section headers. */
+  barsBetween?: (startSeconds: number, endSeconds: number) => number | null;
+  clickSplit: { enabled: boolean; available: boolean; set: (enabled: boolean) => void };
+  /** The rail's sheets and the click/guide strips' gear, from the host. */
+  sheets: { guide: ReactNode; setlist: ReactNode; pads: ReactNode; cueSource: (kind: CueKind) => ReactNode };
 };
 
-type SheetKey = "bpm" | "key" | "edit" | "settings" | "guide" | "setlist" | "pads" | "click";
+type SheetKey = "bpm" | "key" | "edit" | "settings" | "guide" | "setlist" | "pads" | "click" | "cueGuide";
 
-const MASTER_MAX = 2;
-const UNITY_POSITION = gainToPosition(1, TRACK_FADER_SCALE);
 const ZOOMS = [1, 2, 4, 8];
+const VIEW_STORAGE_KEY = "libretracks.remote.performanceView";
+
+function readStoredView(): PerformanceView {
+  try {
+    return window.localStorage.getItem(VIEW_STORAGE_KEY) === "setlist" ? "setlist" : "performance";
+  } catch {
+    return "performance";
+  }
+}
+
+function storeView(view: PerformanceView) {
+  try {
+    window.localStorage.setItem(VIEW_STORAGE_KEY, view);
+  } catch {
+    // Storage blocked: the choice lasts this visit only.
+  }
+}
 
 export function PerformanceScreen(props: PerformanceScreenProps) {
   const S = performanceStrings();
@@ -132,66 +148,116 @@ export function PerformanceScreen(props: PerformanceScreenProps) {
   const [sheet, setSheet] = useState<SheetKey | null>(null);
   const [showNames, setShowNames] = useState(false);
   const [zoom, setZoom] = useState(1);
+  const [view, setViewState] = useState<PerformanceView>(readStoredView);
+  const [setlistTab, setSetlistTab] = useState<"tracks" | "pads">("tracks");
   const index = region ? regions.findIndex((candidate) => candidate.id === region.id) : -1;
   const close = () => setSheet(null);
+  const setView = (next: PerformanceView) => {
+    setViewState(next);
+    storeView(next);
+  };
+  const onCueSettings = (kind: CueKind) => setSheet(kind === "click" ? "click" : "cueGuide");
+
+  const overviewBand = region ? (
+    <SongOverviewBand
+      region={region}
+      markers={props.sectionMarkers}
+      overview={props.overview}
+      readPosition={props.readPosition}
+      pendingMarkerId={props.pendingMarkerId}
+      showNames={view === "setlist" || showNames}
+      zoom={view === "setlist" ? 1 : zoom}
+      variant={view}
+      barsBetween={props.barsBetween}
+      onTapSection={actions.tapSection}
+    />
+  ) : (
+    <div className="perf-overview is-empty">{S.noSong}</div>
+  );
 
   return (
-    <section className="perf-screen" aria-label={S.label}>
+    <section className={`perf-screen is-${view}`} aria-label={S.label}>
       <TransportBar {...props} index={index} onOpen={setSheet} />
-      <div className="perf-overview-row">
-        {region ? (
-          <SongOverviewBand
-            region={region}
-            markers={props.sectionMarkers}
-            overview={props.overview}
-            readPosition={props.readPosition}
-            pendingMarkerId={props.pendingMarkerId}
-            showNames={showNames}
-            zoom={zoom}
-            onTapSection={actions.tapSection}
-          />
-        ) : (
-          <div className="perf-overview is-empty">{S.noSong}</div>
-        )}
-        <div className="perf-overview-side">
-          <button
-            type="button"
-            className={`perf-icon-button${showNames ? " is-active" : ""}`}
-            aria-pressed={showNames}
-            aria-label={S.showNames}
-            title={S.showNames}
-            onClick={() => setShowNames((value) => !value)}
-          >
-            <EyeIcon />
-          </button>
-          <button
-            type="button"
-            className="perf-icon-button"
-            aria-label={zoom >= ZOOMS[ZOOMS.length - 1] ? S.zoomOut : S.zoomIn}
-            title={zoom >= ZOOMS[ZOOMS.length - 1] ? S.zoomOut : S.zoomIn}
-            onClick={() => setZoom((value) => ZOOMS[(ZOOMS.indexOf(value) + 1) % ZOOMS.length])}
-          >
-            {zoom >= ZOOMS[ZOOMS.length - 1] ? <ZoomOutIcon /> : <ZoomInIcon />}
-          </button>
-        </div>
-      </div>
-      <div className="perf-mixer-row">
-        <Mixer {...props} onClickSettings={() => setSheet("click")} />
-        <aside className="perf-rail">
-          <button type="button" className="perf-rail-button" onClick={() => setSheet("guide")}>
-            <SparkleIcon />
-            <span>{S.guide}</span>
-          </button>
-          <button type="button" className="perf-rail-button" onClick={() => setSheet("setlist")}>
-            <SetlistIcon />
-            <span>{S.setlist}</span>
-          </button>
-          <button type="button" className="perf-rail-button" onClick={() => setSheet("pads")}>
-            <PadsIcon />
-            <span>{S.pads}</span>
-          </button>
-        </aside>
-      </div>
+      {view === "setlist" ? (
+        <>
+          <SongCards regions={regions} current={region} meta={props.songMeta} onPick={actions.goToSong} />
+          <div className="perf-overview-row is-setlist">{overviewBand}</div>
+          <div className="perf-setlist-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={setlistTab === "tracks"}
+              className={`perf-setlist-tab${setlistTab === "tracks" ? " is-active" : ""}`}
+              onClick={() => setSetlistTab("tracks")}
+            >
+              {S.tracks}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={setlistTab === "pads"}
+              className={`perf-setlist-tab${setlistTab === "pads" ? " is-active" : ""}`}
+              onClick={() => setSetlistTab("pads")}
+            >
+              {S.pads}
+            </button>
+            <span className="perf-setlist-tabs-spacer" />
+            {setlistTab === "tracks" ? props.mixerFilter : null}
+            <button type="button" className="perf-setlist-tab is-view" onClick={() => setView("performance")}>
+              {S.viewPerformance}
+            </button>
+          </div>
+          <div className="perf-setlist-body">
+            {setlistTab === "tracks"
+              ? props.renderMixer({ masterSide: "end", onCueSettings })
+              : <div className="perf-setlist-pads">{props.sheets.pads}</div>}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="perf-overview-row">
+            {overviewBand}
+            <div className="perf-overview-side">
+              <button
+                type="button"
+                className={`perf-icon-button${showNames ? " is-active" : ""}`}
+                aria-pressed={showNames}
+                aria-label={S.showNames}
+                title={S.showNames}
+                onClick={() => setShowNames((value) => !value)}
+              >
+                <EyeIcon />
+              </button>
+              <button
+                type="button"
+                className="perf-icon-button"
+                aria-label={zoom >= ZOOMS[ZOOMS.length - 1] ? S.zoomOut : S.zoomIn}
+                title={zoom >= ZOOMS[ZOOMS.length - 1] ? S.zoomOut : S.zoomIn}
+                onClick={() => setZoom((value) => ZOOMS[(ZOOMS.indexOf(value) + 1) % ZOOMS.length])}
+              >
+                {zoom >= ZOOMS[ZOOMS.length - 1] ? <ZoomOutIcon /> : <ZoomInIcon />}
+              </button>
+            </div>
+          </div>
+          <div className="perf-mixer-row">
+            <div className="perf-mixer">{props.renderMixer({ masterSide: "start", onCueSettings })}</div>
+            <aside className="perf-rail">
+              <button type="button" className="perf-rail-button" onClick={() => setSheet("guide")}>
+                <SparkleIcon />
+                <span>{S.guide}</span>
+              </button>
+              <button type="button" className="perf-rail-button" onClick={() => setSheet("setlist")}>
+                <SetlistIcon />
+                <span>{S.setlist}</span>
+              </button>
+              <button type="button" className="perf-rail-button" onClick={() => setSheet("pads")}>
+                <PadsIcon />
+                <span>{S.pads}</span>
+              </button>
+            </aside>
+          </div>
+        </>
+      )}
 
       {sheet === "bpm" && region ? (
         <Sheet title={S.bpmTitle} onClose={close}>
@@ -210,14 +276,68 @@ export function PerformanceScreen(props: PerformanceScreenProps) {
       ) : null}
       {sheet === "settings" ? (
         <Sheet title={S.settings} onClose={close}>
-          <SettingsMenu jump={props.jump} tabs={props.tabs} activeTabId={props.activeTabId} onSelectTab={(id) => { close(); props.onSelectTab(id); }} />
+          <SettingsMenu
+            jump={props.jump}
+            view={view}
+            onView={(next) => { setView(next); close(); }}
+            clickSplit={props.clickSplit}
+            tabs={props.tabs}
+            activeTabId={props.activeTabId}
+            onSelectTab={(id) => { close(); props.onSelectTab(id); }}
+          />
         </Sheet>
       ) : null}
       {sheet === "guide" ? <Sheet title={S.guide} onClose={close} wide>{props.sheets.guide}</Sheet> : null}
       {sheet === "setlist" ? <Sheet title={S.setlist} onClose={close} wide>{props.sheets.setlist}</Sheet> : null}
       {sheet === "pads" ? <Sheet title={S.pads} onClose={close} wide>{props.sheets.pads}</Sheet> : null}
-      {sheet === "click" ? <Sheet title={S.clickSettings} onClose={close} wide>{props.sheets.clickSettings}</Sheet> : null}
+      {sheet === "click" ? <Sheet title={S.cueSettings} onClose={close} wide>{props.sheets.cueSource("click")}</Sheet> : null}
+      {sheet === "cueGuide" ? <Sheet title={S.cueSettings} onClose={close} wide>{props.sheets.cueSource("guide")}</Sheet> : null}
     </section>
+  );
+}
+
+/** The Setlist view's songs as cards, as on the computer: number, name,
+ * key, BPM and length; the one on screen underlined. A tap goes to it. */
+function SongCards({
+  regions,
+  current,
+  meta,
+  onPick,
+}: {
+  regions: readonly SongRegionSummary[];
+  current: SongRegionSummary | null;
+  meta: PerformanceScreenProps["songMeta"];
+  onPick: (region: SongRegionSummary) => void;
+}) {
+  const listRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const node = listRef.current?.querySelector<HTMLElement>(".perf-song-card.is-current");
+    node?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [current?.id]);
+  return (
+    <div className="perf-song-cards" ref={listRef}>
+      {regions.map((region, index) => {
+        const { bpm, key } = meta(region);
+        const isCurrent = region.id === current?.id;
+        return (
+          <button
+            key={region.id}
+            type="button"
+            className={`perf-song-card${isCurrent ? " is-current" : ""}`}
+            aria-current={isCurrent ? "true" : undefined}
+            onClick={() => onPick(region)}
+          >
+            <span className="perf-song-card-index">{index + 1}</span>
+            <strong className="perf-song-card-name">{region.name}</strong>
+            <span className="perf-song-card-meta">
+              {key ? <b>{key}</b> : null}
+              {bpm !== null && Number.isFinite(bpm) ? <span>{formatBpmValue(bpm)} BPM</span> : null}
+              <span>{formatClock(region.endSeconds - region.startSeconds)}</span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -352,6 +472,8 @@ function SongOverviewBand({
   pendingMarkerId,
   showNames,
   zoom,
+  variant = "performance",
+  barsBetween,
   onTapSection,
 }: {
   region: SongRegionSummary;
@@ -361,11 +483,16 @@ function SongOverviewBand({
   pendingMarkerId: string | null;
   showNames: boolean;
   zoom: number;
+  /** «setlist»: the computer's Setlist strip, a coloured header per section
+   * (name and bars) over the waveform. */
+  variant?: PerformanceView;
+  barsBetween?: (startSeconds: number, endSeconds: number) => number | null;
   onTapSection: (section: PerformanceSection) => void;
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const playheadRef = useRef<HTMLDivElement | null>(null);
+  const elapsedRef = useRef<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(0);
   const sections = useMemo(() => songSections(region, markers), [region, markers]);
   const duration = Math.max(0.001, region.endSeconds - region.startSeconds);
@@ -406,15 +533,16 @@ function SongOverviewBand({
     context.clearRect(0, 0, width, height);
     const toX = (seconds: number) => ((seconds - viewStart) / span) * width;
     const firstColumn = Math.round(((viewStart - region.startSeconds) / duration) * columns.length);
-    const middle = height * 0.56;
-    const reach = height * 0.4;
+    const header = variant === "setlist" ? Math.min(30, height * 0.3) : 0;
+    const middle = header + (height - header) * 0.54;
+    const reach = (height - header) * 0.42;
     for (const section of sections) {
       const x0 = Math.max(0, toX(section.startSeconds));
       const x1 = Math.min(width, toX(section.endSeconds));
       if (x1 <= x0) continue;
-      context.fillStyle = withAlpha(section.color, 0.22);
-      context.fillRect(x0, 0, x1 - x0, height);
-      context.fillStyle = section.color;
+      context.fillStyle = withAlpha(section.color, 0.2);
+      context.fillRect(x0, header, x1 - x0, height - header);
+      context.fillStyle = variant === "setlist" ? "rgba(186, 202, 197, 0.78)" : withAlpha(section.color, 0.92);
       for (let x = Math.floor(x0); x < x1; x += 1) {
         const level = columns[firstColumn + x] ?? 0;
         const half = Math.max(0.5, level * reach);
@@ -422,11 +550,11 @@ function SongOverviewBand({
       }
       // A dark seam between sections.
       if (x0 > 0) {
-        context.fillStyle = "rgba(6, 9, 16, 0.85)";
-        context.fillRect(Math.round(x0), 0, 1.5, height);
+        context.fillStyle = withAlpha(section.color, 0.95);
+        context.fillRect(Math.round(x0), 0, 2, height);
       }
     }
-  }, [sections, columns, width, viewStart, span, duration, region.startSeconds]);
+  }, [sections, columns, width, viewStart, span, duration, region.startSeconds, variant]);
 
   // The red playhead, outside React; zoomed, the page turns with it.
   useEffect(() => {
@@ -446,6 +574,11 @@ function SongOverviewBand({
         node.style.left = `${Math.max(0, Math.min(1, fraction)) * 100}%`;
         node.style.visibility = fraction < -0.001 || fraction > 1.001 ? "hidden" : "visible";
       }
+      const elapsed = elapsedRef.current;
+      if (elapsed) {
+        const fraction = (Math.min(region.endSeconds, Math.max(region.startSeconds, position)) - viewStart) / span;
+        elapsed.style.width = `${Math.max(0, Math.min(1, fraction)) * 100}%`;
+      }
       frame = window.requestAnimationFrame(tick);
     };
     frame = window.requestAnimationFrame(tick);
@@ -457,8 +590,9 @@ function SongOverviewBand({
   }, [zoom, region.startSeconds]);
 
   return (
-    <div className="perf-overview" ref={hostRef}>
+    <div className={`perf-overview is-${variant}`} ref={hostRef}>
       <canvas ref={canvasRef} className="perf-overview-canvas" aria-hidden="true" />
+      <div className="perf-elapsed" ref={elapsedRef} aria-hidden="true" />
       {sections
         .filter((section) => section.endSeconds > viewStart && section.startSeconds < viewEnd)
         .map((section) => {
@@ -466,16 +600,23 @@ function SongOverviewBand({
           const right = Math.min(1, (section.endSeconds - viewStart) / span);
           const style: CSSProperties = { left: `${left * 100}%`, width: `${(right - left) * 100}%` };
           const pending = section.id === pendingMarkerId;
+          const sectionStyle = { ...style, "--section-color": section.color } as CSSProperties;
+          const bars = variant === "setlist" && barsBetween ? barsBetween(section.startSeconds, section.endSeconds) : null;
           return (
             <button
               key={section.id}
               type="button"
               className={`perf-section${pending ? " is-pending" : ""}`}
-              style={style}
+              style={sectionStyle}
               aria-label={section.name || section.label || "·"}
               onClick={() => onTapSection(section)}
             >
-              {section.label ? (
+              {variant === "setlist" ? (
+                <span className="perf-section-head">
+                  <b>{section.name || section.label}</b>
+                  {bars ? <small>{bars} {performanceStrings().barsShort}</small> : null}
+                </span>
+              ) : section.label ? (
                 <span className="perf-section-chip">{showNames && section.name ? section.name : section.label}</span>
               ) : null}
             </button>
@@ -495,185 +636,6 @@ function withAlpha(color: string, alpha: number): string {
     return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${alpha})`;
   }
   return color;
-}
-
-/** The song's master (white) and a strip per track: name, a tall fader in the
- * track's family colour (red for click and cues), M and S. */
-function Mixer({
-  region,
-  tracks,
-  actions,
-  onClickSettings,
-}: PerformanceScreenProps & { onClickSettings: () => void }) {
-  const S = performanceStrings();
-  const masterGain = region?.master?.gain ?? 1;
-  return (
-    <div className="perf-mixer">
-      <div className="perf-strip is-master">
-        <span className="perf-strip-name">{S.master}</span>
-        <Fader
-          position={Math.min(1, Math.max(0, masterGain / MASTER_MAX))}
-          unity={0.5}
-          tone="master"
-          label={S.master}
-          disabled={!region}
-          onChange={(position, final) => {
-            if (!region) return;
-            const gain = snapMaster(position * MASTER_MAX);
-            if (final) actions.masterCommit(region, gain);
-            else actions.masterLive(region, gain);
-          }}
-        />
-      </div>
-      <div className="perf-strips">
-        {tracks.map((track, index) => (
-          <div className="perf-strip" key={track.id}>
-            <div className="perf-strip-head">
-              <span className="perf-strip-name" title={track.name}>{track.name.toUpperCase()}</span>
-              {index === 0 ? (
-                <button type="button" className="perf-strip-gear" aria-label={S.clickSettings} onClick={onClickSettings}>
-                  <GearIcon size={20} />
-                </button>
-              ) : null}
-            </div>
-            <Fader
-              position={gainToPosition(track.volume, TRACK_FADER_SCALE)}
-              unity={UNITY_POSITION}
-              tone={isCueTrackName(track.name) ? "cue" : "music"}
-              label={track.name}
-              dimmed={track.muted}
-              onChange={(position, final) => {
-                const volume = positionToGain(position, TRACK_FADER_SCALE);
-                if (final) actions.trackCommit(track.id, { volume });
-                else actions.trackLive(track.id, { volume });
-              }}
-            />
-            <div className="perf-strip-buttons">
-              <button
-                type="button"
-                className={`perf-ms${track.muted ? " is-mute" : ""}`}
-                aria-pressed={track.muted}
-                onClick={() => actions.trackCommit(track.id, { muted: !track.muted })}
-              >
-                {S.mute}
-              </button>
-              <button
-                type="button"
-                className={`perf-ms${track.solo ? " is-solo" : ""}`}
-                aria-pressed={track.solo}
-                onClick={() => actions.trackCommit(track.id, { solo: !track.solo })}
-              >
-                {S.solo}
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function snapMaster(gain: number): number {
-  return Math.abs(gain - 1) < MASTER_MAX * 0.03 ? 1 : Math.max(0, Math.min(MASTER_MAX, gain));
-}
-
-/** A tall block fader: the fill is the level. Dragging moves it by how far
- * the finger travels (a touch does not jump it); a double tap goes to 0 dB. */
-function Fader({
-  position,
-  unity,
-  tone,
-  label,
-  dimmed = false,
-  disabled = false,
-  onChange,
-}: {
-  position: number;
-  unity: number;
-  tone: "master" | "cue" | "music";
-  label: string;
-  dimmed?: boolean;
-  disabled?: boolean;
-  onChange: (position: number, final: boolean) => void;
-}) {
-  const [draft, setDraft] = useState<number | null>(null);
-  const drag = useRef<{ pointerId: number; startY: number; startPosition: number; height: number; moved: boolean } | null>(null);
-  const lastTap = useRef(0);
-  const shown = draft ?? position;
-
-  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (disabled) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = {
-      pointerId: event.pointerId,
-      startY: event.clientY,
-      startPosition: position,
-      height: Math.max(1, event.currentTarget.clientHeight),
-      moved: false,
-    };
-  };
-  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const current = drag.current;
-    if (!current || current.pointerId !== event.pointerId) return;
-    const delta = (current.startY - event.clientY) / current.height;
-    if (!current.moved && Math.abs(event.clientY - current.startY) < 3) return;
-    current.moved = true;
-    const next = clamp01(current.startPosition + delta);
-    setDraft(next);
-    onChange(next, false);
-  };
-  const finish = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const current = drag.current;
-    if (!current || current.pointerId !== event.pointerId) return;
-    drag.current = null;
-    if (current.moved) {
-      const next = clamp01(current.startPosition + (current.startY - event.clientY) / current.height);
-      setDraft(null);
-      onChange(next, true);
-      return;
-    }
-    const now = performance.now();
-    if (now - lastTap.current < 320) {
-      onChange(unity, true);
-      lastTap.current = 0;
-    } else {
-      lastTap.current = now;
-    }
-  };
-
-  return (
-    <div className={`perf-fader is-${tone}${dimmed ? " is-dimmed" : ""}${disabled ? " is-disabled" : ""}`}>
-      <span className="perf-fader-meter" aria-hidden="true" />
-      <div
-        className="perf-fader-track"
-        role="slider"
-        aria-label={label}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(shown * 100)}
-        aria-disabled={disabled}
-        tabIndex={disabled ? -1 : 0}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={finish}
-        onPointerCancel={finish}
-        onKeyDown={(event) => {
-          if (disabled) return;
-          const step = event.key === "ArrowUp" ? 0.02 : event.key === "ArrowDown" ? -0.02 : 0;
-          if (step) {
-            event.preventDefault();
-            onChange(clamp01(position + step), true);
-          }
-        }}
-      >
-        <span className="perf-fader-fill" style={{ height: `${shown * 100}%` }} />
-      </div>
-    </div>
-  );
-}
-
-function clamp01(value: number): number {
-  return Math.max(0, Math.min(1, value));
 }
 
 function Sheet({ title, onClose, wide = false, children }: { title: string; onClose: () => void; wide?: boolean; children: ReactNode }) {
@@ -706,6 +668,19 @@ function BpmEditor({ bpm, onApply }: { bpm: number | null; onApply: (bpm: number
   const value = Number(draft.replace(",", "."));
   const valid = Number.isFinite(value) && value >= 20 && value <= 400;
   const step = (delta: number) => setDraft(formatBpmValue(Math.max(20, Math.min(400, (valid ? value : 120) + delta))));
+  const taps = useRef<number[]>([]);
+  const [tapCount, setTapCount] = useState(0);
+  const tap = () => {
+    const now = performance.now();
+    const previous = taps.current;
+    // A pause of two seconds starts a new count.
+    const kept = previous.length && now - previous[previous.length - 1] > 2000 ? [] : previous;
+    const next = [...kept, now].slice(-8);
+    taps.current = next;
+    setTapCount(next.length);
+    const bpmFromTaps = tapTempoBpm(next);
+    if (bpmFromTaps !== null) setDraft(formatBpmValue(bpmFromTaps));
+  };
   return (
     <div className="perf-bpm-editor">
       <div className="perf-stepper">
@@ -719,12 +694,31 @@ function BpmEditor({ bpm, onApply }: { bpm: number | null; onApply: (bpm: number
         />
         <button type="button" className="perf-tbutton is-square" onClick={() => step(1)}>+</button>
       </div>
+      <button
+        type="button"
+        className={`perf-tap${tapCount > 0 ? " is-counting" : ""}`}
+        onPointerDown={(event) => { event.preventDefault(); tap(); }}
+        onKeyDown={(event) => { if (event.key === " " || event.key === "Enter") { event.preventDefault(); tap(); } }}
+      >
+        <strong>{S.tap}</strong>
+        <small>{tapCount > 1 ? `${tapCount}×` : S.tapHint}</small>
+      </button>
       <p className="perf-hint">{S.bpmHint}</p>
       <button type="button" className="perf-primary" disabled={!valid} onClick={() => onApply(value)}>
         {S.apply}
       </button>
     </div>
   );
+}
+
+/** BPM from tap times (ms): the mean gap of the taps, one decimal. Null
+ * until there are two taps. */
+export function tapTempoBpm(times: readonly number[]): number | null {
+  if (times.length < 2) return null;
+  const span = times[times.length - 1] - times[0];
+  if (span <= 0) return null;
+  const bpm = (60000 * (times.length - 1)) / span;
+  return Math.round(Math.max(20, Math.min(400, bpm)) * 10) / 10;
 }
 
 function KeyEditor({ region, onTranspose }: { region: SongRegionSummary; onTranspose: (semitones: number) => void }) {
@@ -809,11 +803,17 @@ function EditMenu({ actions, bpm, onDone }: { actions: PerformanceActions; bpm: 
 
 function SettingsMenu({
   jump,
+  view,
+  onView,
+  clickSplit,
   tabs,
   activeTabId,
   onSelectTab,
 }: {
   jump: PerformanceJumpSettings;
+  view: PerformanceView;
+  onView: (view: PerformanceView) => void;
+  clickSplit: PerformanceScreenProps["clickSplit"];
   tabs: ReadonlyArray<{ id: string; name: string }>;
   activeTabId: string;
   onSelectTab: (id: string) => void;
@@ -839,6 +839,22 @@ function SettingsMenu({
   );
   return (
     <div className="perf-menu">
+      {group<PerformanceView>(S.view, [["performance", S.viewPerformance], ["setlist", S.viewSetlist]], view, onView)}
+      <div className="perf-menu-group">
+        <p className="perf-menu-title">{S.clickSplit}</p>
+        <div className="perf-chip-grid">
+          <button
+            type="button"
+            className={`perf-chip-button${clickSplit.enabled ? " is-active" : ""}`}
+            aria-pressed={clickSplit.enabled}
+            disabled={!clickSplit.available}
+            onClick={() => clickSplit.set(!clickSplit.enabled)}
+          >
+            {clickSplit.enabled ? S.on : S.off}
+          </button>
+        </div>
+        <p className="perf-hint is-left">{S.clickSplitHint}</p>
+      </div>
       {group<JumpMode>(
         S.markerJump,
         [["next_section", S.nextSection], ["next_cue", S.nextCue], ["immediate", S.immediate], ["next_marker", S.nextMarker], ["after_bars", S.afterBars]],

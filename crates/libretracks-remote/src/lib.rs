@@ -113,6 +113,9 @@ pub enum RemoteCommand {
         pan: Option<f64>,
         muted: Option<bool>,
         solo: Option<bool>,
+        /// Salida de la pista («master», «ext:0», «ext:0-1»…). Ausente = igual.
+        #[serde(default)]
+        audio_to: Option<String>,
     },
     /// Arrastre del EQ en el remote (plan track-eq-2, E7): solo motor, sin
     /// modelo ni deshacer. `eq: null` lo quita.
@@ -183,6 +186,11 @@ pub enum RemoteCommand {
     },
     UpdateSettings {
         settings: Value,
+    },
+    /// «Panear (ClickL - SeqR)»: click y guías por la salida 1, la secuencia
+    /// en mono por la 2.
+    SetClickSequenceSplit {
+        enabled: bool,
     },
     /// Pad changes use a dedicated path so selecting a key also asks the audio
     /// engine to load that key's clip, rather than merely persisting settings.
@@ -881,6 +889,14 @@ mod tests {
                 assert_eq!(settings["metronomeEnabled"], serde_json::json!(true));
             }
             other => panic!("expected updateSettings, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn parses_click_sequence_split() {
+        match parse(r#"{"cmd":"setClickSequenceSplit","enabled":true}"#) {
+            RemoteCommand::SetClickSequenceSplit { enabled } => assert!(enabled),
+            other => panic!("expected setClickSequenceSplit, got {other:?}"),
         }
     }
 

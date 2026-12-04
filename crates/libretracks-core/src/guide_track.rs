@@ -50,6 +50,18 @@ pub fn name_says_guide(name: &str) -> bool {
     guide
 }
 
+/// Si el nombre dice «click» o «metrónomo».
+pub fn name_says_click(name: &str) -> bool {
+    words(name).any(|word| CLICK_WORDS.contains(&word.as_str()) || word.starts_with("metronom"))
+}
+
+/// Si la pista es de la banda y no del público: el click o la guía (por
+/// nombre o porque el usuario la marcó). Al separar click y secuencia en dos
+/// salidas estas van por el lado del click.
+pub fn is_click_or_guide_track(track: &Track) -> bool {
+    track.kind == TrackKind::Audio && (is_guide_track(track) || name_says_click(&track.name))
+}
+
 /// Si la pista es la guía de la secuencia: lo que el usuario eligió o, si no
 /// eligió nada, lo que dice su nombre. Solo una pista de audio puede serlo.
 pub fn is_guide_track(track: &Track) -> bool {
@@ -80,6 +92,16 @@ pub fn region_has_guide_track(song: &Song, region: &SongRegion) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn click_names_are_detected() {
+        for name in ["Click", "CLIC", "Metrónomo", "click + guía", "Metronome L"] {
+            assert!(name_says_click(name), "{name}");
+        }
+        for name in ["Guía", "Bajo", "Clicker"] {
+            assert!(!name_says_click(name), "{name}");
+        }
+    }
 
     #[test]
     fn guide_names_are_detected_in_spanish_and_english() {

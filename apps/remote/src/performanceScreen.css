@@ -3,15 +3,18 @@
    en horizontal (la muestra) y que en una tableta se vea igual. */
 
 .perf-screen {
-  --perf-bg: #0a0d16;
-  --perf-dark: #1b1f2a;
-  --perf-slate: #2e3749;
-  --perf-slate-hover: #38435a;
-  --perf-text: #ffffff;
-  --perf-muted: #9aa3b5;
-  --perf-cyan: #00d1ff;
-  --perf-red: #ff4566;
-  --perf-playhead: #e5293b;
+  /* La paleta de LibreTracks (styles.css :root): fondo carbón, paneles
+     grafito, acento turquesa y el rojo de la línea de reproducción. */
+  --perf-bg: var(--bg, #131313);
+  --perf-dark: var(--bg-soft, #1c1b1b);
+  --perf-slate: var(--panel-2, #2a2a2a);
+  --perf-slate-hover: #343434;
+  --perf-text: var(--text, #e5e2e1);
+  --perf-muted: var(--muted, #bacac5);
+  --perf-cyan: var(--accent, #57f1db);
+  --perf-red: #ff5d6c;
+  --perf-playhead: #ff5d6c;
+  --perf-outline: var(--outline, rgb(133 148 144 / 0.28));
   --perf-gap: clamp(6px, 1.1vw, 12px);
   --perf-radius: clamp(7px, 1vw, 12px);
   --perf-control-h: clamp(40px, 11dvh, 64px);
@@ -27,7 +30,10 @@
     max(16px, env(safe-area-inset-right), 6vw)
     max(8px, env(safe-area-inset-bottom))
     max(16px, env(safe-area-inset-left), 6vw);
-  background: var(--perf-bg);
+  background:
+    radial-gradient(circle at top left, rgb(87 241 219 / 0.06), transparent 32%),
+    radial-gradient(circle at bottom right, rgb(255 226 171 / 0.04), transparent 28%),
+    var(--perf-bg);
   color: var(--perf-text);
   font-family: inherit;
   overflow: hidden;
@@ -70,9 +76,9 @@
   justify-content: center;
   min-width: 0;
   padding: 0;
-  border: 0;
+  border: 1px solid var(--perf-outline);
   border-radius: var(--perf-radius);
-  background: var(--perf-slate);
+  background: linear-gradient(180deg, #2c2c2c, #222121);
   color: var(--perf-text);
   font-size: clamp(14px, 2.3dvh + 0.4vw, 22px);
   font-weight: 500;
@@ -98,8 +104,9 @@
 }
 
 .perf-tbutton.is-play {
-  background: #ffffff;
-  color: var(--perf-bg);
+  border-color: transparent;
+  background: var(--perf-cyan);
+  color: #003731;
 }
 
 .perf-tbutton.is-square {
@@ -107,8 +114,9 @@
 }
 
 .perf-tbutton.is-active {
+  border-color: transparent;
   background: var(--perf-cyan);
-  color: var(--perf-bg);
+  color: #003731;
 }
 
 .perf-tbutton.is-readout {
@@ -134,8 +142,9 @@
   align-items: stretch;
   gap: clamp(10px, 1.6vw, 18px);
   height: clamp(64px, 22dvh, 240px);
-  /* El aire de la muestra entre el transporte y la canción. */
-  margin-top: clamp(10px, 13dvh, 150px);
+  /* El aire de la muestra entre el transporte y la canción (menos que antes:
+     las tiras del mezclador necesitan alto). */
+  margin-top: clamp(8px, 4dvh, 48px);
 }
 
 .perf-overview {
@@ -143,8 +152,9 @@
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
+  border: 1px solid var(--perf-outline);
   border-radius: var(--perf-radius);
-  background: #0f141f;
+  background: #0e0e0e;
 }
 
 .perf-overview.is-empty {
@@ -178,9 +188,9 @@
   max-width: calc(100% - 6px);
   padding: 0.18em 0.42em;
   overflow: hidden;
-  border-radius: 6px;
-  background: #0a0e17;
-  color: var(--perf-cyan);
+  border-radius: 4px;
+  background: var(--section-color, var(--perf-cyan));
+  color: #101010;
   font-size: clamp(11px, 2.6dvh, 18px);
   font-weight: 700;
   line-height: 1.15;
@@ -194,8 +204,19 @@
 }
 
 @keyframes perf-pending {
-  from { box-shadow: inset 0 0 0 2px rgb(0 209 255 / 0.95); }
-  to { box-shadow: inset 0 0 0 2px rgb(0 209 255 / 0.25); }
+  from { box-shadow: inset 0 0 0 2px rgb(87 241 219 / 0.95); }
+  to { box-shadow: inset 0 0 0 2px rgb(87 241 219 / 0.25); }
+}
+
+/* Lo ya tocado, más oscuro, como en la computadora. */
+.perf-elapsed {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  background: rgb(0 0 0 / 0.32);
+  pointer-events: none;
 }
 
 .perf-playhead {
@@ -203,9 +224,11 @@
   top: 0;
   bottom: 0;
   left: 0;
+  z-index: 2;
   width: 3px;
   margin-left: -1px;
   background: var(--perf-playhead);
+  box-shadow: 0 0 6px rgb(255 93 108 / 0.55);
   pointer-events: none;
 }
 
@@ -258,152 +281,8 @@
 .perf-mixer {
   flex: 1 1 auto;
   min-width: 0;
-  display: flex;
-  gap: clamp(10px, 2.4vw, 32px);
-}
-
-.perf-strips {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  gap: clamp(8px, 1.4vw, 18px);
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-  overscroll-behavior-x: contain;
-}
-
-.perf-strips::-webkit-scrollbar {
-  display: none;
-}
-
-.perf-strip {
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: clamp(4px, 1.4dvh, 10px);
-  width: clamp(56px, 7.4vw, 96px);
-  min-height: 0;
-}
-
-.perf-strip.is-master {
-  width: clamp(48px, 5.6vw, 76px);
-}
-
-.perf-strip-head {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-height: clamp(18px, 6dvh, 34px);
-}
-
-.perf-strip-name {
-  min-width: 0;
-  overflow: hidden;
-  font-size: clamp(11px, 2.5dvh, 17px);
-  font-weight: 700;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.perf-strip.is-master .perf-strip-name {
-  font-weight: 500;
-  min-height: clamp(18px, 6dvh, 34px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.perf-strip-gear {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: clamp(24px, 3.6vw, 40px);
-  height: clamp(24px, 3.6vw, 40px);
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: var(--perf-slate);
-  cursor: pointer;
-}
-
-.perf-fader {
-  --fader-color: var(--perf-cyan);
-  flex: 1 1 auto;
   min-height: 0;
   display: flex;
-  gap: clamp(4px, 0.8vw, 10px);
-}
-
-.perf-fader.is-cue {
-  --fader-color: var(--perf-red);
-}
-
-.perf-fader.is-master {
-  --fader-color: #ffffff;
-}
-
-.perf-fader.is-dimmed {
-  opacity: 0.4;
-}
-
-.perf-fader.is-disabled {
-  opacity: 0.35;
-}
-
-.perf-fader-meter {
-  flex: 0 0 auto;
-  width: clamp(4px, 0.6vw, 7px);
-  border-radius: 3px;
-  background: #1a1f2b;
-}
-
-.perf-fader-track {
-  position: relative;
-  flex: 1 1 auto;
-  overflow: hidden;
-  border-radius: clamp(5px, 0.8vw, 9px);
-  background: color-mix(in srgb, var(--fader-color) 14%, transparent);
-  touch-action: none;
-  cursor: ns-resize;
-}
-
-.perf-fader-fill {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  border-radius: inherit;
-  background: var(--fader-color);
-}
-
-.perf-strip-buttons {
-  display: flex;
-  gap: clamp(4px, 0.8vw, 10px);
-  padding-left: clamp(8px, 1.4vw, 17px);
-}
-
-.perf-ms {
-  flex: 1 1 0;
-  height: clamp(22px, 6.2dvh, 40px);
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: #3a4256;
-  font-size: clamp(11px, 2.4dvh, 16px);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.perf-ms.is-mute {
-  background: #f5b335;
-  color: var(--perf-bg);
-}
-
-.perf-ms.is-solo {
-  background: #39d98a;
-  color: var(--perf-bg);
 }
 
 /* ── Guía / Setlist / Pads ─────────────────────────────────── */
@@ -424,9 +303,9 @@
   justify-content: center;
   gap: clamp(2px, 1dvh, 8px);
   padding: 4px;
-  border: 0;
+  border: 1px solid var(--perf-outline);
   border-radius: var(--perf-radius);
-  background: var(--perf-dark);
+  background: linear-gradient(180deg, #232222, #1a1919);
   font-size: clamp(11px, 2.5dvh, 17px);
   cursor: pointer;
 }
@@ -455,8 +334,9 @@
   width: min(420px, 100%);
   max-height: 100%;
   overflow: hidden;
-  border-radius: 14px;
-  background: #151a26;
+  border: 1px solid var(--perf-outline);
+  border-radius: 12px;
+  background: var(--panel, #201f1f);
   box-shadow: 0 18px 48px rgb(0 0 0 / 0.5);
 }
 
@@ -496,7 +376,7 @@
   width: 120px;
   border: 0;
   border-radius: 10px;
-  background: #0c1019;
+  background: #0e0e0e;
   color: var(--perf-text);
   font: inherit;
   font-size: 24px;
@@ -525,7 +405,7 @@
 
 .perf-primary {
   background: var(--perf-cyan);
-  color: var(--perf-bg);
+  color: #003731;
 }
 
 .perf-secondary {
@@ -544,7 +424,7 @@
   justify-content: center;
   min-width: 110px;
   border-radius: 10px;
-  background: #0c1019;
+  background: #0e0e0e;
 }
 
 .perf-key-current small,
@@ -574,11 +454,11 @@
 
 .perf-key.is-active {
   background: var(--perf-cyan);
-  color: var(--perf-bg);
+  color: #003731;
 }
 
 .perf-key.is-active small {
-  color: var(--perf-bg);
+  color: #003731;
 }
 
 .perf-menu-title {
@@ -611,8 +491,483 @@
 
 .perf-chip-button.is-active {
   background: var(--perf-cyan);
-  color: var(--perf-bg);
+  color: #003731;
   font-weight: 600;
+}
+
+.perf-chip-button:disabled {
+  opacity: 0.45;
+}
+
+.perf-hint.is-left {
+  text-align: left;
+}
+
+/* Tap tempo: un botón grande para tocar al ritmo. */
+.perf-tap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 64px;
+  margin-top: 12px;
+  border: 1px solid rgb(87 241 219 / 0.4);
+  border-radius: 10px;
+  background: rgb(87 241 219 / 0.1);
+  color: var(--perf-cyan);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.perf-tap strong {
+  font-size: 20px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.perf-tap small {
+  color: var(--perf-muted);
+  font-size: 12px;
+}
+
+.perf-tap:active {
+  background: rgb(87 241 219 / 0.28);
+}
+
+/* ── Mezclador tipo consola (DeskMixer en App.tsx) ─────────── */
+.desk-mixer {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  gap: 8px;
+}
+
+.desk-mixer-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #3a3a3a transparent;
+  -webkit-overflow-scrolling: touch;
+}
+
+.desk-strip {
+  --strip-color: var(--perf-cyan);
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(3px, 0.9dvh, 8px);
+  box-sizing: border-box;
+  width: clamp(104px, 13vw, 140px);
+  min-height: 0;
+  padding: clamp(4px, 1dvh, 8px) 7px clamp(4px, 1dvh, 8px) 10px;
+  border: 1px solid rgb(255 255 255 / 0.05);
+  border-left: 4px solid var(--strip-color);
+  border-radius: 6px;
+  background: linear-gradient(180deg, #1b1c1c, #141515);
+  color: var(--perf-text);
+}
+
+.desk-strip.is-master {
+  --strip-color: var(--perf-cyan);
+  width: clamp(80px, 9vw, 110px);
+  border-left-width: 4px;
+}
+
+.desk-strip.is-disabled {
+  opacity: 0.5;
+}
+
+.desk-strip-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: clamp(18px, 5dvh, 30px);
+}
+
+.desk-strip-fold,
+.desk-strip-gear {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: clamp(18px, 5dvh, 26px);
+  height: clamp(18px, 5dvh, 26px);
+  padding: 0;
+  border: 1px solid rgb(87 241 219 / 0.45);
+  border-radius: 4px;
+  background: rgb(87 241 219 / 0.08);
+  color: var(--perf-cyan);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.desk-strip-fold span {
+  display: inline-block;
+  transition: transform 120ms ease;
+}
+
+.desk-strip-fold.is-open span {
+  transform: rotate(90deg);
+}
+
+.desk-strip-gear {
+  margin-left: auto;
+  border-color: rgb(255 93 108 / 0.5);
+  background: rgb(255 93 108 / 0.12);
+  color: #ffb3b9;
+}
+
+.desk-strip-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.desk-strip-title strong {
+  overflow: hidden;
+  font-size: clamp(11px, 2.4dvh, 14px);
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.desk-strip-title small {
+  overflow: hidden;
+  color: var(--perf-muted);
+  font-size: clamp(9px, 1.9dvh, 11px);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.desk-strip.is-folder .desk-strip-title small {
+  color: var(--perf-cyan);
+}
+
+.desk-strip.is-master .desk-strip-title small {
+  color: var(--perf-text);
+  font-size: clamp(11px, 2.4dvh, 14px);
+  font-variant-numeric: tabular-nums;
+}
+
+.desk-strip-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  gap: 6px;
+}
+
+.desk-strip-buttons {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(3px, 0.8dvh, 6px);
+  width: clamp(30px, 4.4vw, 42px);
+  min-height: 0;
+}
+
+.desk-strip-buttons button {
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: 44px;
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  border-radius: 4px;
+  background: #111212;
+  color: var(--perf-muted);
+  font-size: clamp(10px, 2.3dvh, 14px);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.desk-strip-buttons button.is-active.is-mute {
+  border-color: transparent;
+  background: #e5484d;
+  color: #2a0507;
+}
+
+.desk-strip-buttons button.is-active.is-solo {
+  border-color: transparent;
+  background: var(--warm, #ffe2ab);
+  color: #402d00;
+}
+
+.desk-strip-buttons button.is-active.is-transpose,
+.desk-strip-buttons button.is-eq.is-active {
+  border-color: transparent;
+  background: var(--perf-cyan);
+  color: #003731;
+}
+
+.desk-strip-fader {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.desk-strip-fader .volume-fader-stack {
+  --cap-h: clamp(16px, 4.6dvh, 24px);
+  flex: 1 1 auto;
+  min-width: 24px;
+  max-width: 46px;
+}
+
+.desk-strip-fader .volume-fader {
+  width: 100%;
+  /* El dedo que se desliza de lado mueve el mezclador, no el fader. */
+  touch-action: pan-x;
+}
+
+.desk-strip-meters {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 2px;
+  padding-block: calc(var(--cap-h, 20px) / 2);
+}
+
+.desk-strip-meters .mixer-meter {
+  width: 5px;
+  border-radius: 1px;
+  background: #0b0b0b;
+}
+
+.desk-strip-meters .mixer-meter-clip {
+  border-radius: 1px 1px 0 0;
+}
+
+.desk-strip-pan {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.desk-strip-pan-scale {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--perf-muted);
+  font-size: clamp(9px, 1.9dvh, 11px);
+  font-weight: 700;
+}
+
+.desk-strip-pan-scale button {
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.desk-strip-pan input {
+  width: 100%;
+  margin: 0;
+  touch-action: pan-x pan-y;
+}
+
+.desk-strip-output {
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: clamp(20px, 5.4dvh, 30px);
+  padding: 0 6px;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 4px;
+  background: #121313;
+  color: var(--perf-text);
+  font: inherit;
+  font-size: clamp(10px, 2.2dvh, 13px);
+}
+
+.desk-strip.is-muted .desk-strip-fader {
+  opacity: 0.55;
+}
+
+/* ── Vista Setlist del remote ──────────────────────────────── */
+.perf-song-cards {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 8px;
+  margin-top: clamp(6px, 2dvh, 16px);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+.perf-song-cards::-webkit-scrollbar {
+  display: none;
+}
+
+.perf-song-card {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 2px;
+  width: clamp(130px, 19vw, 220px);
+  min-height: clamp(48px, 14dvh, 96px);
+  padding: 6px 10px 7px;
+  border: 1px solid var(--perf-outline);
+  border-bottom: 3px solid transparent;
+  border-radius: 6px;
+  background:
+    linear-gradient(160deg, rgb(87 241 219 / 0.08), transparent 55%),
+    linear-gradient(180deg, #242323, #1a1919);
+  color: var(--perf-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.perf-song-card.is-current {
+  border-color: rgb(87 241 219 / 0.45);
+  border-bottom-color: var(--perf-cyan);
+  background:
+    linear-gradient(160deg, rgb(87 241 219 / 0.16), transparent 60%),
+    linear-gradient(180deg, #262626, #1b1b1b);
+}
+
+.perf-song-card-index {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  min-width: 16px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgb(0 0 0 / 0.6);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.perf-song-card-name {
+  overflow: hidden;
+  font-size: clamp(12px, 2.8dvh, 17px);
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.perf-song-card-meta {
+  display: flex;
+  gap: 8px;
+  color: var(--perf-muted);
+  font-size: clamp(10px, 2.2dvh, 13px);
+  font-variant-numeric: tabular-nums;
+}
+
+.perf-song-card-meta b {
+  color: var(--perf-cyan);
+}
+
+.perf-overview-row.is-setlist {
+  height: clamp(64px, 20dvh, 190px);
+  margin-top: clamp(6px, 2dvh, 16px);
+}
+
+.perf-overview.is-setlist .perf-section {
+  border-left: 2px solid var(--section-color);
+}
+
+.perf-section-head {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  height: min(30px, 30%);
+  padding: 0 6px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--section-color, #57f1db) 52%, #131313);
+  color: #ffffff;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.perf-section-head b {
+  align-self: center;
+  overflow: hidden;
+  font-size: clamp(11px, 2.6dvh, 16px);
+  text-overflow: ellipsis;
+}
+
+.perf-section-head small {
+  align-self: center;
+  flex: 0 0 auto;
+  color: rgb(255 255 255 / 0.7);
+  font-size: clamp(9px, 2dvh, 12px);
+}
+
+.perf-setlist-tabs {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: clamp(6px, 2dvh, 14px);
+}
+
+.perf-setlist-tabs-spacer {
+  flex: 1 1 auto;
+}
+
+.perf-setlist-tab {
+  min-height: clamp(28px, 7dvh, 38px);
+  padding: 0 clamp(10px, 2vw, 18px);
+  border: 1px solid var(--perf-outline);
+  border-radius: 5px;
+  background: #1b1b1b;
+  color: var(--perf-muted);
+  font-size: clamp(12px, 2.6dvh, 16px);
+  cursor: pointer;
+}
+
+.perf-setlist-tab.is-active {
+  border-color: rgb(87 241 219 / 0.6);
+  background: rgb(87 241 219 / 0.08);
+  color: var(--perf-text);
+}
+
+.perf-setlist-tab.is-view {
+  color: var(--perf-cyan);
+}
+
+.perf-setlist-tabs .mixer-filter-toggle {
+  min-height: clamp(28px, 7dvh, 38px);
+}
+
+.perf-setlist-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  margin-top: clamp(4px, 1.4dvh, 10px);
+}
+
+.perf-setlist-pads {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.cue-source-panel .perf-chip-grid {
+  margin-bottom: 12px;
 }
 
 /* En vertical: el transporte en dos filas, la canción y el mezclador debajo
@@ -659,4 +1014,44 @@
     width: auto;
     height: clamp(52px, 9dvh, 90px);
   }
+}
+
+/* En un teléfono acostado la vista Setlist no cabe entera: se desliza en
+   vertical y el mezclador conserva un alto con el que se puede tocar. */
+.perf-screen.is-setlist {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.perf-screen.is-setlist .perf-transport {
+  flex: 0 0 auto;
+}
+
+.perf-screen.is-setlist .perf-setlist-body {
+  flex: 1 0 auto;
+  min-height: max(250px, 58dvh);
+}
+
+.perf-screen.is-setlist .perf-song-card {
+  min-height: clamp(42px, 12dvh, 96px);
+}
+
+.perf-song-card-index {
+  position: static;
+  align-self: flex-start;
+}
+
+.perf-setlist-tabs .mixer-filter-widget {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.perf-setlist-tabs .mixer-filter-toggle {
+  max-width: 100%;
+  padding: 0 12px;
+  overflow: hidden;
+  border-radius: 5px;
+  font-size: clamp(9px, 2dvh, 12px);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }

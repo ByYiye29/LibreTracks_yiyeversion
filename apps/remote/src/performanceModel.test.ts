@@ -1,3 +1,4 @@
+import { tapTempoBpm } from "./performanceScreen";
 import { describe, expect, it } from "vitest";
 import type { SectionMarkerSummary } from "@libretracks/shared/models";
 import {
@@ -45,5 +46,15 @@ describe("performanceModel", () => {
     expect(isCueTrackName("Click")).toBe(true);
     expect(isCueTrackName("Bass")).toBe(false);
     expect(formatClock(125.7)).toBe("02:05");
+  });
+});
+
+
+describe("tap tempo", () => {
+  it("needs two taps and averages the gaps", () => {
+    expect(tapTempoBpm([0])).toBeNull();
+    expect(tapTempoBpm([0, 500])).toBe(120);
+    expect(tapTempoBpm([0, 500, 1000, 1500])).toBe(120);
+    expect(tapTempoBpm([0, 600, 1200])).toBe(100);
   });
 });

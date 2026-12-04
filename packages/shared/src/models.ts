@@ -1827,6 +1827,8 @@ export type AppSettings = {
   enabledOutputChannels: number[];
   locale: string | null;
   metronomeEnabled: boolean;
+  /** «Panear (ClickL - SeqR)»: present while it is on (what to restore). */
+  clickSplit?: unknown | null;
   metronomeVolume: number;
   metronomeOutput: string;
   metronomeAccentEnabled: boolean;

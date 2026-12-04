@@ -11,6 +11,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
+  type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
@@ -34,6 +35,7 @@ import {
   type TrackEq,
   type TrackSummary,
   type TransportSnapshot,
+  getMusicalPositionForSong,
 } from "@libretracks/shared/models";
 import {
   BASE_PIXELS_PER_SECOND,
@@ -98,11 +100,9 @@ import {
   PerformanceScreen,
   type PerformanceActions,
   type PerformanceJumpSettings,
-  type TrackPatch,
 } from "./performanceScreen";
 import {
   decodeSongOverview,
-  mixerTracks,
   type PerformanceSection,
   type SongOverview,
   type SongOverviewPayload,
@@ -2883,7 +2883,7 @@ function MarkerGrid() {
   );
 }
 
-function MeterBar({ trackId }: { trackId: string }) {
+function MeterBar({ trackId, channel }: { trackId: string; channel?: "left" | "right" }) {
   const fillRef = useRef<HTMLDivElement | null>(null);
   const clipRef = useRef<HTMLDivElement | null>(null);
   const peakRef = useRef<HTMLDivElement | null>(null);
@@ -2955,7 +2955,12 @@ function MeterBar({ trackId }: { trackId: string }) {
     const unsubscribe = useRemoteSyncStore.subscribe(
       (state) => state.meters[trackId],
       (meter) => {
-        const rawPeak = Math.max(meter?.leftPeak ?? 0, meter?.rightPeak ?? 0);
+        const rawPeak =
+          channel === "left"
+            ? (meter?.leftPeak ?? 0)
+            : channel === "right"
+              ? (meter?.rightPeak ?? 0)
+              : Math.max(meter?.leftPeak ?? 0, meter?.rightPeak ?? 0);
         targetDb = peakToMeterDb(rawPeak);
         if (rawPeak >= METER_CLIP_THRESHOLD) {
           clipHoldUntil = performance.now() + METER_CLIP_HOLD_MS;
@@ -2971,7 +2976,12 @@ function MeterBar({ trackId }: { trackId: string }) {
     );
 
     const initialMeter = useRemoteSyncStore.getState().meters[trackId];
-    const initialPeak = Math.max(initialMeter?.leftPeak ?? 0, initialMeter?.rightPeak ?? 0);
+    const initialPeak =
+      channel === "left"
+        ? (initialMeter?.leftPeak ?? 0)
+        : channel === "right"
+          ? (initialMeter?.rightPeak ?? 0)
+          : Math.max(initialMeter?.leftPeak ?? 0, initialMeter?.rightPeak ?? 0);
     currentDb = peakToMeterDb(initialPeak);
     targetDb = currentDb;
     peakHoldDb = currentDb;
@@ -2987,7 +2997,7 @@ function MeterBar({ trackId }: { trackId: string }) {
         window.cancelAnimationFrame(frameId);
       }
     };
-  }, [trackId]);
+  }, [trackId, channel]);
 
   return (
     <div className="mixer-meter">
@@ -3002,12 +3012,19 @@ function MixerStrip({
   track,
   palette,
   inheritsParentPalette,
+  layout = "classic",
+  desk,
 }: {
   track: TrackSummary;
   palette: FolderPalette | null;
   inheritsParentPalette: boolean;
+  /** «desk»: the computer's strip (M/S/T/EQ beside the fader, stereo meter,
+   * pan and output below), as the Setlist and Performance views show it. */
+  layout?: "classic" | "desk";
+  desk?: DeskStripExtras;
 }) {
   const optimisticTrack = useOptimisticStore((state) => state.tracks[track.id]);
+  const mixerSettings = useRemoteSyncStore((state) => state.settings);
   const effectiveTrack = resolveEffectiveTrack(track, optimisticTrack);
   const [draftPan, setDraftPan] = useState(effectiveTrack.pan);
   const [draftVolume, setDraftVolume] = useState(effectiveTrack.volume);
@@ -3155,6 +3172,142 @@ function MixerStrip({
     commitDraftVolume(position);
   };
   const volumePosition = gainToPosition(draftVolume, TRACK_FADER_SCALE);
+
+  if (layout === "desk") {
+    const outputs = mixerSettings ? remoteOutputOptions(mixerSettings, true) : [{ value: "master", label: STRINGS.outputMaster }];
+    const route = track.audioTo || "master";
+    if (!outputs.some((option) => option.value === route)) {
+      outputs.push({ value: route, label: route === "inherit" ? (desk?.inheritLabel ?? route) : route });
+    }
+    const isFolder = track.kind === "folder";
+    return (
+      <article
+        className={`desk-strip${isFolder ? " is-folder" : ""}${effectiveTrack.muted ? " is-muted" : ""}`}
+        style={{ "--strip-color": desk?.color ?? palette?.accent ?? "var(--accent)" } as CSSProperties}
+      >
+        <header className="desk-strip-head">
+          {isFolder ? (
+            <button
+              type="button"
+              className={`desk-strip-fold${desk?.collapsed ? "" : " is-open"}`}
+              aria-expanded={!desk?.collapsed}
+              aria-label={track.name}
+              onClick={desk?.onToggleCollapse}
+            >
+              <span aria-hidden="true">›</span>
+            </button>
+          ) : null}
+          <span className="desk-strip-title">
+            <strong title={track.name}>{track.name}</strong>
+            {desk?.subtitle ? <small>{desk.subtitle}</small> : null}
+          </span>
+          {desk?.headerAction}
+        </header>
+        <div className="desk-strip-body">
+          <div className="desk-strip-buttons">
+            <button
+              type="button"
+              className={effectiveTrack.muted ? "is-active is-mute" : ""}
+              aria-pressed={effectiveTrack.muted}
+              onClick={() => commitTrackUpdate({ muted: !effectiveTrack.muted })}
+            >
+              M
+            </button>
+            <button
+              type="button"
+              className={effectiveTrack.solo ? "is-active is-solo" : ""}
+              aria-pressed={effectiveTrack.solo}
+              onClick={() => commitTrackUpdate({ solo: !effectiveTrack.solo })}
+            >
+              S
+            </button>
+            <button
+              type="button"
+              aria-label={`${STRINGS.transposeTrack} ${
+                effectiveTrack.transposeEnabled ? STRINGS.transposeOn : STRINGS.transposeOff
+              }`}
+              className={effectiveTrack.transposeEnabled ? "is-active is-transpose" : ""}
+              onClick={toggleTranspose}
+            >
+              T
+            </button>
+            <RemoteEqButton track={track} language={LANGUAGE} />
+          </div>
+          <div className="desk-strip-fader">
+            <div className="volume-fader-stack" style={{ "--p": volumePosition } as CSSProperties}>
+              <div className="volume-fader-visual" aria-hidden="true">
+                <div className="volume-fader-cap" />
+              </div>
+              <input
+                className="volume-fader"
+                type="range"
+                min={0}
+                max={1}
+                step={0.001}
+                value={volumePosition}
+                aria-label={`${track.name} ${formatRemoteVolume(draftVolume)}`}
+                onChange={handleVolumeChange}
+                onDoubleClick={resetVolumeToUnity}
+                onPointerDown={() => {
+                  volumeInteractionRef.current = true;
+                  lastNativeVolumeRef.current = null;
+                }}
+                onPointerUp={(event) => commitVolumeDrag(Number(event.currentTarget.value))}
+                onPointerCancel={(event) => commitVolumeDrag(Number(event.currentTarget.value))}
+                onLostPointerCapture={(event) => commitVolumeDrag(Number(event.currentTarget.value))}
+              />
+            </div>
+            <div className="desk-strip-meters" aria-hidden="true">
+              <MeterBar trackId={track.id} channel="left" />
+              <MeterBar trackId={track.id} channel="right" />
+            </div>
+          </div>
+        </div>
+        <div className="desk-strip-pan">
+          <div className="desk-strip-pan-scale" aria-hidden="true">
+            <span>L</span>
+            <button type="button" onClick={() => commitTrackUpdate({ pan: 0 })} aria-label={STRINGS.center}>
+              C
+            </button>
+            <span>R</span>
+          </div>
+          <input
+            className="lt-fader is-pan"
+            type="range"
+            min={-1}
+            max={1}
+            step={0.01}
+            value={draftPan}
+            aria-label={`Pan ${formatRemotePan(draftPan)}`}
+            onChange={(event) => updateDraftPan(Number(event.currentTarget.value))}
+            onInput={(event) => updateDraftPan(Number(event.currentTarget.value))}
+            onPointerDown={() => {
+              panInteractionRef.current = true;
+            }}
+            onPointerUp={(event) => commitDraftPan(Number(event.currentTarget.value))}
+            onPointerCancel={(event) => commitDraftPan(Number(event.currentTarget.value))}
+            onLostPointerCapture={(event) => commitDraftPan(Number(event.currentTarget.value))}
+            onDoubleClick={() => commitTrackUpdate({ pan: 0 })}
+          />
+        </div>
+        <select
+          className="desk-strip-output"
+          value={route}
+          aria-label={STRINGS.routing}
+          onChange={(event) => {
+            const audioTo = event.currentTarget.value;
+            sendCommand({ cmd: "updateTrack", trackId: track.id, audioTo });
+          }}
+        >
+          {outputs.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </article>
+    );
+  }
 
   return (
     <article
@@ -3558,6 +3711,217 @@ function MixerView() {
       </div>
       <MixerFadersWidget />
     </section>
+  );
+}
+
+type DeskStripExtras = {
+  /** The strip's left bar: the track's (or its folder's) colour. */
+  color?: string;
+  subtitle?: string;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
+  headerAction?: ReactNode;
+  inheritLabel?: string;
+};
+
+/** Click and guide stems by name, as the computer tells them apart. */
+const CLICK_TRACK_NAME = /\b(click|clic|clik|metr[oó]nom[oa]?|metronome)\b/i;
+const GUIDE_TRACK_NAME = /\b(gu[ií]as?|guides?|cues?)\b/i;
+
+function cueKindOfTrack(name: string): "click" | "guide" | null {
+  const normalized = name.normalize("NFC");
+  if (CLICK_TRACK_NAME.test(normalized)) return "click";
+  if (GUIDE_TRACK_NAME.test(normalized)) return "guide";
+  return null;
+}
+
+const CLICK_RED = "#ff5d6c";
+
+/**
+ * The computer's mixer, strip for strip: the song's tracks (and folders,
+ * foldable) in a row that scrolls sideways, with the song's master at one end.
+ * Used by the remote's Setlist and Performance views.
+ */
+function DeskMixer({
+  masterSide,
+  onCueSettings,
+}: {
+  masterSide: "start" | "end";
+  onCueSettings?: (kind: "click" | "guide") => void;
+}) {
+  const { folderPaletteMap, visibleTracks, activeRegion } = useMixerWidgetModel();
+  const songView = useRemoteSyncStore((state) => state.songView);
+  const selectedRegionId = useRemoteUiStore((state) => state.selectedRegionId);
+  const region =
+    activeRegion ??
+    songView?.regions.find((candidate) => candidate.id === selectedRegionId) ??
+    songView?.regions[0] ??
+    null;
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+  const trackById = useMemo(() => new Map(visibleTracks.map((track) => [track.id, track])), [visibleTracks]);
+  const hiddenUnder = useCallback(
+    (track: TrackSummary) => {
+      let parentId = track.parentTrackId ?? null;
+      for (let depth = 0; parentId && depth < 16; depth += 1) {
+        if (collapsed.has(parentId)) return true;
+        parentId = trackById.get(parentId)?.parentTrackId ?? null;
+      }
+      return false;
+    },
+    [collapsed, trackById],
+  );
+  const strips = visibleTracks.filter((track) => track.kind === "folder" || track.kind === "audio").filter((track) => !hiddenUnder(track));
+  const childCount = (folderId: string) => visibleTracks.filter((track) => track.parentTrackId === folderId).length;
+  const master = <DeskMasterStrip region={region} />;
+
+  return (
+    <div className={`desk-mixer is-master-${masterSide}`}>
+      {masterSide === "start" ? master : null}
+      <div className="desk-mixer-scroll">
+        {strips.map((track) => {
+          const directPalette = paletteFromTrackColor(track.color);
+          const inheritedPalette = directPalette ? null : (folderPaletteMap.get(track.id) ?? null);
+          const palette = directPalette ?? inheritedPalette;
+          const cueKind = track.kind === "audio" ? cueKindOfTrack(track.name) : null;
+          const isCollapsed = collapsed.has(track.id);
+          const hidden = track.kind === "folder" && isCollapsed ? childCount(track.id) : 0;
+          const parentName = track.parentTrackId ? trackById.get(track.parentTrackId)?.name : undefined;
+          return (
+            <MixerStrip
+              key={track.id}
+              track={track}
+              palette={palette}
+              inheritsParentPalette={inheritedPalette !== null}
+              layout="desk"
+              desk={{
+                color: track.color ?? palette?.accent ?? (cueKind ? CLICK_RED : undefined),
+                subtitle: hidden > 0 ? `${hidden} ${hidden === 1 ? STRINGS.hiddenTrack : STRINGS.hiddenTracks}` : parentName,
+                collapsed: isCollapsed,
+                onToggleCollapse: () =>
+                  setCollapsed((current) => {
+                    const next = new Set(current);
+                    if (next.has(track.id)) next.delete(track.id);
+                    else next.add(track.id);
+                    return next;
+                  }),
+                inheritLabel: STRINGS.outputInherit,
+                headerAction:
+                  cueKind && onCueSettings ? (
+                    <button
+                      type="button"
+                      className="desk-strip-gear"
+                      aria-label={cueKind === "click" ? STRINGS.cueSourceClick : STRINGS.cueSourceGuide}
+                      onClick={() => onCueSettings(cueKind)}
+                    >
+                      <span aria-hidden="true">⚙</span>
+                    </button>
+                  ) : null,
+              }}
+            />
+          );
+        })}
+      </div>
+      {masterSide === "end" ? master : null}
+    </div>
+  );
+}
+
+/** The song's master as a desk strip: name, dB and the white-capped fader. */
+function DeskMasterStrip({ region }: { region: SongRegionSummary | null }) {
+  const regionGain = region?.master?.gain ?? MASTER_SNAP_TARGET;
+  const [draftGain, setDraftGain] = useState(regionGain);
+  const interactionRef = useRef(false);
+  useEffect(() => {
+    if (!interactionRef.current) setDraftGain(regionGain);
+  }, [regionGain]);
+  const send = (value: number, final: boolean) => {
+    if (!region) return;
+    const gain = snapMasterGain(value);
+    interactionRef.current = !final;
+    setDraftGain(gain);
+    sendCommand({
+      cmd: final ? "updateRegionMasterGain" : "updateRegionMasterGainLive",
+      regionId: region.id,
+      masterGain: gain,
+    });
+  };
+  const db = draftGain > 0 ? 20 * Math.log10(draftGain) : Number.NEGATIVE_INFINITY;
+  const position = Math.max(0, Math.min(1, (draftGain - MASTER_GAIN_MIN) / (MASTER_GAIN_MAX - MASTER_GAIN_MIN)));
+  return (
+    <article className={`desk-strip is-master${region ? "" : " is-disabled"}`}>
+      <header className="desk-strip-head">
+        <span className="desk-strip-title">
+          <strong>{STRINGS.outputMaster}</strong>
+          <small>{Number.isFinite(db) ? `${db.toFixed(1)} dB` : "-∞ dB"}</small>
+        </span>
+      </header>
+      <div className="desk-strip-body">
+        <div className="desk-strip-fader">
+          <div className="volume-fader-stack" style={{ "--p": position } as CSSProperties}>
+            <div className="volume-fader-visual" aria-hidden="true">
+              <div className="volume-fader-cap" />
+            </div>
+            <input
+              className="volume-fader"
+              type="range"
+              min={MASTER_GAIN_MIN}
+              max={MASTER_GAIN_MAX}
+              step={0.01}
+              value={draftGain}
+              disabled={!region}
+              aria-label={STRINGS.songMaster}
+              onChange={(event) => send(Number(event.currentTarget.value), false)}
+              onDoubleClick={() => send(MASTER_SNAP_TARGET, true)}
+              onPointerDown={() => {
+                interactionRef.current = true;
+              }}
+              onPointerUp={(event) => send(Number(event.currentTarget.value), true)}
+              onPointerCancel={(event) => send(Number(event.currentTarget.value), true)}
+              onLostPointerCapture={(event) => send(Number(event.currentTarget.value), true)}
+            />
+          </div>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+/**
+ * The gear on the click and guide strips: LibreTracks' own click (or voice
+ * guide) or the stem the user brought. Native turns the built-in one on and
+ * mutes the stems; «mine» does the opposite. Below, that sound's settings.
+ */
+function CueSourcePanel({ kind }: { kind: "click" | "guide" }) {
+  const settings = useRemoteSyncStore((state) => state.settings);
+  const tracks = useRemoteSyncStore((state) => state.songView?.tracks ?? EMPTY_TRACKS);
+  if (!settings) return <div className="song-widget-empty">{STRINGS.settingsLoading}</div>;
+  const native = kind === "click" ? settings.metronomeEnabled : settings.voiceGuideEnabled;
+  const stems = tracks.filter((track) => track.kind === "audio" && cueKindOfTrack(track.name) === kind);
+  const choose = (useNative: boolean) => {
+    sendSettingsUpdate(
+      kind === "click"
+        ? { ...settings, metronomeEnabled: useNative }
+        : { ...settings, voiceGuideEnabled: useNative },
+    );
+    for (const track of stems) {
+      useOptimisticStore.getState().setTrackState(track.id, { muted: useNative });
+      sendCommand({ cmd: "updateTrack", trackId: track.id, muted: useNative });
+    }
+  };
+  return (
+    <div className="cue-source-panel">
+      <p className="perf-menu-title">{kind === "click" ? STRINGS.cueSourceClick : STRINGS.cueSourceGuide}</p>
+      <div className="perf-chip-grid">
+        <button type="button" className={`perf-chip-button${native ? " is-active" : ""}`} aria-pressed={native} onClick={() => choose(true)}>
+          {STRINGS.cueSourceNative}
+        </button>
+        <button type="button" className={`perf-chip-button${!native ? " is-active" : ""}`} aria-pressed={!native} onClick={() => choose(false)}>
+          {STRINGS.cueSourceMine}
+          {stems.length ? ` (${stems.map((track) => track.name).join(", ")})` : ""}
+        </button>
+      </div>
+      <PerformanceSettingsWidget mode={kind === "click" ? "metronome" : "guide"} />
+    </div>
   );
 }
 
@@ -4288,7 +4652,7 @@ function PerformanceScreenHost({
   const songView = useRemoteSyncStore((state) => state.songView);
   const snapshot = useRemoteSyncStore((state) => state.snapshot);
   const overview = useRemoteSyncStore((state) => state.songOverview);
-  const optimisticTracks = useOptimisticStore((state) => state.tracks);
+  const settings = useRemoteSyncStore((state) => state.settings);
   const optimisticPending = useOptimisticStore((state) => state.pendingJumpTargetId);
   const activeRegionId = useActiveRegionId();
   const selectedRegionId = useRemoteUiStore((state) => state.selectedRegionId);
@@ -4300,16 +4664,6 @@ function PerformanceScreenHost({
     regions[0] ??
     null;
   const playing = snapshot?.playbackState === "playing";
-
-  // The song's tracks (in a setlist, only the ones this song uses).
-  const tracks = useMemo(() => {
-    const all = mixerTracks(songView?.tracks ?? []).map((track) =>
-      resolveEffectiveTrack(track, optimisticTracks[track.id]),
-    );
-    if (!songView || !region) return all;
-    const ids = computeActiveSongTrackIds(songView, (region.startSeconds + region.endSeconds) / 2);
-    return ids && ids.size > 0 ? all.filter((track) => ids.has(track.id)) : all;
-  }, [songView, region, optimisticTracks]);
 
   const readPosition = useCallback(
     () => resolveLivePosition(useRemoteSyncStore.getState().visualAnchor),
@@ -4325,11 +4679,6 @@ function PerformanceScreenHost({
     setSongTrigger: jumpStore.setSongTrigger,
     setSongTransition: jumpStore.setSongTransition,
     setVampMode: jumpStore.setVampMode,
-  };
-
-  const mixUpdate = (trackId: string, patch: TrackPatch, live: boolean) => {
-    useOptimisticStore.getState().setTrackState(trackId, patch);
-    sendCommand({ cmd: live ? "updateTrackMixLive" : "updateTrack", trackId, ...patch });
   };
 
   const actions: PerformanceActions = {
@@ -4384,12 +4733,13 @@ function PerformanceScreenHost({
     tempoAt: (bpm) => sendCommand({ cmd: "setClickTempoAt", startSeconds: readPosition(), bpm }),
     signatureAt: (signature) =>
       sendCommand({ cmd: "upsertTimeSignatureMarker", startSeconds: readPosition(), signature }),
-    trackLive: (trackId, patch) => mixUpdate(trackId, patch, true),
-    trackCommit: (trackId, patch) => mixUpdate(trackId, patch, false),
-    masterLive: (target, gain) =>
-      sendCommand({ cmd: "updateRegionMasterGainLive", regionId: target.id, masterGain: gain }),
-    masterCommit: (target, gain) =>
-      sendCommand({ cmd: "updateRegionMasterGain", regionId: target.id, masterGain: gain }),
+  };
+
+  const barsBetween = (startSeconds: number, endSeconds: number) => {
+    if (!songView) return null;
+    const start = getMusicalPositionForSong(songView, startSeconds + 1e-4);
+    const end = getMusicalPositionForSong(songView, Math.max(startSeconds, endSeconds - 1e-4));
+    return Math.max(1, end.barNumber - start.barNumber + 1);
   };
 
   return (
@@ -4398,7 +4748,6 @@ function PerformanceScreenHost({
       region={region}
       sectionMarkers={songView?.sectionMarkers ?? []}
       overview={overview}
-      tracks={tracks}
       playing={playing}
       readPosition={readPosition}
       bpm={region && songView ? bpmForRegion(songView, region) : null}
@@ -4410,11 +4759,20 @@ function PerformanceScreenHost({
       activeTabId={activeTabId}
       onSelectTab={onSelectTab}
       actions={actions}
+      renderMixer={({ masterSide, onCueSettings }) => <DeskMixer masterSide={masterSide} onCueSettings={onCueSettings} />}
+      mixerFilter={<MixerSongFilterWidget />}
+      songMeta={(target) => ({ bpm: songView ? bpmForRegion(songView, target) : null, key: keyForRegion(target) })}
+      barsBetween={barsBetween}
+      clickSplit={{
+        enabled: Boolean(settings?.clickSplit),
+        available: Boolean(settings),
+        set: (enabled) => sendCommand({ cmd: "setClickSequenceSplit", enabled }),
+      }}
       sheets={{
         guide: <PerformanceSettingsWidget mode="guide" />,
         setlist: <SetlistWidget />,
         pads: <PadsWidget />,
-        clickSettings: <PerformanceSettingsWidget mode="metronome" />,
+        cueSource: (kind) => <CueSourcePanel kind={kind} />,
       }}
     />
   );
