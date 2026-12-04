@@ -8,6 +8,10 @@ name: iOS Smoke (unsigned IPA)
 env:
   BUNGEE_VERSION: v2.4.24
   FFMPEG_VERSION: 7.1.1
+  # Optional: a Google «TVs y dispositivos» OAuth client shared by every
+  # platform (device-code sign-in). Empty = the user types their own in the app.
+  LIBRETRACKS_GOOGLE_DEVICE_CLIENT_ID: ${{ secrets.GOOGLE_DEVICE_CLIENT_ID }}
+  LIBRETRACKS_GOOGLE_DEVICE_CLIENT_SECRET: ${{ secrets.GOOGLE_DEVICE_CLIENT_SECRET }}
 
 on:
   workflow_dispatch:

@@ -8,6 +8,7 @@
     "cancel_app_close",
     "clear_diagnostics_log",
     "clear_pad_key",
+    "cloud_cancel_sign_in",
     "cloud_cancel_transfer",
     "cloud_connect",
     "cloud_delete",

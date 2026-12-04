@@ -424,6 +424,7 @@ pub fn run() {
             commands::cloud::cloud_upload,
             commands::cloud::cloud_download,
             commands::cloud::cloud_cancel_transfer,
+            commands::cloud::cloud_cancel_sign_in,
             commands::cloud::cloud_delete,
             commands::separator::separator_download_package,
             commands::separator::separator_save_ai_voice_cue,

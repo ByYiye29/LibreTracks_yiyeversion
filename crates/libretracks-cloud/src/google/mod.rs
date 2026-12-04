@@ -11,6 +11,7 @@
 //! tier and brings all of that back.
 
 pub mod client_config;
+pub mod device;
 pub mod drive;
 pub mod oauth;
 

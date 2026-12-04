@@ -39,6 +39,10 @@ env:
   # revocation. Empty on fork pull requests, where secrets are unavailable, and
   # the build then reports cloud sign-in as not configured instead of failing.
   LIBRETRACKS_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+  # Optional: a Google «TVs y dispositivos» OAuth client shared by every
+  # platform (device-code sign-in). Empty = the user types their own in the app.
+  LIBRETRACKS_GOOGLE_DEVICE_CLIENT_ID: ${{ secrets.GOOGLE_DEVICE_CLIENT_ID }}
+  LIBRETRACKS_GOOGLE_DEVICE_CLIENT_SECRET: ${{ secrets.GOOGLE_DEVICE_CLIENT_SECRET }}
   # Optional overrides of the OneDrive and Dropbox client ids, read by
   # option_env! in crates/libretracks-cloud on every platform. The registered
   # ids already live in the source (they are public, PKCE public clients); an

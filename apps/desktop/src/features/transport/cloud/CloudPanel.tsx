@@ -96,6 +96,10 @@ function AccountRow({
               {t("transport.cloud.disconnect", { defaultValue: "Desconectar" })}
             </button>
           </>
+        ) : !status.configured ? (
+          <span className="lt-cloud-account-state">
+            {t("transport.cloud.setUpBelow", { defaultValue: "Configúralo abajo ↓" })}
+          </span>
         ) : status.provider === "google-drive" ? (
           // Google's branding rules ask for its own sign-in button shape.
           <button
@@ -176,7 +180,8 @@ export function CloudPanel() {
   // be two places to clear.
   const [filters, setFilters] = useState(NO_FILTERS);
 
-  const configured = statuses?.filter((status) => status.configured) ?? [];
+  const configured =
+    statuses?.filter((status) => status.configured || status.provider === "google-drive") ?? [];
   const active = statusOf(statuses, provider);
   const connected = active?.connected ?? false;
   const firstConnected = configured.find((status) => status.connected)?.provider;

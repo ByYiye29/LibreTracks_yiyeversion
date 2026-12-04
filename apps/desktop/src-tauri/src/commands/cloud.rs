@@ -289,6 +289,19 @@ const GOOGLE_CLIENT_FILE: &str = "google-oauth-client.json";
 struct StoredGoogleClient {
     client_id: String,
     client_secret: String,
+    /// `device` («TVs y dispositivos», works on every platform) or `desktop`
+    /// («App de escritorio», loopback). Files saved before this existed were
+    /// desktop clients.
+    #[serde(default)]
+    kind: Option<String>,
+}
+
+fn own_client_kind(kind: Option<&str>) -> libretracks_cloud::google::client_config::OwnClientKind {
+    use libretracks_cloud::google::client_config::OwnClientKind;
+    match kind {
+        Some("device") => OwnClientKind::Device,
+        _ => OwnClientKind::Desktop,
+    }
 }
 
 fn google_client_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -308,9 +321,11 @@ pub fn load_google_client(app: &AppHandle) {
         return;
     };
     if let Ok(stored) = serde_json::from_str::<StoredGoogleClient>(&raw) {
-        libretracks_cloud::google::client_config::set_desktop_client(Some((
+        let kind = own_client_kind(stored.kind.as_deref());
+        libretracks_cloud::google::client_config::set_own_client(Some((
             stored.client_id,
             stored.client_secret,
+            kind,
         )));
     }
 }
@@ -320,15 +335,32 @@ pub fn load_google_client(app: &AppHandle) {
 pub struct GoogleClientInfo {
     /// The user's own client id, when one is saved.
     custom_client_id: Option<String>,
+    /// `device` or `desktop`, when a client of the user's own is saved.
+    custom_client_kind: Option<String>,
     /// Whether Google Drive can sign in at all (own client or the build's).
     configured: bool,
+    /// Whether sign-in shows a code to approve at google.com/device.
+    device_flow: bool,
+    /// Whether this is a phone or tablet build (only device clients work).
+    mobile: bool,
 }
 
 #[tauri::command]
 pub async fn cloud_google_client_get() -> Result<GoogleClientInfo, String> {
+    use libretracks_cloud::google::client_config::{self, OwnClientKind};
+    let own = client_config::own_client_info();
     Ok(GoogleClientInfo {
-        custom_client_id: libretracks_cloud::google::client_config::desktop_client_override(),
+        custom_client_id: own.as_ref().map(|(id, _)| id.clone()),
+        custom_client_kind: own.map(|(_, kind)| {
+            match kind {
+                OwnClientKind::Device => "device",
+                OwnClientKind::Desktop => "desktop",
+            }
+            .to_string()
+        }),
         configured: CloudProvider::GoogleDrive.is_configured(),
+        device_flow: client_config::uses_device_flow(),
+        mobile: cfg!(any(target_os = "android", target_os = "ios")),
     })
 }
 
@@ -341,13 +373,19 @@ pub async fn cloud_google_client_set(
     app: AppHandle,
     client_id: String,
     client_secret: String,
+    kind: Option<String>,
 ) -> Result<GoogleClientInfo, String> {
+    let kind = if cfg!(any(target_os = "android", target_os = "ios")) {
+        "device".to_string()
+    } else {
+        kind.unwrap_or_else(|| "device".to_string())
+    };
     let client_id = client_id.trim().to_string();
     let client_secret = client_secret.trim().to_string();
     let path = google_client_path(&app)?;
     if client_id.is_empty() || client_secret.is_empty() {
         let _ = std::fs::remove_file(&path);
-        libretracks_cloud::google::client_config::set_desktop_client(None);
+        libretracks_cloud::google::client_config::set_own_client(None);
     } else {
         if !client_id.ends_with(".apps.googleusercontent.com") {
             return Err(
@@ -360,15 +398,17 @@ pub async fn cloud_google_client_set(
         let stored = StoredGoogleClient {
             client_id: client_id.clone(),
             client_secret: client_secret.clone(),
+            kind: Some(kind.clone()),
         };
         std::fs::write(
             &path,
             serde_json::to_string_pretty(&stored).map_err(|e| e.to_string())?,
         )
         .map_err(|e| format!("could not save the Google client: {e}"))?;
-        libretracks_cloud::google::client_config::set_desktop_client(Some((
+        libretracks_cloud::google::client_config::set_own_client(Some((
             client_id,
             client_secret,
+            own_client_kind(Some(&kind)),
         )));
     }
     let provider = CloudProvider::GoogleDrive;
@@ -377,6 +417,59 @@ pub async fn cloud_google_client_set(
         let _ = manager.disconnect();
     }
     cloud_google_client_get().await
+}
+
+/// Shown while a device sign-in waits: the code to type and where.
+const DEVICE_CODE_EVENT: &str = "cloud:device-code";
+
+/// Set by «Cancelar» while a device sign-in is waiting.
+static DEVICE_SIGN_IN_CANCELLED: AtomicBool = AtomicBool::new(false);
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DeviceCodePayload {
+    user_code: String,
+    verification_url: String,
+}
+
+/// Whether this sign-in goes through the on-screen code instead of a redirect.
+fn wants_device_flow(provider: CloudProvider) -> bool {
+    provider == CloudProvider::GoogleDrive
+        && libretracks_cloud::google::client_config::uses_device_flow()
+}
+
+/// Google sign-in with a code approved at google.com/device. Same on every
+/// platform, so a project exported on the computer opens on the phone.
+async fn connect_with_device_code(app: &AppHandle, provider: CloudProvider) -> Result<(), String> {
+    use libretracks_cloud::google::device;
+    use tauri_plugin_opener::OpenerExt;
+
+    DEVICE_SIGN_IN_CANCELLED.store(false, Ordering::Release);
+    let code = device::start().await.map_err(describe)?;
+    let _ = app.emit(
+        DEVICE_CODE_EVENT,
+        Some(DeviceCodePayload {
+            user_code: code.user_code.clone(),
+            verification_url: code.verification_url.clone(),
+        }),
+    );
+    let _ = app.opener().open_url(code.verification_url.clone(), None::<&str>);
+    let result = device::wait_for_approval(&code, || {
+        DEVICE_SIGN_IN_CANCELLED.load(Ordering::Acquire)
+    })
+    .await;
+    let _ = app.emit(DEVICE_CODE_EVENT, None::<DeviceCodePayload>);
+    let token = result.map_err(describe)?;
+    token_manager(app, provider)?
+        .adopt(&token)
+        .map_err(describe)
+}
+
+/// Stop waiting for a device sign-in.
+#[tauri::command]
+pub async fn cloud_cancel_sign_in() -> Result<(), String> {
+    DEVICE_SIGN_IN_CANCELLED.store(true, Ordering::Release);
+    Ok(())
 }
 
 /// Every provider this app knows, in display order, with its state.
@@ -421,6 +514,10 @@ pub async fn cloud_connect(app: AppHandle, provider: String) -> Result<(), Strin
             "this build has no {} OAuth credentials configured",
             provider.display_name()
         ));
+    }
+
+    if wants_device_flow(provider) {
+        return connect_with_device_code(&app, provider).await;
     }
 
     let oauth = provider.oauth();
@@ -515,6 +612,9 @@ pub async fn cloud_connect(app: AppHandle, provider: String) -> Result<(), Strin
             "this build has no {} OAuth credentials configured",
             provider.display_name()
         ));
+    }
+    if wants_device_flow(provider) {
+        return connect_with_device_code(&app, provider).await;
     }
     let oauth = provider.oauth();
     // Port is ignored on mobile: the redirect is a private URI scheme, not a

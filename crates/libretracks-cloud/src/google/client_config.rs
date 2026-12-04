@@ -131,34 +131,82 @@ pub enum RedirectUri {
     CustomScheme(String),
 }
 
-/// A desktop OAuth client the user registered in their own Google Cloud
-/// project and typed into the app (cloud panel → «Usar mi propio cliente»).
+/// What kind of Google OAuth client the user registered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnClientKind {
+    /// «App de escritorio»: browser sign-in answered on the loopback
+    /// interface. Works on Windows and macOS only.
+    Desktop,
+    /// «TVs y dispositivos de entrada limitada»: the app shows a short code
+    /// and the user approves it at google.com/device from any browser. No
+    /// redirect at all, so the very same client works on Windows, macOS,
+    /// Android, iPhone and iPad, and every device sees the same files
+    /// (`drive.file` only shows what the same Google Cloud project created).
+    Device,
+}
+
+/// The OAuth client the user registered in their own Google Cloud project and
+/// typed into the app (cloud panel → «Usar mi propio cliente»).
 ///
 /// Overrides the built-in client, which belongs to the upstream project and
-/// whose secret this build may not carry. Desktop only: mobile clients are
-/// tied to the app's signing certificate and cannot be swapped at run time.
-static DESKTOP_OVERRIDE: std::sync::RwLock<Option<(String, String)>> =
+/// whose secret this build may not carry.
+static OWN_CLIENT: std::sync::RwLock<Option<(String, String, OwnClientKind)>> =
     std::sync::RwLock::new(None);
 
-/// Install (or, with `None`, remove) the user's own desktop client.
-pub fn set_desktop_client(client: Option<(String, String)>) {
+/// A «TVs y dispositivos» client baked in at build time
+/// (`LIBRETRACKS_GOOGLE_DEVICE_CLIENT_ID` / `_SECRET`, repository secrets), so
+/// every device of this fork shares one project with nothing to type.
+pub const BUILT_IN_DEVICE_CLIENT: Option<(&str, &str)> = match (
+    option_env!("LIBRETRACKS_GOOGLE_DEVICE_CLIENT_ID"),
+    option_env!("LIBRETRACKS_GOOGLE_DEVICE_CLIENT_SECRET"),
+) {
+    (Some(id), Some(secret)) if !id.is_empty() && !secret.is_empty() => Some((id, secret)),
+    _ => None,
+};
+
+/// Install (or, with `None`, remove) the user's own client.
+///
+/// A desktop-type client cannot answer on a phone (no loopback redirect
+/// there), so on mobile only a device-type client is accepted.
+pub fn set_own_client(client: Option<(String, String, OwnClientKind)>) {
     let client = client
-        .map(|(id, secret)| (id.trim().to_string(), secret.trim().to_string()))
-        .filter(|(id, secret)| !id.is_empty() && !secret.is_empty());
-    if let Ok(mut slot) = DESKTOP_OVERRIDE.write() {
+        .map(|(id, secret, kind)| (id.trim().to_string(), secret.trim().to_string(), kind))
+        .filter(|(id, secret, kind)| {
+            !id.is_empty()
+                && !secret.is_empty()
+                && (*kind == OwnClientKind::Device
+                    || !cfg!(any(target_os = "ios", target_os = "android")))
+        });
+    if let Ok(mut slot) = OWN_CLIENT.write() {
         *slot = client;
     }
 }
 
-/// The user's own desktop client id, when one is installed.
+/// Kept for callers of the older desktop-only setting.
+pub fn set_desktop_client(client: Option<(String, String)>) {
+    set_own_client(client.map(|(id, secret)| (id, secret, OwnClientKind::Desktop)));
+}
+
+fn own_client() -> Option<(String, String, OwnClientKind)> {
+    OWN_CLIENT.read().ok().and_then(|slot| slot.clone())
+}
+
+/// The user's own client id and kind, when one is installed.
+pub fn own_client_info() -> Option<(String, OwnClientKind)> {
+    own_client().map(|(id, _, kind)| (id, kind))
+}
+
+/// The user's own client id, when one is installed.
 pub fn desktop_client_override() -> Option<String> {
-    if cfg!(any(target_os = "ios", target_os = "android")) {
-        return None;
+    own_client().map(|(id, _, _)| id)
+}
+
+/// Whether Google sign-in uses the device flow (code shown on screen).
+pub fn uses_device_flow() -> bool {
+    match own_client() {
+        Some((_, _, kind)) => kind == OwnClientKind::Device,
+        None => BUILT_IN_DEVICE_CLIENT.is_some(),
     }
-    DESKTOP_OVERRIDE
-        .read()
-        .ok()
-        .and_then(|slot| slot.as_ref().map(|(id, _)| id.clone()))
 }
 
 /// The desktop client id built in: `LIBRETRACKS_GOOGLE_CLIENT_ID` at compile
@@ -175,6 +223,12 @@ pub const BUILT_IN_DESKTOP_CLIENT_ID: &str = match option_env!("LIBRETRACKS_GOOG
 /// inspecting the running app's signature: a debug build is signed by the debug
 /// key by definition, so the build profile already carries the answer.
 pub fn client_id() -> String {
+    if let Some((id, _, _)) = own_client() {
+        return id;
+    }
+    if let Some((id, _)) = BUILT_IN_DEVICE_CLIENT {
+        return id.to_string();
+    }
     #[cfg(target_os = "ios")]
     {
         IOS_CLIENT_ID.to_string()
@@ -189,7 +243,7 @@ pub fn client_id() -> String {
     }
     #[cfg(not(any(target_os = "ios", target_os = "android")))]
     {
-        desktop_client_override().unwrap_or_else(|| BUILT_IN_DESKTOP_CLIENT_ID.to_string())
+        BUILT_IN_DESKTOP_CLIENT_ID.to_string()
     }
 }
 
@@ -198,15 +252,14 @@ pub fn client_id() -> String {
 /// that was never set) counts as none, so the panel says "not configured"
 /// instead of failing at Google's last step with `client_secret is missing`.
 pub fn client_secret() -> Option<String> {
+    if let Some((_, secret, _)) = own_client() {
+        return Some(secret);
+    }
+    if let Some((_, secret)) = BUILT_IN_DEVICE_CLIENT {
+        return Some(secret.to_string());
+    }
     if cfg!(any(target_os = "ios", target_os = "android")) {
         return None;
-    }
-    if let Some(secret) = DESKTOP_OVERRIDE
-        .read()
-        .ok()
-        .and_then(|slot| slot.as_ref().map(|(_, secret)| secret.clone()))
-    {
-        return Some(secret);
     }
     CLIENT_SECRET
         .filter(|secret| !secret.trim().is_empty())
@@ -333,6 +386,9 @@ mod tests {
 
     #[test]
     fn desktop_builds_use_the_desktop_client_and_loopback() {
+        if BUILT_IN_DEVICE_CLIENT.is_some() {
+            return;
+        }
         assert_eq!(client_id(), BUILT_IN_DESKTOP_CLIENT_ID);
         assert_eq!(redirect_uri(), RedirectUri::Loopback);
     }
@@ -342,8 +398,12 @@ mod tests {
         set_desktop_client(Some((" my-id.apps.googleusercontent.com ".into(), "GOCSPX-x".into())));
         assert_eq!(client_id(), "my-id.apps.googleusercontent.com");
         assert_eq!(client_secret().as_deref(), Some("GOCSPX-x"));
+        assert!(!uses_device_flow());
+        set_own_client(Some(("tv-id".into(), "GOCSPX-y".into(), OwnClientKind::Device)));
+        assert_eq!(client_id(), "tv-id");
+        assert!(uses_device_flow());
         set_desktop_client(Some(("id".into(), "  ".into())));
-        assert_eq!(client_id(), BUILT_IN_DESKTOP_CLIENT_ID);
+        assert!(own_client_info().is_none());
         set_desktop_client(None);
     }
 }

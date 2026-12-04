@@ -1,6 +1,7 @@
 import { CloudFlowModals } from "./CloudFlowModals";
 import { CloudPanel } from "./CloudPanel";
 import { CloudToast } from "./CloudToast";
+import { DeviceCodeOverlay } from "./DeviceCodeOverlay";
 
 export { CloudLandingButton } from "./CloudLandingButton";
 export { CloudMenuItem } from "./CloudMenuItem";
@@ -30,6 +31,7 @@ export function CloudSurfaces() {
       <CloudPanel />
       <CloudFlowModals />
       <CloudToast />
+      <DeviceCodeOverlay />
     </>
   );
 }

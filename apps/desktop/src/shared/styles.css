@@ -16642,3 +16642,30 @@ html.lt-mobile .lt-setlist-mixer.is-short > .lt-setlist-mixer-header > .lt-setli
   padding: 0 12px 6px;
   overflow-wrap: anywhere;
 }
+
+.lt-cloud-google-client-kind {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.25rem 0 0.5rem;
+}
+
+.lt-cloud-google-client-kind label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.lt-cloud-device-code {
+  max-width: min(28rem, calc(100vw - 2rem));
+}
+
+.lt-cloud-device-code-value {
+  margin: 0.75rem 0;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: clamp(1.6rem, 7vw, 2.4rem);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-align: center;
+  user-select: all;
+}

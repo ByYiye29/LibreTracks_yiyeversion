@@ -59,7 +59,10 @@ function StorageChoiceModal() {
   // null and the cloud card says it is loading; treating that as "nothing
   // configured" used to render the cloud option permanently disabled on a
   // clean start, which read as the button being broken.
-  const providers = statuses?.filter((status) => status.configured) ?? null;
+  // Google Drive is always offered: without a client in this build, choosing
+  // it opens the panel where the user's own client is set up once.
+  const providers =
+    statuses?.filter((status) => status.configured || status.provider === "google-drive") ?? null;
   const connectedNames = (providers ?? [])
     .filter((status) => status.connected)
     .map((status) => status.name);
@@ -101,7 +104,9 @@ function StorageChoiceModal() {
   };
 
   const accountHint = (status: CloudStatus) =>
-    connecting === status.provider
+    !status.configured
+      ? t("transport.cloud.setUpGoogle", { defaultValue: "Configurar (una sola vez)" })
+      : connecting === status.provider
       ? t("transport.cloud.connecting", { defaultValue: "Esperando al navegador…" })
       : !status.connected
         ? t("transport.cloud.connectFirst", { defaultValue: "Conectar tu cuenta" })
@@ -164,6 +169,9 @@ function StorageChoiceModal() {
                     onClick={() => {
                       if (status.connected) {
                         pending.resolve(status.provider);
+                      } else if (!status.configured) {
+                        pending.resolve(null);
+                        openPanel();
                       } else {
                         // Connect without closing: cancelling the consent
                         // screen should leave the user back on this question,

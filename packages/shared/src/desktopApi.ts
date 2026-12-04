@@ -3811,15 +3811,44 @@ export type CloudTransferProgressEvent = {
 
 /** Every provider the app knows, in display order, with its state. */
 /** The user's own Google OAuth client (cloud panel), if one is saved. */
-export type GoogleClientInfo = { customClientId: string | null; configured: boolean };
+export type GoogleClientKind = "device" | "desktop";
+
+export type GoogleClientInfo = {
+  customClientId: string | null;
+  customClientKind?: GoogleClientKind | null;
+  configured: boolean;
+  /** Sign-in shows a code to approve at google.com/device. */
+  deviceFlow?: boolean;
+  /** Phone or tablet build: only «TVs y dispositivos» clients work there. */
+  mobile?: boolean;
+};
+
+/** The code a Google device sign-in is waiting for, or null when it ends. */
+export type CloudDeviceCodeEvent = { userCode: string; verificationUrl: string } | null;
+
+export async function listenToCloudDeviceCode(
+  handler: (code: CloudDeviceCodeEvent) => void,
+): Promise<() => void> {
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<CloudDeviceCodeEvent>("cloud:device-code", (event) => handler(event.payload));
+}
+
+/** Stop waiting for a Google device sign-in. */
+export async function cancelCloudSignIn(): Promise<void> {
+  return invokeCommand<void>("cloud_cancel_sign_in");
+}
 
 export async function getGoogleCloudClient(): Promise<GoogleClientInfo> {
   return invokeCommand<GoogleClientInfo>("cloud_google_client_get");
 }
 
 /** Save the user's own Google client; empty values go back to the built-in one. */
-export async function setGoogleCloudClient(clientId: string, clientSecret: string): Promise<GoogleClientInfo> {
-  return invokeCommand<GoogleClientInfo>("cloud_google_client_set", { clientId, clientSecret });
+export async function setGoogleCloudClient(
+  clientId: string,
+  clientSecret: string,
+  kind: GoogleClientKind = "device",
+): Promise<GoogleClientInfo> {
+  return invokeCommand<GoogleClientInfo>("cloud_google_client_set", { clientId, clientSecret, kind });
 }
 
 export async function getCloudStatus(): Promise<CloudStatus[]> {
