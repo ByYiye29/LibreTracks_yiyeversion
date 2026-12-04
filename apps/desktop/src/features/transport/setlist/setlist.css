@@ -5384,3 +5384,15 @@ html.lt-mobile .lt-setlist-view:not(.is-short) .lt-setlist-song-tile .lt-setlist
   border-radius: 0;
   box-shadow: 0 0 0 1px var(--lt-setlist-border-solid, rgb(var(--lt-c-222826, 34 40 38)));
 }
+
+/* El selector de arreglo («Original») va en la barra de arriba, junto a
+   Letra y Editar: sobre la onda tapaba las secciones del final. */
+.lt-setlist-view:not(.is-short) > .lt-setlist-zone.is-songs:has(.lt-setlist-song-toolbar .lt-setlist-arrangement-picker) {
+  --lt-setlist-song-toolbar-width: 21rem;
+}
+
+.lt-setlist-song-toolbar .lt-setlist-arrangement-picker {
+  height: 2rem;
+  min-height: 2rem;
+  box-sizing: border-box;
+}

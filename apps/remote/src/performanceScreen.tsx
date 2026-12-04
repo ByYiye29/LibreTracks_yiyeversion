@@ -82,12 +82,16 @@ export type PerformanceActions = {
   tapSection: (section: PerformanceSection) => void;
   setTempo: (region: SongRegionSummary, bpm: number) => void;
   transpose: (region: SongRegionSummary, semitones: number) => void;
-  createSection: (kind: MarkerKind, name: string) => void;
-  tempoAt: (bpm: number) => void;
-  signatureAt: (signature: string) => void;
+  /** The pencil's inserts, at the grid point the user tapped. */
+  createSection: (kind: MarkerKind, name: string, seconds: number) => void;
+  tempoAt: (bpm: number, seconds: number) => void;
+  signatureAt: (signature: string, seconds: number) => void;
 };
 
 export type CueKind = "click" | "guide";
+export type SongGrid = { bars: readonly number[]; beats: readonly number[] };
+/** What the pencil is placing and how. */
+type Placement = { label: string; apply: (seconds: number) => void };
 export type PerformanceView = "performance" | "setlist";
 
 export type PerformanceScreenProps = {
@@ -116,12 +120,16 @@ export type PerformanceScreenProps = {
   songMeta: (region: SongRegionSummary) => { bpm: number | null; key: string | null };
   /** Bars between two times, for the Setlist view's section headers. */
   barsBetween?: (startSeconds: number, endSeconds: number) => number | null;
+  /** The song's grid between two times: bar and beat lines (seconds). */
+  gridBetween: (startSeconds: number, endSeconds: number) => SongGrid;
+  /** «Compás 12 · 3» for a time. */
+  describePosition: (seconds: number) => string;
   clickSplit: { enabled: boolean; available: boolean; set: (enabled: boolean) => void };
   /** The rail's sheets and the click/guide strips' gear, from the host. */
   sheets: { guide: ReactNode; setlist: ReactNode; pads: ReactNode; cueSource: (kind: CueKind) => ReactNode };
 };
 
-type SheetKey = "bpm" | "key" | "edit" | "settings" | "guide" | "setlist" | "pads" | "click" | "cueGuide";
+type SheetKey = "bpm" | "key" | "edit" | "settings" | "guide" | "setlist" | "pads" | "click";
 
 const ZOOMS = [1, 2, 4, 8];
 const VIEW_STORAGE_KEY = "libretracks.remote.performanceView";
@@ -150,13 +158,26 @@ export function PerformanceScreen(props: PerformanceScreenProps) {
   const [zoom, setZoom] = useState(1);
   const [view, setViewState] = useState<PerformanceView>(readStoredView);
   const [setlistTab, setSetlistTab] = useState<"tracks" | "pads">("tracks");
+  const [placing, setPlacing] = useState<Placement | null>(null);
+  const [placeAt, setPlaceAt] = useState<number | null>(null);
+  const startPlacing = (placement: Placement) => {
+    setSheet(null);
+    setPlaceAt(null);
+    setPlacing(placement);
+    // The grid needs room: zoom in a page around the playhead.
+    setZoom((value) => (value < 4 ? 4 : value));
+  };
+  const stopPlacing = () => {
+    setPlacing(null);
+    setPlaceAt(null);
+  };
   const index = region ? regions.findIndex((candidate) => candidate.id === region.id) : -1;
   const close = () => setSheet(null);
   const setView = (next: PerformanceView) => {
     setViewState(next);
     storeView(next);
   };
-  const onCueSettings = (kind: CueKind) => setSheet(kind === "click" ? "click" : "cueGuide");
+  const onCueSettings = (_kind: CueKind) => setSheet("click");
 
   const overviewBand = region ? (
     <SongOverviewBand
@@ -166,22 +187,77 @@ export function PerformanceScreen(props: PerformanceScreenProps) {
       readPosition={props.readPosition}
       pendingMarkerId={props.pendingMarkerId}
       showNames={view === "setlist" || showNames}
-      zoom={view === "setlist" ? 1 : zoom}
+      zoom={zoom}
       variant={view}
       barsBetween={props.barsBetween}
+      placing={placing !== null}
+      gridBetween={props.gridBetween}
+      placeAt={placeAt}
+      onPlaceAt={setPlaceAt}
       onTapSection={actions.tapSection}
     />
   ) : (
     <div className="perf-overview is-empty">{S.noSong}</div>
   );
 
+  const overviewSide = (
+    <div className="perf-overview-side">
+      <button
+        type="button"
+        className={`perf-icon-button${showNames ? " is-active" : ""}`}
+        aria-pressed={showNames}
+        aria-label={S.showNames}
+        title={S.showNames}
+        onClick={() => setShowNames((value) => !value)}
+      >
+        <EyeIcon />
+      </button>
+      <button
+        type="button"
+        className="perf-icon-button"
+        aria-label={zoom >= ZOOMS[ZOOMS.length - 1] ? S.zoomOut : S.zoomIn}
+        title={zoom >= ZOOMS[ZOOMS.length - 1] ? S.zoomOut : S.zoomIn}
+        onClick={() => setZoom((value) => ZOOMS[(ZOOMS.indexOf(value) + 1) % ZOOMS.length])}
+      >
+        {zoom >= ZOOMS[ZOOMS.length - 1] ? <ZoomOutIcon /> : <ZoomInIcon />}
+      </button>
+    </div>
+  );
+  const placementBar = placing ? (
+    <div className="perf-place-bar" role="status">
+      <span className="perf-place-text">
+        <strong>{placing.label}</strong>
+        <small>{placeAt === null ? S.placeHint : props.describePosition(placeAt)}</small>
+      </span>
+      <button type="button" className="perf-place-button" onClick={stopPlacing}>
+        {S.cancel}
+      </button>
+      <button
+        type="button"
+        className="perf-place-button is-primary"
+        disabled={placeAt === null}
+        onClick={() => {
+          if (placeAt === null) return;
+          placing.apply(placeAt);
+          stopPlacing();
+        }}
+      >
+        {S.placeHere}
+      </button>
+    </div>
+  ) : null;
+
   return (
-    <section className={`perf-screen is-${view}`} aria-label={S.label}>
+    <section className={`perf-screen is-${view}${placing ? " is-placing" : ""}`} aria-label={S.label}>
       <TransportBar {...props} index={index} onOpen={setSheet} />
       {view === "setlist" ? (
         <>
           <SongCards regions={regions} current={region} meta={props.songMeta} onPick={actions.goToSong} />
-          <div className="perf-overview-row is-setlist">{overviewBand}</div>
+          <div className="perf-overview-row is-setlist">
+            {overviewBand}
+            {overviewSide}
+          </div>
+          {placementBar}
           <div className="perf-setlist-tabs" role="tablist">
             <button
               type="button"
@@ -217,28 +293,9 @@ export function PerformanceScreen(props: PerformanceScreenProps) {
         <>
           <div className="perf-overview-row">
             {overviewBand}
-            <div className="perf-overview-side">
-              <button
-                type="button"
-                className={`perf-icon-button${showNames ? " is-active" : ""}`}
-                aria-pressed={showNames}
-                aria-label={S.showNames}
-                title={S.showNames}
-                onClick={() => setShowNames((value) => !value)}
-              >
-                <EyeIcon />
-              </button>
-              <button
-                type="button"
-                className="perf-icon-button"
-                aria-label={zoom >= ZOOMS[ZOOMS.length - 1] ? S.zoomOut : S.zoomIn}
-                title={zoom >= ZOOMS[ZOOMS.length - 1] ? S.zoomOut : S.zoomIn}
-                onClick={() => setZoom((value) => ZOOMS[(ZOOMS.indexOf(value) + 1) % ZOOMS.length])}
-              >
-                {zoom >= ZOOMS[ZOOMS.length - 1] ? <ZoomOutIcon /> : <ZoomInIcon />}
-              </button>
-            </div>
+            {overviewSide}
           </div>
+          {placementBar}
           <div className="perf-mixer-row">
             <div className="perf-mixer">{props.renderMixer({ masterSide: "start", onCueSettings })}</div>
             <aside className="perf-rail">
@@ -271,7 +328,7 @@ export function PerformanceScreen(props: PerformanceScreenProps) {
       ) : null}
       {sheet === "edit" ? (
         <Sheet title={S.editTitle} onClose={close}>
-          <EditMenu actions={actions} bpm={props.bpm} onDone={close} />
+          <EditMenu actions={actions} bpm={props.bpm} onPlace={startPlacing} />
         </Sheet>
       ) : null}
       {sheet === "settings" ? (
@@ -290,8 +347,7 @@ export function PerformanceScreen(props: PerformanceScreenProps) {
       {sheet === "guide" ? <Sheet title={S.guide} onClose={close} wide>{props.sheets.guide}</Sheet> : null}
       {sheet === "setlist" ? <Sheet title={S.setlist} onClose={close} wide>{props.sheets.setlist}</Sheet> : null}
       {sheet === "pads" ? <Sheet title={S.pads} onClose={close} wide>{props.sheets.pads}</Sheet> : null}
-      {sheet === "click" ? <Sheet title={S.cueSettings} onClose={close} wide>{props.sheets.cueSource("click")}</Sheet> : null}
-      {sheet === "cueGuide" ? <Sheet title={S.cueSettings} onClose={close} wide>{props.sheets.cueSource("guide")}</Sheet> : null}
+      {sheet === "click" ? <Sheet title={S.cueSettings} onClose={close}>{props.sheets.cueSource("click")}</Sheet> : null}
     </section>
   );
 }
@@ -474,6 +530,10 @@ function SongOverviewBand({
   zoom,
   variant = "performance",
   barsBetween,
+  placing = false,
+  gridBetween,
+  placeAt = null,
+  onPlaceAt,
   onTapSection,
 }: {
   region: SongRegionSummary;
@@ -487,6 +547,12 @@ function SongOverviewBand({
    * (name and bars) over the waveform. */
   variant?: PerformanceView;
   barsBetween?: (startSeconds: number, endSeconds: number) => number | null;
+  /** The pencil is placing something: the grid is drawn and a tap or drag on
+   * the bar picks a grid point instead of jumping. */
+  placing?: boolean;
+  gridBetween?: (startSeconds: number, endSeconds: number) => SongGrid;
+  placeAt?: number | null;
+  onPlaceAt?: (seconds: number) => void;
   onTapSection: (section: PerformanceSection) => void;
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -500,6 +566,20 @@ function SongOverviewBand({
   const [pageStart, setPageStart] = useState(region.startSeconds);
   const viewStart = zoom === 1 ? region.startSeconds : pageStart;
   const viewEnd = viewStart + span;
+  const pinRef = useRef<HTMLDivElement | null>(null);
+  const grid = useMemo(
+    () => (placing && gridBetween ? gridBetween(viewStart, viewEnd) : null),
+    [placing, gridBetween, viewStart, viewEnd],
+  );
+  // The lines a placement snaps to: beats when they are far enough apart to
+  // tell, else bars. These are exactly the lines drawn bright.
+  const snapLines = useMemo(() => {
+    if (!grid || width <= 0) return [] as number[];
+    const pxPerSecond = width / span;
+    const beatGap = grid.beats.length > 1 ? (grid.beats[1] - grid.beats[0]) * pxPerSecond : 0;
+    const lines = beatGap >= 12 ? [...grid.bars, ...grid.beats] : [...grid.bars];
+    return lines.filter((t) => t >= region.startSeconds - 1e-6 && t <= region.endSeconds + 1e-6).sort((a, b) => a - b);
+  }, [grid, width, span, region.startSeconds, region.endSeconds]);
 
   useLayoutEffect(() => {
     const host = hostRef.current;
@@ -554,14 +634,28 @@ function SongOverviewBand({
         context.fillRect(Math.round(x0), 0, 2, height);
       }
     }
-  }, [sections, columns, width, viewStart, span, duration, region.startSeconds, variant]);
+    if (grid) {
+      const strong = new Set(snapLines);
+      context.fillStyle = "rgba(255, 255, 255, 0.14)";
+      for (const beat of grid.beats) {
+        if (strong.has(beat)) continue;
+        context.fillRect(Math.round(toX(beat)), header, 1, height - header);
+      }
+      context.fillStyle = "rgba(255, 255, 255, 0.5)";
+      for (const line of snapLines) {
+        const isBar = grid.bars.includes(line);
+        context.fillStyle = isBar ? "rgba(255, 255, 255, 0.62)" : "rgba(255, 255, 255, 0.3)";
+        context.fillRect(Math.round(toX(line)), header, isBar ? 1.5 : 1, height - header);
+      }
+    }
+  }, [sections, columns, width, viewStart, span, duration, region.startSeconds, variant, grid, snapLines]);
 
   // The red playhead, outside React; zoomed, the page turns with it.
   useEffect(() => {
     let frame = 0;
     const tick = () => {
       const position = readPosition();
-      if (zoom > 1) {
+      if (zoom > 1 && !placing) {
         const inside = position >= region.startSeconds && position <= region.endSeconds;
         if (inside && (position < pageStart || position > pageStart + span)) {
           const next = Math.min(region.endSeconds - span, Math.max(region.startSeconds, position - span * 0.1));
@@ -583,11 +677,28 @@ function SongOverviewBand({
     };
     frame = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(frame);
-  }, [readPosition, region.startSeconds, region.endSeconds, zoom, pageStart, span, viewStart]);
+  }, [readPosition, region.startSeconds, region.endSeconds, zoom, pageStart, span, viewStart, placing]);
 
   useEffect(() => {
     if (zoom === 1) setPageStart(region.startSeconds);
   }, [zoom, region.startSeconds]);
+
+  // Placing starts on the page around the playhead.
+  useEffect(() => {
+    if (!placing || zoom <= 1) return;
+    const position = Math.min(region.endSeconds, Math.max(region.startSeconds, readPosition()));
+    setPageStart(Math.min(region.endSeconds - span, Math.max(region.startSeconds, position - span * 0.3)));
+    // Only when placing begins (or the zoom changes while placing).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placing, zoom]);
+
+  const pick = (clientX: number, layer: HTMLElement) => {
+    if (!onPlaceAt) return;
+    const box = layer.getBoundingClientRect();
+    const fraction = Math.max(0, Math.min(1, (clientX - box.left) / Math.max(1, box.width)));
+    const seconds = viewStart + fraction * span;
+    onPlaceAt(snapToLines(seconds, snapLines, region.startSeconds));
+  };
 
   return (
     <div className={`perf-overview is-${variant}`} ref={hostRef}>
@@ -622,6 +733,46 @@ function SongOverviewBand({
             </button>
           );
         })}
+      {placing ? (
+        <div
+          className="perf-place-layer"
+          onPointerDown={(event) => {
+            event.currentTarget.setPointerCapture(event.pointerId);
+            pick(event.clientX, event.currentTarget);
+          }}
+          onPointerMove={(event) => {
+            if (event.currentTarget.hasPointerCapture(event.pointerId)) pick(event.clientX, event.currentTarget);
+          }}
+        >
+          {placeAt !== null && placeAt >= viewStart && placeAt <= viewEnd ? (
+            <div className="perf-place-pin" ref={pinRef} style={{ left: `${((placeAt - viewStart) / span) * 100}%` }} />
+          ) : null}
+          {zoom > 1 ? (
+            <>
+              <button
+                type="button"
+                className="perf-page-button is-prev"
+                aria-label={performanceStrings().pagePrev}
+                disabled={viewStart <= region.startSeconds + 1e-6}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={() => setPageStart(Math.max(region.startSeconds, viewStart - span * 0.8))}
+              >
+                ‹
+              </button>
+              <button
+                type="button"
+                className="perf-page-button is-next"
+                aria-label={performanceStrings().pageNext}
+                disabled={viewEnd >= region.endSeconds - 1e-6}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={() => setPageStart(Math.min(region.endSeconds - span, viewStart + span * 0.8))}
+              >
+                ›
+              </button>
+            </>
+          ) : null}
+        </div>
+      ) : null}
       <div className="perf-playhead" ref={playheadRef} aria-hidden="true">
         <span className="perf-playhead-handle" />
       </div>
@@ -711,6 +862,20 @@ function BpmEditor({ bpm, onApply }: { bpm: number | null; onApply: (bpm: number
   );
 }
 
+/** The grid line nearest to a time (the song's start when there is none). */
+export function snapToLines(seconds: number, lines: readonly number[], fallback: number): number {
+  let best = fallback;
+  let bestGap = Number.POSITIVE_INFINITY;
+  for (const line of lines) {
+    const gap = Math.abs(line - seconds);
+    if (gap < bestGap) {
+      best = line;
+      bestGap = gap;
+    }
+  }
+  return best;
+}
+
 /** BPM from tap times (ms): the mean gap of the taps, one decimal. Null
  * until there are two taps. */
 export function tapTempoBpm(times: readonly number[]): number | null {
@@ -762,14 +927,34 @@ const SECTION_KINDS: MarkerKind[] = [
 ];
 const SIGNATURES = ["2/4", "3/4", "4/4", "5/4", "6/8", "7/8", "12/8"];
 
-function EditMenu({ actions, bpm, onDone }: { actions: PerformanceActions; bpm: number | null; onDone: () => void }) {
+const CUE_KINDS = [
+  "all_in", "build", "break", "drums_in", "hits", "hold", "softly", "swell",
+  "ease_down", "last_time", "key_change_up", "key_change_down", "big_ending",
+  "worship_freely", "next_song",
+] as const satisfies readonly MarkerKind[];
+
+/** The pencil: pick what to insert, then where (on the song bar, on the grid). */
+function EditMenu({
+  actions,
+  bpm,
+  onPlace,
+}: {
+  actions: PerformanceActions;
+  bpm: number | null;
+  onPlace: (placement: Placement) => void;
+}) {
   const S = performanceStrings();
   const [tempo, setTempo] = useState(false);
   if (tempo) {
     return (
       <div>
         <p className="perf-menu-title">{S.tempoPrompt}</p>
-        <BpmEditor bpm={bpm} onApply={(value) => { actions.tempoAt(value); onDone(); }} />
+        <BpmEditor
+          bpm={bpm}
+          onApply={(value) =>
+            onPlace({ label: `${S.editTempo.replace(/…$/, "")} · ${formatBpmValue(value)} BPM`, apply: (at) => actions.tempoAt(value, at) })
+          }
+        />
       </div>
     );
   }
@@ -780,7 +965,28 @@ function EditMenu({ actions, bpm, onDone }: { actions: PerformanceActions; bpm: 
         {SECTION_KINDS.map((kind) => {
           const name = S.sectionNames[kind as keyof typeof S.sectionNames];
           return (
-            <button key={kind} type="button" className="perf-chip-button" onClick={() => { actions.createSection(kind, name); onDone(); }}>
+            <button
+              key={kind}
+              type="button"
+              className="perf-chip-button"
+              onClick={() => onPlace({ label: name, apply: (at) => actions.createSection(kind, name, at) })}
+            >
+              {name}
+            </button>
+          );
+        })}
+      </div>
+      <p className="perf-menu-title">{S.editCue}</p>
+      <div className="perf-chip-grid">
+        {CUE_KINDS.map((kind) => {
+          const name = S.cueNames[kind];
+          return (
+            <button
+              key={kind}
+              type="button"
+              className="perf-chip-button is-cue"
+              onClick={() => onPlace({ label: name, apply: (at) => actions.createSection(kind, name, at) })}
+            >
               {name}
             </button>
           );
@@ -789,7 +995,12 @@ function EditMenu({ actions, bpm, onDone }: { actions: PerformanceActions; bpm: 
       <p className="perf-menu-title">{S.editSignature}</p>
       <div className="perf-chip-grid">
         {SIGNATURES.map((signature) => (
-          <button key={signature} type="button" className="perf-chip-button" onClick={() => { actions.signatureAt(signature); onDone(); }}>
+          <button
+            key={signature}
+            type="button"
+            className="perf-chip-button"
+            onClick={() => onPlace({ label: `${S.editSignature} ${signature}`, apply: (at) => actions.signatureAt(signature, at) })}
+          >
             {signature}
           </button>
         ))}

@@ -76,6 +76,12 @@ jobs:
           set -euo pipefail
           for required in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD                           ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
             if [ -z "${!required:-}" ]; then
+              # Without the Play key a build-only run (track=none) still makes
+              # an APK to install by hand, signed with a key made for this run.
+              if [ "$TRACK" = "none" ]; then
+                echo "::notice::$required is not set; the APK is signed with a throwaway key (install by hand, not for Play)."
+                continue
+              fi
               echo "::error::$required is not set; cannot sign a distributable AAB."
               exit 1
             fi
@@ -233,12 +239,23 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -z "${KEYSTORE_BASE64:-}" ]; then
-            echo "::error::ANDROID_KEYSTORE_BASE64 secret is not set — cannot sign a distributable APK."
-            exit 1
-          fi
           KS_DIR="apps/desktop/src-tauri/gen/android"
-          echo "$KEYSTORE_BASE64" | base64 -d > "$KS_DIR/release.jks"
+          if [ -z "${KEYSTORE_BASE64:-}" ]; then
+            if [ "${{ inputs.track || 'production' }}" != "none" ]; then
+              echo "::error::ANDROID_KEYSTORE_BASE64 secret is not set — cannot sign a distributable APK."
+              exit 1
+            fi
+            # Build-only run without the Play key: a key made here, so the APK
+            # installs by hand (an update needs the old one uninstalled first).
+            STORE_PASSWORD="libretracks-local"
+            KEY_PASSWORD="$STORE_PASSWORD"
+            KEY_ALIAS="libretracks"
+            keytool -genkeypair -noprompt -keystore "$KS_DIR/release.jks" -storetype JKS \
+              -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" -alias "$KEY_ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=LibreTracks, O=LibreTracks"
+          else
+            echo "$KEYSTORE_BASE64" | base64 -d > "$KS_DIR/release.jks"
+          fi
           cat > "$KS_DIR/keystore.properties" <<EOF
           storeFile=$PWD/$KS_DIR/release.jks
           storePassword=$STORE_PASSWORD

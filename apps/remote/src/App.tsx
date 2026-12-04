@@ -36,6 +36,8 @@ import {
   type TrackSummary,
   type TransportSnapshot,
   getMusicalPositionForSong,
+  getSongBaseBpm,
+  getSongBaseTimeSignature,
 } from "@libretracks/shared/models";
 import {
   BASE_PIXELS_PER_SECOND,
@@ -3724,15 +3726,18 @@ type DeskStripExtras = {
   inheritLabel?: string;
 };
 
-/** Click and guide stems by name, as the computer tells them apart. */
-const CLICK_TRACK_NAME = /\b(click|clic|clik|metr[oó]nom[oa]?|metronome)\b/i;
-const GUIDE_TRACK_NAME = /\b(gu[ií]as?|guides?|cues?)\b/i;
+/** Click and guide stems as the computer tells them apart: by name («Click»,
+ * «Metrónomo»; «Guía», «Guide», «Cues»), or the guide flag the user set. */
+function foldName(name: string): string {
+  return name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
 
-function cueKindOfTrack(name: string): "click" | "guide" | null {
-  const normalized = name.normalize("NFC");
-  if (CLICK_TRACK_NAME.test(normalized)) return "click";
-  if (GUIDE_TRACK_NAME.test(normalized)) return "guide";
-  return null;
+function cueKindOfTrack(name: string, guide?: boolean | null): "click" | "guide" | null {
+  const folded = foldName(name);
+  if (/(click|clic|clik|metronom)/.test(folded)) return "click";
+  if (guide === true) return "guide";
+  if (guide === false) return null;
+  return /(^|[^a-z])(guias?|guides?|cues?)([^a-z]|$)/.test(folded) ? "guide" : null;
 }
 
 const CLICK_RED = "#ff5d6c";
@@ -3782,7 +3787,7 @@ function DeskMixer({
           const directPalette = paletteFromTrackColor(track.color);
           const inheritedPalette = directPalette ? null : (folderPaletteMap.get(track.id) ?? null);
           const palette = directPalette ?? inheritedPalette;
-          const cueKind = track.kind === "audio" ? cueKindOfTrack(track.name) : null;
+          const cueKind = track.kind === "audio" ? cueKindOfTrack(track.name, track.guide) : null;
           const isCollapsed = collapsed.has(track.id);
           const hidden = track.kind === "folder" && isCollapsed ? childCount(track.id) : 0;
           const parentName = track.parentTrackId ? trackById.get(track.parentTrackId)?.name : undefined;
@@ -3887,40 +3892,55 @@ function DeskMasterStrip({ region }: { region: SongRegionSummary | null }) {
 }
 
 /**
- * The gear on the click and guide strips: LibreTracks' own click (or voice
- * guide) or the stem the user brought. Native turns the built-in one on and
- * mutes the stems; «mine» does the opposite. Below, that sound's settings.
+ * The gear on the click and guide strips: two choices and nothing else —
+ * which click and which cues/guides sound. LibreTracks' own turns the built-in
+ * one on and mutes the stems; «my track» turns it off and unmutes them.
  */
-function CueSourcePanel({ kind }: { kind: "click" | "guide" }) {
+function CueSourcePanel() {
   const settings = useRemoteSyncStore((state) => state.settings);
   const tracks = useRemoteSyncStore((state) => state.songView?.tracks ?? EMPTY_TRACKS);
   if (!settings) return <div className="song-widget-empty">{STRINGS.settingsLoading}</div>;
-  const native = kind === "click" ? settings.metronomeEnabled : settings.voiceGuideEnabled;
-  const stems = tracks.filter((track) => track.kind === "audio" && cueKindOfTrack(track.name) === kind);
-  const choose = (useNative: boolean) => {
-    sendSettingsUpdate(
-      kind === "click"
-        ? { ...settings, metronomeEnabled: useNative }
-        : { ...settings, voiceGuideEnabled: useNative },
+  const row = (kind: "click" | "guide") => {
+    const native = kind === "click" ? settings.metronomeEnabled : settings.voiceGuideEnabled;
+    const stems = tracks.filter((track) => track.kind === "audio" && cueKindOfTrack(track.name, track.guide) === kind);
+    const choose = (useNative: boolean) => {
+      const latest = useRemoteSyncStore.getState().settings ?? settings;
+      sendSettingsUpdate(
+        kind === "click"
+          ? { ...latest, metronomeEnabled: useNative }
+          : { ...latest, voiceGuideEnabled: useNative },
+      );
+      for (const track of stems) {
+        useOptimisticStore.getState().setTrackState(track.id, { muted: useNative });
+        sendCommand({ cmd: "updateTrack", trackId: track.id, muted: useNative });
+      }
+    };
+    return (
+      <div className="cue-source-row">
+        <p className="perf-menu-title">{kind === "click" ? STRINGS.cueSourceClick : STRINGS.cueSourceGuide}</p>
+        <div className="perf-chip-grid">
+          <button type="button" className={`perf-chip-button${native ? " is-active" : ""}`} aria-pressed={native} onClick={() => choose(true)}>
+            {STRINGS.cueSourceNative}
+          </button>
+          <button
+            type="button"
+            className={`perf-chip-button${!native ? " is-active" : ""}`}
+            aria-pressed={!native}
+            disabled={stems.length === 0}
+            title={stems.map((track) => track.name).join(", ")}
+            onClick={() => choose(false)}
+          >
+            {STRINGS.cueSourceMine}
+            {stems.length ? ` (${stems.map((track) => track.name).join(", ")})` : ""}
+          </button>
+        </div>
+      </div>
     );
-    for (const track of stems) {
-      useOptimisticStore.getState().setTrackState(track.id, { muted: useNative });
-      sendCommand({ cmd: "updateTrack", trackId: track.id, muted: useNative });
-    }
   };
   return (
     <div className="cue-source-panel">
-      <p className="perf-menu-title">{kind === "click" ? STRINGS.cueSourceClick : STRINGS.cueSourceGuide}</p>
-      <div className="perf-chip-grid">
-        <button type="button" className={`perf-chip-button${native ? " is-active" : ""}`} aria-pressed={native} onClick={() => choose(true)}>
-          {STRINGS.cueSourceNative}
-        </button>
-        <button type="button" className={`perf-chip-button${!native ? " is-active" : ""}`} aria-pressed={!native} onClick={() => choose(false)}>
-          {STRINGS.cueSourceMine}
-          {stems.length ? ` (${stems.map((track) => track.name).join(", ")})` : ""}
-        </button>
-      </div>
-      <PerformanceSettingsWidget mode={kind === "click" ? "metronome" : "guide"} />
+      {row("click")}
+      {row("guide")}
     </div>
   );
 }
@@ -4728,11 +4748,36 @@ function PerformanceScreenHost({
         regionId: target.id,
         transposeSemitones: Math.max(-12, Math.min(12, Math.round(semitones))),
       }),
-    createSection: (kind, name) =>
-      sendCommand({ cmd: "createSectionMarker", startSeconds: readPosition(), kind, name }),
-    tempoAt: (bpm) => sendCommand({ cmd: "setClickTempoAt", startSeconds: readPosition(), bpm }),
-    signatureAt: (signature) =>
-      sendCommand({ cmd: "upsertTimeSignatureMarker", startSeconds: readPosition(), signature }),
+    createSection: (kind, name, at) =>
+      sendCommand({ cmd: "createSectionMarker", startSeconds: at, kind, name }),
+    tempoAt: (bpm, at) => sendCommand({ cmd: "setClickTempoAt", startSeconds: at, bpm }),
+    signatureAt: (signature, at) =>
+      sendCommand({ cmd: "upsertTimeSignatureMarker", startSeconds: at, signature }),
+  };
+
+  const gridBetween = useCallback(
+    (startSeconds: number, endSeconds: number) => {
+      if (!songView) return { bars: [], beats: [] };
+      // A fine enough scale that every beat is listed; the screen decides
+      // which ones it can show.
+      const grid = buildVisibleTimelineGrid({
+        durationSeconds: songView.durationSeconds,
+        bpm: getSongBaseBpm(songView),
+        timeSignature: getSongBaseTimeSignature(songView),
+        regions: buildSongTempoRegions(songView),
+        zoomLevel: 12,
+        pixelsPerSecond: 400,
+        viewportStartSeconds: startSeconds,
+        viewportEndSeconds: endSeconds,
+      });
+      return { bars: grid.bars, beats: grid.beats };
+    },
+    [songView],
+  );
+  const describePosition = (seconds: number) => {
+    if (!songView) return "";
+    const position = getMusicalPositionForSong(songView, seconds + 1e-4);
+    return `${STRINGS.barLabel} ${position.barNumber} · ${position.beatInBar}`;
   };
 
   const barsBetween = (startSeconds: number, endSeconds: number) => {
@@ -4763,6 +4808,8 @@ function PerformanceScreenHost({
       mixerFilter={<MixerSongFilterWidget />}
       songMeta={(target) => ({ bpm: songView ? bpmForRegion(songView, target) : null, key: keyForRegion(target) })}
       barsBetween={barsBetween}
+      gridBetween={gridBetween}
+      describePosition={describePosition}
       clickSplit={{
         enabled: Boolean(settings?.clickSplit),
         available: Boolean(settings),
@@ -4772,7 +4819,7 @@ function PerformanceScreenHost({
         guide: <PerformanceSettingsWidget mode="guide" />,
         setlist: <SetlistWidget />,
         pads: <PadsWidget />,
-        cueSource: (kind) => <CueSourcePanel kind={kind} />,
+        cueSource: () => <CueSourcePanel />,
       }}
     />
   );

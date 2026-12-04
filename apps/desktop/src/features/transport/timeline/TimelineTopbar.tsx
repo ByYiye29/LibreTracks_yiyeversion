@@ -521,14 +521,17 @@ export function TimelineTopbar({
                 </button>
                 {/* Sends a song to the stem separator (local, LAN or free Colab GPU)
                     and imports the resulting multitrack into the setlist. */}
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={!canPersistProject}
-                  onClick={() => onTopMenuAction(openSeparator)}
-                >
-                  <span>{t("transport.menu.separator")}</span>
-                </button>
+                {/* Not on phones and tablets: separating needs the computer. */}
+                {!isMobileApp ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={!canPersistProject}
+                    onClick={() => onTopMenuAction(openSeparator)}
+                  >
+                    <span>{t("transport.menu.separator")}</span>
+                  </button>
+                ) : null}
                 {!isMobileApp ? (
                   <button type="button" role="menuitem" onClick={() => onTopMenuAction(openYoutubeDownload)}>
                     <span>{t("transport.menu.youtube")}</span>

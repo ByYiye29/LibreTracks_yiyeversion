@@ -507,7 +507,7 @@ function SetlistViewComponent({
                     onSectionContextMenu={onSectionContextMenu}
                     editing={editMode !== null}
                     arrangementPicker={
-                      editMode === null ? (
+                      editMode === null && layout === "short" ? (
                         <SetlistArrangementPicker region={shownRegion} handlers={structureHandlers} />
                       ) : null
                     }
@@ -544,7 +544,7 @@ function SetlistViewComponent({
                 editing={editMode !== null}
                 showBarRuler={editMode === "sections"}
                 arrangementPicker={
-                  editMode === null ? (
+                  editMode === null && layout === "short" ? (
                     <SetlistArrangementPicker region={shownRegion} handlers={structureHandlers} />
                   ) : null
                 }
@@ -572,7 +572,7 @@ function SetlistViewComponent({
     <Zone name="songs" zoneRef={songsZoneRef}>
       {layout !== "short" ? (
         <div className="lt-setlist-song-toolbar">
-          {paneButtons}
+          {shownRegion && editMode === null ? <SetlistArrangementPicker region={shownRegion} handlers={structureHandlers} /> : null}{paneButtons}
           <PlanImportButton className="lt-setlist-pane-toggle" />
         </div>
       ) : null}

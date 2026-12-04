@@ -1055,3 +1055,124 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+
+/* ── El lápiz: elegir el punto en la rejilla ───────────────── */
+.perf-place-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.perf-place-pin {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  margin-left: -1px;
+  background: var(--warm, #ffe2ab);
+  box-shadow: 0 0 8px rgb(255 226 171 / 0.7);
+  pointer-events: none;
+}
+
+.perf-place-pin::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -5px;
+  border: 6px solid transparent;
+  border-top: 8px solid var(--warm, #ffe2ab);
+}
+
+.perf-page-button {
+  position: absolute;
+  top: 50%;
+  width: clamp(28px, 4vw, 40px);
+  height: clamp(36px, 12dvh, 64px);
+  padding: 0;
+  border: 1px solid var(--perf-outline);
+  border-radius: 6px;
+  background: rgb(19 19 19 / 0.82);
+  color: var(--perf-text);
+  font-size: 24px;
+  line-height: 1;
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+
+.perf-page-button.is-prev {
+  left: 4px;
+}
+
+.perf-page-button.is-next {
+  right: 4px;
+}
+
+.perf-page-button:disabled {
+  opacity: 0.3;
+}
+
+.perf-place-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 6px 8px 6px 12px;
+  border: 1px solid rgb(255 226 171 / 0.4);
+  border-radius: var(--perf-radius);
+  background: rgb(255 226 171 / 0.08);
+}
+
+.perf-place-text {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.perf-place-text strong {
+  color: var(--warm, #ffe2ab);
+  font-size: clamp(13px, 2.8dvh, 17px);
+}
+
+.perf-place-text small {
+  overflow: hidden;
+  color: var(--perf-muted);
+  font-size: clamp(11px, 2.4dvh, 14px);
+  text-overflow: ellipsis;
+}
+
+.perf-place-button {
+  flex: 0 0 auto;
+  min-height: clamp(30px, 8dvh, 40px);
+  padding: 0 14px;
+  border: 1px solid var(--perf-outline);
+  border-radius: 6px;
+  background: var(--perf-slate);
+  color: var(--perf-text);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.perf-place-button.is-primary {
+  border-color: transparent;
+  background: var(--perf-cyan);
+  color: #003731;
+}
+
+.perf-place-button:disabled {
+  opacity: 0.45;
+}
+
+.perf-chip-button.is-cue {
+  border: 1px solid rgb(255 226 171 / 0.35);
+}
+
+.cue-source-row + .cue-source-row {
+  margin-top: 14px;
+}

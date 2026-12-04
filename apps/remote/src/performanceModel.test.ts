@@ -1,4 +1,4 @@
-import { tapTempoBpm } from "./performanceScreen";
+import { snapToLines, tapTempoBpm } from "./performanceScreen";
 import { describe, expect, it } from "vitest";
 import type { SectionMarkerSummary } from "@libretracks/shared/models";
 import {
@@ -56,5 +56,13 @@ describe("tap tempo", () => {
     expect(tapTempoBpm([0, 500])).toBe(120);
     expect(tapTempoBpm([0, 500, 1000, 1500])).toBe(120);
     expect(tapTempoBpm([0, 600, 1200])).toBe(100);
+  });
+});
+
+describe("placing on the grid", () => {
+  it("snaps to the nearest line, or the fallback without lines", () => {
+    expect(snapToLines(2.4, [0, 2, 4], 0)).toBe(2);
+    expect(snapToLines(3.1, [0, 2, 4], 0)).toBe(4);
+    expect(snapToLines(3.1, [], 1)).toBe(1);
   });
 });
