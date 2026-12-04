@@ -4111,6 +4111,22 @@ export async function separatorExtractStems(path: string, dir: string, folderNam
   return invokeCommand<string>("separator_extract_stems", { path, dir, folderName });
 }
 
+/**
+ * «Crear anuncio personalizado IA»: baja el WAV que creó el separador a la
+ * carpeta de anuncios personalizados (`ia_<texto>.wav`) y devuelve el anuncio.
+ */
+export async function separatorSaveAiVoiceCue(
+  url: string,
+  text: string,
+  token?: string,
+): Promise<CustomVoiceCue> {
+  return invokeCommand<CustomVoiceCue>("separator_save_ai_voice_cue", {
+    url,
+    text,
+    token: token || null,
+  });
+}
+
 export async function separatorDownloadPackage(
   url: string,
   fileName: string,

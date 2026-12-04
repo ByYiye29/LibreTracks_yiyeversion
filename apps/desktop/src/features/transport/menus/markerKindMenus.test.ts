@@ -127,3 +127,44 @@ describe("two sections on one spot", () => {
     expect(updateSectionMarker).toHaveBeenCalledWith("extra", "extra", 10, "cue");
   });
 });
+
+describe("anuncios propios y guías personalizadas IA", () => {
+  it("cada uno en su menú: los WAV propios en uno y los creados con IA en «Guías personalizadas IA»", async () => {
+    const { useCustomCuesStore } = await import("../voiceGuide/customCuesStore");
+    useCustomCuesStore.setState({
+      loaded: true,
+      refresh: async () => useCustomCuesStore.getState().cues,
+      cues: [
+        { name: "subir_intensidad", label: "Subir intensidad" },
+        { name: "ia_todos_arriba", label: "Todos arriba", ai: true },
+      ],
+    });
+    const { deps, openCreateCueKindMenu } = menus();
+    let actions: { label: string; onSelect: () => void; section?: string }[] = [];
+    let title = "";
+    (deps.setContextMenu as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+      (menu: { title: string; actions: typeof actions }) => {
+        actions = menu.actions;
+        title = menu.title;
+      },
+    );
+    openCreateCueKindMenu(10);
+    const own = actions.find((a) => a.label.startsWith("transport.customCues.group"));
+    const ai = actions.find((a) => a.label.startsWith("transport.aiCues.group"));
+    expect(own?.label).toBe("transport.customCues.group (1) ▸");
+    expect(ai?.label).toBe("transport.aiCues.group (1) ▸");
+
+    ai!.onSelect();
+    expect(title).toBe("transport.aiCues.group");
+    expect(actions.map((a) => a.label)).toEqual([
+      "Todos arriba",
+      "transport.customCues.openFolder",
+      "transport.customCues.refresh",
+    ]);
+
+    openCreateCueKindMenu(10);
+    actions.find((a) => a.label.startsWith("transport.customCues.group"))!.onSelect();
+    expect(actions[0].label).toBe("Subir intensidad");
+    expect(actions.some((a) => a.label === "Todos arriba")).toBe(false);
+  });
+});

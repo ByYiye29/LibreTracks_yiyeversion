@@ -102,6 +102,69 @@ pub async fn separator_download_package(
     Ok(dest.to_string_lossy().into_owned())
 }
 
+/// Lo más que puede pesar un anuncio (unos segundos de WAV): más es un error.
+const MAX_VOICE_CUE_BYTES: u64 = 20 * 1024 * 1024;
+
+/// «Crear anuncio personalizado IA»: baja el WAV que creó el separador (la voz
+/// guía clonada, con su tono y volumen) a la carpeta de anuncios personalizados
+/// como `ia_<texto>.wav` y devuelve cómo queda en los menús. Si ya había uno con
+/// el mismo texto, lo reemplaza (es el mismo anuncio, hecho de nuevo).
+#[tauri::command]
+pub async fn separator_save_ai_voice_cue(
+    app: AppHandle,
+    url: String,
+    token: Option<String>,
+    text: String,
+) -> Result<crate::commands::settings::CustomVoiceCueSummary, String> {
+    use libretracks_core::custom_cues::{ai_cue_name, custom_cue_label};
+
+    let name = ai_cue_name(&text).ok_or("the announcement has no words")?;
+    let parsed = reqwest::Url::parse(&url).map_err(|e| format!("invalid separator URL: {e}"))?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("the separator URL must use http or https".to_string());
+    }
+    let dir = crate::commands::settings::custom_cues_dir(&app).ok_or("no custom cues folder")?;
+    let dest = dir.join(format!("{name}.wav"));
+    let part = dir.join(format!(".{name}.wav.part"));
+
+    let client = reqwest::Client::builder()
+        .user_agent(format!("LibreTracks/{}", env!("CARGO_PKG_VERSION")))
+        .timeout(std::time::Duration::from_secs(120))
+        .build()
+        .map_err(|e| format!("http client build failed: {e}"))?;
+    let mut request = client.get(parsed);
+    if let Some(token) = token.filter(|token| !token.trim().is_empty()) {
+        request = request.bearer_auth(token.trim());
+    }
+    let response = request
+        .send()
+        .await
+        .map_err(|e| format!("could not reach the separator: {e}"))?;
+    if !response.status().is_success() {
+        return Err(format!("the separator answered HTTP {}", response.status()));
+    }
+    if response.content_length().is_some_and(|size| size > MAX_VOICE_CUE_BYTES) {
+        return Err("the announcement is too large".to_string());
+    }
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|e| format!("download interrupted: {e}"))?;
+    if bytes.len() < 44 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
+        return Err("the separator did not send a WAV".to_string());
+    }
+    fs::write(&part, &bytes).map_err(|e| format!("could not write the announcement: {e}"))?;
+    if let Err(error) = fs::rename(&part, &dest) {
+        let _ = fs::remove_file(&part);
+        return Err(format!("could not save the announcement: {error}"));
+    }
+    Ok(crate::commands::settings::CustomVoiceCueSummary {
+        label: custom_cue_label(&name),
+        name,
+        ai: true,
+    })
+}
+
 /// Una pista elegida en la vista previa del separador: su clave (la del
 /// separador, p. ej. `vocals`), su volumen y si entra silenciada.
 #[derive(Debug, Clone, serde::Deserialize)]

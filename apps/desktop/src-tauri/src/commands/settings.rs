@@ -257,6 +257,9 @@ pub struct CustomVoiceCueSummary {
     pub name: String,
     /// Cómo se enseña: «subir_intensidad_fuerte» → «Subir intensidad fuerte».
     pub label: String,
+    /// Creado con «Crear anuncio personalizado IA»: va en el menú «Guías
+    /// personalizadas IA» y no en la lista de los WAV propios.
+    pub ai: bool,
 }
 
 /// Los anuncios personalizados (carpeta del usuario y WAV desconocidos de la
@@ -286,6 +289,7 @@ pub fn list_custom_voice_cues(
         .map(|cue| CustomVoiceCueSummary {
             name: cue.name,
             label: cue.label,
+            ai: cue.ai,
         })
         .collect())
 }

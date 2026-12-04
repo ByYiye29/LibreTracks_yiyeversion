@@ -57,6 +57,22 @@ export type SeparatorInfo = {
   precision: string;
   auth_required: boolean;
   libretracks?: { package: boolean };
+  /** Anuncios IA de la voz guía (cuaderno «Separador_Voz_IA»). */
+  voice_cues?: { enabled: boolean; languages: string[]; max_chars: number };
+};
+
+/** Un anuncio IA de la voz guía mientras se crea (`/voice-cues/{id}`). */
+export type SeparatorVoiceCue = {
+  id: string;
+  text: string;
+  lang: string;
+  status: "queued" | "running" | "done" | "error";
+  /** 0..1 */
+  progress: number;
+  /** Qué está haciendo («Generando toma 2 de 4»…). */
+  stage?: string;
+  error: string | null;
+  audio_url?: string;
 };
 
 export type SeparatorJobOptions = {
@@ -199,6 +215,18 @@ export class SeparatorClient {
 
   getJob(id: string, signal?: AbortSignal): Promise<SeparatorJob> {
     return this.request(`/jobs/${encodeURIComponent(id)}`, { signal });
+  }
+
+  /** Crea un anuncio de la voz guía de LibreTracks con IA a partir de un texto. */
+  createVoiceCue(text: string, lang: string, signal?: AbortSignal): Promise<{ id: string }> {
+    const form = new FormData();
+    form.append("text", text);
+    form.append("lang", lang);
+    return this.request("/voice-cues", { method: "POST", body: form, signal });
+  }
+
+  getVoiceCue(id: string, signal?: AbortSignal): Promise<SeparatorVoiceCue> {
+    return this.request(`/voice-cues/${encodeURIComponent(id)}`, { signal });
   }
 
   cancelJob(id: string): Promise<unknown> {

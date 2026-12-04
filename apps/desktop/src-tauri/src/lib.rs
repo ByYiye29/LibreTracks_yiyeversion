@@ -426,6 +426,7 @@ pub fn run() {
             commands::cloud::cloud_cancel_transfer,
             commands::cloud::cloud_delete,
             commands::separator::separator_download_package,
+            commands::separator::separator_save_ai_voice_cue,
             commands::separator::separator_filter_package,
             commands::separator::separator_extract_stems,
             commands::youtube::youtube_tools_status,

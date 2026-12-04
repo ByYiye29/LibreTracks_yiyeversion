@@ -330,6 +330,9 @@ export type CustomVoiceCue = {
   name: string;
   /** «subir_intensidad_fuerte» → «Subir intensidad fuerte». */
   label: string;
+  /** Creado con «Crear anuncio personalizado IA» (archivo `ia_…`): tiene su
+   * propio menú, «Guías personalizadas IA». */
+  ai?: boolean;
 };
 
 export type SongMasterSummary = {

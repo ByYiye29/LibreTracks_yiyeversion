@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -10,6 +10,13 @@ vi.mock("react-i18next", () => ({
     t: (key: string, options?: { defaultValue?: string }) =>
       options?.defaultValue ?? key,
   }),
+}));
+
+const createAiVoiceCue = vi.fn(async (text: string, _lang: string) => ({ name: "ia_todos_arriba", label: text, ai: true }));
+vi.mock("../voiceGuide/aiCues", () => ({
+  AI_CUE_MAX_CHARS: 80,
+  AiCueError: class extends Error {},
+  createAiVoiceCue: (text: string, lang: string) => createAiVoiceCue(text, lang),
 }));
 
 vi.mock("./PopoverShell", () => ({
@@ -82,5 +89,20 @@ describe("VoiceGuidePopover only on jumps", () => {
     fireEvent.click(screen.getByText("transport.settingsModal.voiceGuideMissingGuideChoose"));
     expect(useGuideTrackPromptStore.getState()).toMatchObject({ dismissed: [], forced: true });
     useSongStore.setState({ song: null });
+  });
+});
+
+describe("VoiceGuidePopover anuncio personalizado IA", () => {
+  it("el botón ＋ abre el cuadro, crea el anuncio en el idioma de la voz guía y avisa que se guardó", async () => {
+    renderPopover({ voiceGuideLanguage: "es" });
+    expect(screen.queryByLabelText("transport.aiCues.prompt")).toBeNull();
+    fireEvent.click(screen.getByText("transport.aiCues.create"));
+    const input = screen.getByLabelText("transport.aiCues.prompt");
+    expect((screen.getByText("transport.aiCues.submit") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(input, { target: { value: "Todos arriba" } });
+    fireEvent.click(screen.getByText("transport.aiCues.submit"));
+    await waitFor(() => expect(screen.getByText("transport.aiCues.saved")).toBeTruthy());
+    expect(createAiVoiceCue).toHaveBeenCalledWith("Todos arriba", "es");
+    expect((input as HTMLInputElement).value).toBe("");
   });
 });

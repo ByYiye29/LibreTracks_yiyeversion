@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NetworkControls } from "../../network/NetworkControls";
 import { useNetworkPermissions } from "../../network/useNetworkPermissions";
@@ -24,6 +24,7 @@ import {
   useGuideTrackPromptStore,
 } from "../voiceGuide/guideTrackPrompt";
 import { useCustomCuesStore } from "../voiceGuide/customCuesStore";
+import { AI_CUE_MAX_CHARS, AiCueError, createAiVoiceCue } from "../voiceGuide/aiCues";
 
 type RouteOption = { value: string; label: string };
 
@@ -41,20 +42,24 @@ type Props = {
 
 type ControlsProps = Omit<Props, "open" | "anchorRef" | "onClose">;
 
-/** Anuncios personalizados: cuántos hay en la carpeta, abrirla para meter WAV
- * y actualizar la lista (y el banco de voces) sin reiniciar. */
-function CustomCuesField() {
+/** Anuncios personalizados: cuántos hay en la carpeta, abrirla para meter WAV,
+ * actualizar la lista (y el banco de voces) sin reiniciar y crear uno con IA. */
+function CustomCuesField({ language }: { language: string }) {
   const { t } = useTranslation();
   const cues = useCustomCuesStore((state) => state.cues);
   const refresh = useCustomCuesStore((state) => state.refresh);
   const openFolder = useCustomCuesStore((state) => state.openFolder);
+  const [creating, setCreating] = useState(false);
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  const own = cues.filter((cue) => !cue.ai).length;
+  const ai = cues.length - own;
   return (
     <div className="lt-pads-field lt-voice-guide-custom-cues">
       <span className="lt-pads-field-label">
-        {t("transport.customCues.count", { count: cues.length })}
+        {t("transport.customCues.count", { count: own })}
+        {ai ? ` · ${t("transport.aiCues.count", { count: ai })}` : ""}
       </span>
       <span className="lt-voice-guide-custom-cues-hint">{t("transport.customCues.hint")}</span>
       <div className="lt-voice-guide-custom-cues-actions">
@@ -63,6 +68,114 @@ function CustomCuesField() {
         </button>
         <button type="button" className="lt-pads-manage-btn" onClick={() => void refresh()}>
           {t("transport.customCues.refresh")}
+        </button>
+      </div>
+      {creating ? (
+        <AiCueCreator language={language} onClose={() => setCreating(false)} />
+      ) : (
+        <button
+          type="button"
+          className="lt-pads-manage-btn lt-voice-guide-ai-create"
+          onClick={() => setCreating(true)}
+        >
+          <span className="material-symbols-outlined" aria-hidden="true">
+            add
+          </span>
+          {t("transport.aiCues.create")}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** «Crear anuncio personalizado IA»: se escribe la instrucción y el separador la
+ * crea con la voz guía (mismo tono y volumen); al terminar se guarda sola con los
+ * demás anuncios y aparece en el menú «Guías personalizadas IA». */
+function AiCueCreator({ language, onClose }: { language: string; onClose: () => void }) {
+  const { t } = useTranslation();
+  const refresh = useCustomCuesStore((state) => state.refresh);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [stage, setStage] = useState<{ progress: number; stage: string } | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const abort = useRef<AbortController | null>(null);
+  useEffect(() => () => abort.current?.abort(), []);
+
+  const create = async () => {
+    const clean = text.trim();
+    if (!clean || busy) return;
+    const controller = new AbortController();
+    abort.current = controller;
+    setBusy(true);
+    setMessage(null);
+    setStage({ progress: 0, stage: "" });
+    try {
+      const cue = await createAiVoiceCue(clean, language, setStage, controller.signal);
+      await refresh();
+      setText("");
+      setMessage({ ok: true, text: t("transport.aiCues.saved", { label: cue.label }) });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      const kind = error instanceof AiCueError ? error.kind : "failed";
+      setMessage({
+        ok: false,
+        text:
+          kind === "offline"
+            ? t("transport.aiCues.offline")
+            : kind === "unsupported"
+              ? t("transport.aiCues.unsupported")
+              : t("transport.aiCues.failed", { error: error instanceof Error ? error.message : String(error) }),
+      });
+    } finally {
+      if (!controller.signal.aborted) {
+        setBusy(false);
+        setStage(null);
+      }
+    }
+  };
+
+  return (
+    <div className="lt-voice-guide-ai-creator">
+      <label className="lt-pads-field-label" htmlFor="lt-ai-cue-text">
+        {t("transport.aiCues.prompt")}
+      </label>
+      <input
+        id="lt-ai-cue-text"
+        className="lt-pads-select"
+        type="text"
+        value={text}
+        maxLength={AI_CUE_MAX_CHARS}
+        placeholder={t("transport.aiCues.placeholder")}
+        disabled={busy}
+        autoFocus
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") void create();
+          if (event.key === "Escape" && !busy) onClose();
+        }}
+      />
+      {busy && stage ? (
+        <span className="lt-voice-guide-custom-cues-hint" role="status">
+          {t("transport.aiCues.working", { percent: Math.round(stage.progress * 100) })}
+          {stage.stage ? ` · ${stage.stage}` : ""}
+        </span>
+      ) : null}
+      {message ? (
+        <span className={`lt-voice-guide-ai-message${message.ok ? "" : " is-error"}`} role="status">
+          {message.text}
+        </span>
+      ) : null}
+      <div className="lt-voice-guide-custom-cues-actions">
+        <button
+          type="button"
+          className="lt-pads-manage-btn"
+          disabled={busy || !text.trim()}
+          onClick={() => void create()}
+        >
+          {t("transport.aiCues.submit")}
+        </button>
+        <button type="button" className="lt-pads-manage-btn" disabled={busy} onClick={onClose}>
+          {t("transport.aiCues.close")}
         </button>
       </div>
     </div>
@@ -153,7 +266,7 @@ export function VoiceGuideControls({
               </div>
             ) : null}
 
-            <CustomCuesField />
+            <CustomCuesField language={settings.voiceGuideLanguage} />
 
             <div className="lt-pads-field">
               <span className="lt-pads-field-label">

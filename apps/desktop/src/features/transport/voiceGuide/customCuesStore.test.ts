@@ -32,6 +32,7 @@ describe("anuncios personalizados", () => {
 
   it("una marca cuyo archivo ya no está sigue teniendo nombre", () => {
     expect(customCueLabel("todos-arriba_ya")).toBe("Todos arriba ya");
+    expect(customCueLabel("ia_última_vez_coro")).toBe("Última vez coro");
     expect(customCueLabel(null)).toBe("");
   });
 });

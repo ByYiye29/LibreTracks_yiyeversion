@@ -193,49 +193,70 @@ export function createMarkerKindMenus(
   }
 
   /** La lista de anuncios personalizados como menú: cada WAV de la carpeta,
-   * más abrir la carpeta y actualizar. `onPick` aplica o crea la marca. */
+   * más abrir la carpeta y actualizar. `onPick` aplica o crea la marca. Con
+   * `ai`, los creados con «Crear anuncio personalizado IA» (su propio menú,
+   * «Guías personalizadas IA»); sin él, los WAV propios. */
   function openCustomCueList(
     onPick: (cue: CustomVoiceCue) => void,
     currentName: string | null = null,
+    ai = false,
   ) {
     const d = getDeps();
     const { t } = d;
     const store = useCustomCuesStore.getState();
     const next = bumpContextMenuPosition();
-    const actions: ContextMenuAction[] = store.cues.map((cue) => ({
-      label: `${cue.label}${cue.name === currentName ? " ✓" : ""}`,
-      swatch: markerKindColor("custom_cue"),
-      onSelect: () => onPick(cue),
-    }));
+    const group = t(ai ? "transport.aiCues.group" : "transport.customCues.group");
+    const actions: ContextMenuAction[] = store.cues
+      .filter((cue) => Boolean(cue.ai) === ai)
+      .map((cue) => ({
+        label: `${cue.label}${cue.name === currentName ? " ✓" : ""}`,
+        swatch: markerKindColor("custom_cue"),
+        onSelect: () => onPick(cue),
+      }));
     if (actions.length === 0) {
-      actions.push({ label: t("transport.customCues.empty"), disabled: true, onSelect: () => undefined });
+      actions.push({
+        label: t(ai ? "transport.aiCues.empty" : "transport.customCues.empty"),
+        disabled: true,
+        onSelect: () => undefined,
+      });
     }
     actions.push(
       {
         label: t("transport.customCues.openFolder"),
-        section: t("transport.customCues.group"),
+        section: group,
         onSelect: () => void store.openFolder(),
       },
       {
         label: t("transport.customCues.refresh"),
-        section: t("transport.customCues.group"),
+        section: group,
         onSelect: () =>
-          void store.refresh().then(() => openCustomCueList(onPick, currentName)),
+          void store.refresh().then(() => openCustomCueList(onPick, currentName, ai)),
       },
     );
-    d.setContextMenu({ x: next.x, y: next.y, title: t("transport.customCues.group"), actions });
+    d.setContextMenu({ x: next.x, y: next.y, title: group, actions });
   }
 
-  function customCueGroupEntry(onOpen: () => void): ContextMenuAction {
+  function customCueGroupEntry(onOpen: () => void, ai = false): ContextMenuAction {
     const d = getDeps();
     // Mientras se abre el menú, la lista se pone al día en segundo plano.
-    void useCustomCuesStore.getState().refresh();
-    const count = useCustomCuesStore.getState().cues.length;
+    if (!ai) void useCustomCuesStore.getState().refresh();
+    const count = useCustomCuesStore.getState().cues.filter((cue) => Boolean(cue.ai) === ai).length;
     return {
-      label: `${d.t("transport.customCues.group")}${count ? ` (${count})` : ""} ▸`,
+      label: `${d.t(ai ? "transport.aiCues.group" : "transport.customCues.group")}${count ? ` (${count})` : ""} ▸`,
       swatch: markerKindColor("custom_cue"),
       onSelect: onOpen,
     };
+  }
+
+  /** Las dos entradas: anuncios propios y «Guías personalizadas IA». */
+  function customCueGroupEntries(
+    onPick: (cue: CustomVoiceCue) => void,
+    currentName: string | null = null,
+  ): ContextMenuAction[] {
+    return [
+      customCueGroupEntry(() => openCustomCueList(onPick, currentName, false)),
+      customCueGroupEntry(() => openCustomCueList(onPick, currentName, true), true),
+    ];
   }
 
   // Variant chooser used when creating a numbered section (Verse 1-6, ...).
@@ -282,13 +303,9 @@ export function createMarkerKindMenus(
     const createCue = (label: string, create: (countIn: boolean) => void) =>
       askCountThen(label, create);
     const customEntry = withCustomCues
-      ? [
-          customCueGroupEntry(() =>
-            openCustomCueList((cue) =>
-              createCue(cue.label, (countIn) => createTypedMarker(positionSeconds, null, null, cue, countIn)),
-            ),
-          ),
-        ]
+      ? customCueGroupEntries((cue) =>
+          createCue(cue.label, (countIn) => createTypedMarker(positionSeconds, null, null, cue, countIn)),
+        )
       : [];
     d.setContextMenu({
       x: next.x,
@@ -341,10 +358,8 @@ export function createMarkerKindMenus(
               true,
             ),
         },
-        customCueGroupEntry(() =>
-          openCustomCueList((cue) =>
-            askCountThen(cue.label, (countIn) => createTypedMarker(positionSeconds, null, null, cue, countIn)),
-          ),
+        ...customCueGroupEntries((cue) =>
+          askCountThen(cue.label, (countIn) => createTypedMarker(positionSeconds, null, null, cue, countIn)),
         ),
         {
           label: markerKindLabel("custom", t),
@@ -475,11 +490,9 @@ export function createMarkerKindMenus(
               t("transport.menu.markerKindCuesGroup"),
             ),
         },
-        customCueGroupEntry(() =>
-          openCustomCueList(
-            (cue) => applyMarkerKind(section, "custom_cue", null, cue),
-            currentKind === "custom_cue" ? (section.cueName ?? null) : null,
-          ),
+        ...customCueGroupEntries(
+          (cue) => applyMarkerKind(section, "custom_cue", null, cue),
+          currentKind === "custom_cue" ? (section.cueName ?? null) : null,
         ),
       ],
     });

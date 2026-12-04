@@ -15911,6 +15911,32 @@ html.lt-mobile .lt-setlist-mixer.is-short > .lt-setlist-mixer-header > .lt-setli
   gap: 6px;
 }
 
+/* «Crear anuncio personalizado IA» (voiceGuide/aiCues). */
+.lt-voice-guide-ai-create {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.lt-voice-guide-ai-create .material-symbols-outlined {
+  font-size: 16px;
+}
+
+.lt-voice-guide-ai-creator {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lt-voice-guide-ai-message {
+  font-size: 11px;
+}
+
+.lt-voice-guide-ai-message.is-error {
+  color: rgb(var(--lt-c-ff8f8f, 255 143 143));
+}
+
 /* «Desde aquí» (tempo/ChangesFromHere): tempo y tono audibles desde el cabezal. */
 .lt-changes-from-here-hint {
   margin: 0;

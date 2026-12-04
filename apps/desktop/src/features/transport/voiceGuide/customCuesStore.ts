@@ -45,6 +45,9 @@ export const useCustomCuesStore = create<CustomCuesState>()((set): CustomCuesSta
   },
 }));
 
+/** Prefijo de los anuncios creados con IA (`AI_CUE_PREFIX` en libretracks-core). */
+export const AI_CUE_PREFIX = "ia_";
+
 /** El texto de un anuncio personalizado por su nombre de archivo, aunque el
  * archivo ya no esté en la carpeta (la marca lo sigue diciendo así). */
 export function customCueLabel(name: string | null | undefined): string {
@@ -52,6 +55,10 @@ export function customCueLabel(name: string | null | undefined): string {
   const cues: CustomVoiceCue[] = useCustomCuesStore.getState().cues;
   const known = cues.find((cue) => cue.name === name);
   if (known) return known.label;
-  const words = name.split(/[_\-\s]+/).filter(Boolean).join(" ");
+  // Los creados con IA llevan «ia_» delante (como en libretracks-core).
+  const bare = name.length > AI_CUE_PREFIX.length && name.toLowerCase().startsWith(AI_CUE_PREFIX)
+    ? name.slice(AI_CUE_PREFIX.length)
+    : name;
+  const words = bare.split(/[_\-\s]+/).filter(Boolean).join(" ");
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : name;
 }

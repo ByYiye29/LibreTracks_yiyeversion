@@ -19,6 +19,11 @@ use crate::model::MarkerKind;
 /// Nombre de la carpeta del usuario dentro de los datos de la app.
 pub const CUSTOM_CUES_DIR_NAME: &str = "custom-cues";
 
+/// Los anuncios creados con IA («Crear anuncio personalizado IA», con la voz del
+/// paquete) se guardan en la misma carpeta con este prefijo: así tienen su
+/// propio menú («Guías personalizadas IA») y su texto no lo lleva.
+pub const AI_CUE_PREFIX: &str = "ia_";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CustomCueFile {
     /// Identidad del anuncio: el nombre del archivo sin `.wav`.
@@ -26,10 +31,40 @@ pub struct CustomCueFile {
     /// Cómo se enseña: el nombre con espacios y la primera letra en mayúscula.
     pub label: String,
     pub path: PathBuf,
+    /// Creado con IA (nombre con `AI_CUE_PREFIX`).
+    pub ai: bool,
 }
 
-/// «subir_intensidad-fuerte» → «Subir intensidad fuerte».
+/// Si el anuncio se creó con IA (su nombre empieza por `AI_CUE_PREFIX`).
+pub fn is_ai_cue_name(name: &str) -> bool {
+    name.len() > AI_CUE_PREFIX.len() && name.to_lowercase().starts_with(AI_CUE_PREFIX)
+}
+
+/// Nombre de archivo (sin `.wav`) para un anuncio IA a partir de lo que dice:
+/// «¡Todos arriba!» → «ia_todos_arriba». Se conservan letras con acento y la ñ
+/// (el texto del menú sale del nombre). `None` si no queda ninguna letra.
+pub fn ai_cue_name(text: &str) -> Option<String> {
+    let mut words: Vec<String> = Vec::new();
+    let mut current = String::new();
+    for c in text.chars().flat_map(char::to_lowercase) {
+        if c.is_alphanumeric() {
+            current.push(c);
+        } else if !current.is_empty() {
+            words.push(std::mem::take(&mut current));
+        }
+    }
+    if !current.is_empty() {
+        words.push(current);
+    }
+    let slug: String = words.join("_").chars().take(60).collect();
+    let slug = slug.trim_matches('_');
+    (!slug.is_empty()).then(|| format!("{AI_CUE_PREFIX}{slug}"))
+}
+
+/// «subir_intensidad-fuerte» → «Subir intensidad fuerte». El prefijo de los
+/// anuncios IA no se enseña: «ia_todos_arriba» → «Todos arriba».
 pub fn custom_cue_label(name: &str) -> String {
+    let name = if is_ai_cue_name(name) { &name[AI_CUE_PREFIX.len()..] } else { name };
     let words: Vec<&str> = name
         .split(|c: char| c == '_' || c == '-' || c.is_whitespace())
         .filter(|word| !word.is_empty())
@@ -80,6 +115,7 @@ fn scan_dir(dir: &Path, skip_builtin: bool, out: &mut Vec<CustomCueFile>) {
         }
         out.push(CustomCueFile {
             label: custom_cue_label(&name),
+            ai: is_ai_cue_name(&name),
             name,
             path,
         });
@@ -117,6 +153,18 @@ mod tests {
         assert_eq!(custom_cue_label("todos-arriba"), "Todos arriba");
         assert_eq!(custom_cue_label("Ya"), "Ya");
         assert_eq!(custom_cue_label("ñandú_suave"), "Ñandú suave");
+    }
+
+    #[test]
+    fn ai_cues_have_their_prefix_in_the_file_and_not_in_the_menu() {
+        assert_eq!(ai_cue_name("¡Todos arriba!").as_deref(), Some("ia_todos_arriba"));
+        assert_eq!(ai_cue_name("  Última vez,  coro ").as_deref(), Some("ia_última_vez_coro"));
+        assert_eq!(ai_cue_name("¿?"), None);
+        assert!(is_ai_cue_name("ia_todos_arriba"));
+        assert!(!is_ai_cue_name("ia_"));
+        assert!(!is_ai_cue_name("idea_nueva"));
+        assert_eq!(custom_cue_label("ia_última_vez_coro"), "Última vez coro");
+        assert_eq!(custom_cue_label("subir_intensidad"), "Subir intensidad");
     }
 
     #[test]
