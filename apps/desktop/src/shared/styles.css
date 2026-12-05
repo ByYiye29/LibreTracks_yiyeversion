@@ -15929,6 +15929,14 @@ html.lt-mobile .lt-setlist-mixer.is-short > .lt-setlist-mixer-header > .lt-setli
   gap: 6px;
 }
 
+.lt-voice-guide-ai-connection {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--lt-border, rgb(var(--lt-c-ffffff, 255 255 255) / 0.12));
+}
+
 .lt-voice-guide-ai-message {
   font-size: 11px;
 }

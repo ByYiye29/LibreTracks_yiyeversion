@@ -2,7 +2,7 @@ import type { CustomVoiceCue } from "@libretracks/shared/models";
 
 import { separatorSaveAiVoiceCue } from "../desktopApi";
 import { SeparatorClient, SeparatorError, type SeparatorVoiceCue } from "../separator/separatorClient";
-import { readSeparatorPrefs } from "../separator/separatorFlow";
+import { parseSeparatorAddress, readSeparatorPrefs, writeSeparatorPrefs } from "../separator/separatorFlow";
 
 /**
  * «Crear anuncio personalizado IA»: el separador (cuaderno «Separador_Voz_IA» en
@@ -13,6 +13,38 @@ import { readSeparatorPrefs } from "../separator/separatorFlow";
  */
 
 export const AI_CUE_MAX_CHARS = 80;
+
+/** El cuaderno de Kaggle que crea los anuncios (y además separa y analiza canciones). */
+export const VOICE_AI_KAGGLE_URL =
+  "https://www.kaggle.com/kernels/welcome?src=https://github.com/ByYiye29/separador_secuencias_xyiye/blob/main/colab/Separador_Voz_IA.ipynb";
+
+/** Cómo responde el enlace guardado: crea anuncios, es otro cuaderno, o no responde. */
+export type AiCueConnection =
+  | { state: "ok"; device: string }
+  | { state: "noVoice"; device: string }
+  | { state: "fail"; message: string };
+
+/** Guarda el enlace pegado (el mismo que usa «Separar canción en pistas»). */
+export function saveAiCueAddress(raw: string): { url: string; token: string } {
+  const prefs = readSeparatorPrefs();
+  const parsed = parseSeparatorAddress(raw);
+  const next = { ...prefs, url: parsed.url, token: parsed.token ?? prefs.token };
+  writeSeparatorPrefs(next);
+  return { url: next.url, token: next.token };
+}
+
+/** Prueba el enlace guardado. */
+export async function testAiCueConnection(): Promise<AiCueConnection> {
+  const prefs = readSeparatorPrefs();
+  try {
+    const info = await new SeparatorClient(prefs.url.replace(/\/+$/, ""), prefs.token || undefined).info();
+    return info.voice_cues?.enabled
+      ? { state: "ok", device: info.device }
+      : { state: "noVoice", device: info.device };
+  } catch (error) {
+    return { state: "fail", message: error instanceof Error ? error.message : String(error) };
+  }
+}
 
 /** Por qué no se pudo crear: para un mensaje que diga qué hacer. */
 export type AiCueErrorKind = "offline" | "unsupported" | "failed";

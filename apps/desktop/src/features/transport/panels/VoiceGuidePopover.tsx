@@ -24,7 +24,17 @@ import {
   useGuideTrackPromptStore,
 } from "../voiceGuide/guideTrackPrompt";
 import { useCustomCuesStore } from "../voiceGuide/customCuesStore";
-import { AI_CUE_MAX_CHARS, AiCueError, createAiVoiceCue } from "../voiceGuide/aiCues";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import {
+  AI_CUE_MAX_CHARS,
+  AiCueError,
+  VOICE_AI_KAGGLE_URL,
+  createAiVoiceCue,
+  saveAiCueAddress,
+  testAiCueConnection,
+  type AiCueConnection,
+} from "../voiceGuide/aiCues";
+import { DEFAULT_SEPARATOR_URL, readSeparatorPrefs } from "../separator/separatorFlow";
 
 type RouteOption = { value: string; label: string };
 
@@ -88,6 +98,96 @@ function CustomCuesField({ language }: { language: string }) {
   );
 }
 
+/** El cuaderno de Kaggle que crea los anuncios, aquí mismo: abrirlo, pegar su enlace
+ * (el del paso 6, «📋 Copiar enlace») y ver si responde. Es la misma conexión que usa
+ * «Separar canción en pistas». */
+function AiCueConnectionField() {
+  const { t } = useTranslation();
+  const [address, setAddress] = useState(() => {
+    const prefs = readSeparatorPrefs();
+    if (prefs.url === DEFAULT_SEPARATOR_URL && !prefs.token) return "";
+    return prefs.token ? `${prefs.url}/?token=${prefs.token}` : prefs.url;
+  });
+  const [status, setStatus] = useState<AiCueConnection | "testing" | null>(null);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    // Con un enlace guardado, se ve al momento si el notebook sigue encendido.
+    if (address.trim()) void test(address);
+    return () => {
+      alive.current = false;
+    };
+    // solo al abrir
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const test = async (raw: string = address) => {
+    if (!raw.trim()) return;
+    saveAiCueAddress(raw.trim());
+    setStatus("testing");
+    const result = await testAiCueConnection();
+    if (alive.current) setStatus(result);
+  };
+
+  return (
+    <div className="lt-voice-guide-ai-connection">
+      <span className="lt-pads-field-label">{t("transport.aiCues.notebook")}</span>
+      <button
+        type="button"
+        className="lt-pads-manage-btn"
+        onClick={() => void openUrl(VOICE_AI_KAGGLE_URL).catch(() => undefined)}
+      >
+        {t("transport.aiCues.openKaggle")}
+      </button>
+      <label className="lt-pads-field-label" htmlFor="lt-ai-cue-link">
+        {t("transport.aiCues.link")}
+      </label>
+      <input
+        id="lt-ai-cue-link"
+        className="lt-pads-select"
+        type="text"
+        spellCheck={false}
+        value={address}
+        placeholder={t("transport.aiCues.linkPlaceholder")}
+        onChange={(event) => setAddress(event.target.value)}
+        onPaste={(event) => {
+          // Pegar el enlace basta: se guarda y se prueba solo.
+          const pasted = event.clipboardData.getData("text").trim();
+          if (!pasted) return;
+          event.preventDefault();
+          setAddress(pasted);
+          void test(pasted);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") void test();
+        }}
+      />
+      <div className="lt-voice-guide-custom-cues-actions">
+        <button
+          type="button"
+          className="lt-pads-manage-btn"
+          disabled={status === "testing" || !address.trim()}
+          onClick={() => void test()}
+        >
+          {t(status === "testing" ? "transport.aiCues.testing" : "transport.aiCues.test")}
+        </button>
+      </div>
+      {status && status !== "testing" ? (
+        <span
+          className={`lt-voice-guide-ai-message${status.state === "ok" ? "" : " is-error"}`}
+          role="status"
+        >
+          {status.state === "ok"
+            ? t("transport.aiCues.connectedOk", { device: status.device })
+            : status.state === "noVoice"
+              ? t("transport.aiCues.connectedNoVoice")
+              : t("transport.aiCues.connectFail")}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 /** «Crear anuncio personalizado IA»: se escribe la instrucción y el separador la
  * crea con la voz guía (mismo tono y volumen); al terminar se guarda sola con los
  * demás anuncios y aparece en el menú «Guías personalizadas IA». */
@@ -136,6 +236,7 @@ function AiCueCreator({ language, onClose }: { language: string; onClose: () => 
 
   return (
     <div className="lt-voice-guide-ai-creator">
+      <AiCueConnectionField />
       <label className="lt-pads-field-label" htmlFor="lt-ai-cue-text">
         {t("transport.aiCues.prompt")}
       </label>

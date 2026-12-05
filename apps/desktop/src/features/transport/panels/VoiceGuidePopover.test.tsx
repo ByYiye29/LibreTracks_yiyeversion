@@ -13,11 +13,18 @@ vi.mock("react-i18next", () => ({
 }));
 
 const createAiVoiceCue = vi.fn(async (text: string, _lang: string) => ({ name: "ia_todos_arriba", label: text, ai: true }));
+const testAiCueConnection = vi.fn(async () => ({ state: "ok", device: "GPU Tesla T4" }));
+const saveAiCueAddress = vi.fn((raw: string) => ({ url: raw, token: "" }));
 vi.mock("../voiceGuide/aiCues", () => ({
   AI_CUE_MAX_CHARS: 80,
+  VOICE_AI_KAGGLE_URL: "https://www.kaggle.com/voz-ia",
   AiCueError: class extends Error {},
   createAiVoiceCue: (text: string, lang: string) => createAiVoiceCue(text, lang),
+  testAiCueConnection: () => testAiCueConnection(),
+  saveAiCueAddress: (raw: string) => saveAiCueAddress(raw),
 }));
+const openUrl = vi.fn(async (_url: string) => undefined);
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: (url: string) => openUrl(url) }));
 
 vi.mock("./PopoverShell", () => ({
   PopoverShell: ({ children }: { children: React.ReactNode }) => children,
@@ -104,5 +111,20 @@ describe("VoiceGuidePopover anuncio personalizado IA", () => {
     await waitFor(() => expect(screen.getByText("transport.aiCues.saved")).toBeTruthy());
     expect(createAiVoiceCue).toHaveBeenCalledWith("Todos arriba", "es");
     expect((input as HTMLInputElement).value).toBe("");
+  });
+});
+
+describe("VoiceGuidePopover conexión con el notebook de voz IA", () => {
+  it("abre el notebook de Kaggle y, al pegar el enlace, lo guarda y lo prueba ahí mismo", async () => {
+    localStorage.clear();
+    renderPopover({});
+    fireEvent.click(screen.getByText("transport.aiCues.create"));
+    fireEvent.click(screen.getByText("transport.aiCues.openKaggle"));
+    expect(openUrl).toHaveBeenCalledWith("https://www.kaggle.com/voz-ia");
+    const link = screen.getByLabelText("transport.aiCues.link") as HTMLInputElement;
+    expect(link.value).toBe("");
+    fireEvent.paste(link, { clipboardData: { getData: () => " https://abc.trycloudflare.com/?token=x " } });
+    expect(saveAiCueAddress).toHaveBeenCalledWith("https://abc.trycloudflare.com/?token=x");
+    await waitFor(() => expect(screen.getByText("transport.aiCues.connectedOk")).toBeTruthy());
   });
 });
