@@ -3552,6 +3552,17 @@ const en = {
     error: "Could not load the cover. Choose a JPG, PNG or WebP image up to 8 MB.",
   },
   performanceView: {
+    placement: {
+      section: "Insert sections on the grid",
+      cue: "Insert cues on the grid",
+      any: "Insert a marker or cue on the grid",
+      button: "Marker",
+      hint: "Tap the grid where it goes",
+      added: "{{count}} added",
+      undo: "Undo",
+      cancel: "Cancel",
+      save: "Save",
+    },
     title: "Performance view",
     noSong: "No song",
     tools: "Performance tools",

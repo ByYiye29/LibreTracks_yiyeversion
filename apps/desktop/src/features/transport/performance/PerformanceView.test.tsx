@@ -245,8 +245,9 @@ describe("rejilla de los carriles de Performance", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /performanceView.marker.add/ }));
     const [, , actions] = openMenu.mock.calls[0];
-    actions[0].onSelect();
-    actions[1].onSelect();
+    // The first two draw the grid on the song; the next two use the playhead.
+    actions[2].onSelect();
+    actions[3].onSelect();
     const expected = snapPerformanceSeconds(base.performance.song, 10.1, (600 * 1) / 60);
     expect(openCreateSectionKindMenu).toHaveBeenCalledWith(expected);
     expect(openCreateCueKindMenu).toHaveBeenCalledWith(expected);
@@ -332,6 +333,11 @@ describe("Performance en el móvil y BPM/tono editables", () => {
     fireEvent.click(screen.getByRole("button", { name: "performanceView.edit.title" }));
     expect(rulerContextMenu).toHaveBeenCalled();
     const items = openMenu.mock.calls[0][2] as Array<{ label: string }>;
-    expect(items.map((item) => item.label)).toEqual(["performanceView.tempoPitch", "crear"]);
+    expect(items.map((item) => item.label)).toEqual([
+      "performanceView.tempoPitch",
+      "performanceView.placement.section",
+      "performanceView.placement.cue",
+      "crear",
+    ]);
   });
 });

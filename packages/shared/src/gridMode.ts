@@ -49,6 +49,11 @@ const ADAPTIVE: Record<AdaptiveGridWidth, { minPixels: number; finestBeats: numb
   narrowest: { minPixels: 6, finestBeats: 1 / 8 },
 };
 
+/** Minimum spacing (px) of an adaptive grid's lines. */
+export function adaptiveGridMinPixels(width: AdaptiveGridWidth): number {
+  return ADAPTIVE[width].minPixels;
+}
+
 let current: GridSetting = DEFAULT_GRID_SETTING;
 /** La última rejilla con ajuste: con «Off» se siguen viendo SUS líneas. */
 let lastDrawn: GridSetting = DEFAULT_GRID_SETTING;

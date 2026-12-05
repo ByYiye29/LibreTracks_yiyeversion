@@ -1,3 +1,4 @@
+import { songGridBetween } from "@libretracks/shared/placementGrid";
 import {
   memo,
   useCallback,
@@ -4756,22 +4757,7 @@ function PerformanceScreenHost({
   };
 
   const gridBetween = useCallback(
-    (startSeconds: number, endSeconds: number) => {
-      if (!songView) return { bars: [], beats: [] };
-      // A fine enough scale that every beat is listed; the screen decides
-      // which ones it can show.
-      const grid = buildVisibleTimelineGrid({
-        durationSeconds: songView.durationSeconds,
-        bpm: getSongBaseBpm(songView),
-        timeSignature: getSongBaseTimeSignature(songView),
-        regions: buildSongTempoRegions(songView),
-        zoomLevel: 12,
-        pixelsPerSecond: 400,
-        viewportStartSeconds: startSeconds,
-        viewportEndSeconds: endSeconds,
-      });
-      return { bars: grid.bars, beats: grid.beats };
-    },
+    (startSeconds: number, endSeconds: number) => songGridBetween(songView, startSeconds, endSeconds),
     [songView],
   );
   const describePosition = (seconds: number) => {

@@ -3584,6 +3584,17 @@ const es = {
     error: "No se pudo cargar la portada. Elige una imagen JPG, PNG o WebP de hasta 8 MB.",
   },
   performanceView: {
+    placement: {
+      section: "Insertar secciones en la rejilla",
+      cue: "Insertar avisos en la rejilla",
+      any: "Insertar marcador o aviso en la rejilla",
+      button: "Marcador",
+      hint: "Toca la rejilla donde va",
+      added: "{{count}} añadido(s)",
+      undo: "Deshacer",
+      cancel: "Cancelar",
+      save: "Guardar",
+    },
     title: "Vista Performance",
     noSong: "Sin canción",
     tools: "Herramientas de Performance",

@@ -44,6 +44,19 @@ import {
   type SongOverview,
 } from "./performanceModel";
 import { performanceStrings } from "./performanceStrings";
+import {
+  ADAPTIVE_GRID_WIDTHS,
+  FIXED_GRID_VALUES,
+  readStoredGridSetting,
+  storeGridSetting,
+  type GridSetting,
+} from "@libretracks/shared/gridMode";
+import {
+  drawPlacementGrid,
+  placementGridLines,
+  snapToPlacementGrid,
+  type SongGridLines,
+} from "@libretracks/shared/placementGrid";
 
 /**
  * The remote's Performance screen: the computer's Performance on a phone, as
@@ -89,9 +102,26 @@ export type PerformanceActions = {
 };
 
 export type CueKind = "click" | "guide";
-export type SongGrid = { bars: readonly number[]; beats: readonly number[] };
-/** What the pencil is placing and how. */
-type Placement = { label: string; apply: (seconds: number) => void };
+export type SongGrid = SongGridLines;
+/** What the pencil edits: sections, cues, time signature or tempo. */
+type EditKind = "section" | "cue" | "signature" | "tempo";
+/** Something added in the edit mode, sent to the computer on «Guardar». */
+type Draft = { id: number; seconds: number; label: string; apply: () => void };
+/** The edit mode's grid: the computer's «Grid» menu (adaptive widths, fixed
+ * values, triplets, Off), kept on this phone. */
+function gridSettingLabel(setting: GridSetting): string {
+  const S = performanceStrings();
+  const base =
+    setting.mode === "off"
+      ? S.gridOff
+      : setting.mode === "adaptive"
+        ? S.gridWidths[setting.width]
+        : setting.value in S.gridBars
+          ? S.gridBars[setting.value as keyof typeof S.gridBars]
+          : setting.value;
+  return setting.triplet ? `${base} · T` : base;
+}
+
 export type PerformanceView = "performance" | "setlist";
 
 export type PerformanceScreenProps = {
@@ -127,11 +157,15 @@ export type PerformanceScreenProps = {
   clickSplit: { enabled: boolean; available: boolean; set: (enabled: boolean) => void };
   /** The rail's sheets and the click/guide strips' gear, from the host. */
   sheets: { guide: ReactNode; setlist: ReactNode; pads: ReactNode; cueSource: (kind: CueKind) => ReactNode };
+  /** Replaces the right half of the transport while editing. */
+  editBar?: ReactNode;
 };
 
-type SheetKey = "bpm" | "key" | "edit" | "settings" | "guide" | "setlist" | "pads" | "click";
+type SheetKey = "bpm" | "key" | "edit" | "settings" | "guide" | "setlist" | "pads" | "click" | "grid";
 
 const ZOOMS = [1, 2, 4, 8];
+/** The edit mode zooms deeper: the grid subdivides down to eighths of a beat. */
+const EDIT_ZOOMS = [1, 2, 4, 8, 16, 32];
 const VIEW_STORAGE_KEY = "libretracks.remote.performanceView";
 
 function readStoredView(): PerformanceView {
@@ -158,17 +192,39 @@ export function PerformanceScreen(props: PerformanceScreenProps) {
   const [zoom, setZoom] = useState(1);
   const [view, setViewState] = useState<PerformanceView>(readStoredView);
   const [setlistTab, setSetlistTab] = useState<"tracks" | "pads">("tracks");
-  const [placing, setPlacing] = useState<Placement | null>(null);
+  const [editKind, setEditKind] = useState<EditKind | null>(null);
+  const [drafts, setDrafts] = useState<Draft[]>([]);
   const [placeAt, setPlaceAt] = useState<number | null>(null);
-  const startPlacing = (placement: Placement) => {
+  const [grid, setGridState] = useState<GridSetting>(readStoredGridSetting);
+  // With Off the lines of the last grid with snap stay on screen.
+  const [drawnGrid, setDrawnGrid] = useState<GridSetting>(grid);
+  const setGrid = (next: GridSetting) => {
+    setGridState(next);
+    if (next.mode !== "off") setDrawnGrid(next);
+    storeGridSetting(next);
+  };
+  const startEditing = (kind: EditKind) => {
     setSheet(null);
+    setDrafts([]);
     setPlaceAt(null);
-    setPlacing(placement);
+    setEditKind(kind);
     // The grid needs room: zoom in a page around the playhead.
     setZoom((value) => (value < 4 ? 4 : value));
   };
-  const stopPlacing = () => {
-    setPlacing(null);
+  const stopEditing = () => {
+    setEditKind(null);
+    setDrafts([]);
+    setPlaceAt(null);
+    setZoom((value) => (ZOOMS.includes(value) ? value : ZOOMS[ZOOMS.length - 1]));
+  };
+  const saveEditing = () => {
+    for (const draft of [...drafts].sort((a, b) => a.seconds - b.seconds)) draft.apply();
+    stopEditing();
+  };
+  const addDraft = (label: string, apply: (seconds: number) => void) => {
+    if (placeAt === null) return;
+    const at = placeAt;
+    setDrafts((list) => [...list, { id: Date.now() + Math.random(), seconds: at, label, apply: () => apply(at) }]);
     setPlaceAt(null);
   };
   const index = region ? regions.findIndex((candidate) => candidate.id === region.id) : -1;
@@ -190,8 +246,11 @@ export function PerformanceScreen(props: PerformanceScreenProps) {
       zoom={zoom}
       variant={view}
       barsBetween={props.barsBetween}
-      placing={placing !== null}
+      editing={editKind !== null}
       gridBetween={props.gridBetween}
+      gridSetting={grid}
+      drawnGrid={drawnGrid}
+      drafts={drafts}
       placeAt={placeAt}
       onPlaceAt={setPlaceAt}
       onTapSection={actions.tapSection}
@@ -223,33 +282,62 @@ export function PerformanceScreen(props: PerformanceScreenProps) {
       </button>
     </div>
   );
-  const placementBar = placing ? (
-    <div className="perf-place-bar" role="status">
-      <span className="perf-place-text">
-        <strong>{placing.label}</strong>
-        <small>{placeAt === null ? S.placeHint : props.describePosition(placeAt)}</small>
+  const editTitle =
+    editKind === "section"
+      ? S.editModeSections
+      : editKind === "cue"
+        ? S.editModeCues
+        : editKind === "signature"
+          ? S.editModeSignature
+          : S.editModeTempo;
+  const editZoomIndex = EDIT_ZOOMS.indexOf(zoom);
+  const editBar = editKind ? (
+    <div className="perf-transport-side is-editing" role="toolbar" aria-label={editTitle}>
+      <span className="perf-edit-title">
+        <strong>{editTitle}</strong>
+        <small>{drafts.length > 0 ? `${drafts.length} ${S.pendingCount}` : S.editModeHint}</small>
       </span>
-      <button type="button" className="perf-place-button" onClick={stopPlacing}>
-        {S.cancel}
+      <button
+        type="button"
+        className="perf-edit-button"
+        aria-label={S.zoomOut}
+        disabled={editZoomIndex <= 0}
+        onClick={() => setZoom(EDIT_ZOOMS[Math.max(0, editZoomIndex - 1)])}
+      >
+        <ZoomOutIcon />
+      </button>
+      <span className="perf-edit-zoom">{zoom}x</span>
+      <button
+        type="button"
+        className="perf-edit-button"
+        aria-label={S.zoomIn}
+        disabled={editZoomIndex >= EDIT_ZOOMS.length - 1}
+        onClick={() => setZoom(EDIT_ZOOMS[Math.min(EDIT_ZOOMS.length - 1, editZoomIndex + 1)])}
+      >
+        <ZoomInIcon />
       </button>
       <button
         type="button"
-        className="perf-place-button is-primary"
-        disabled={placeAt === null}
-        onClick={() => {
-          if (placeAt === null) return;
-          placing.apply(placeAt);
-          stopPlacing();
-        }}
+        className={`perf-edit-button is-text${grid.mode === "off" ? " is-off" : ""}`}
+        onClick={() => setSheet("grid")}
       >
-        {S.placeHere}
+        {S.gridLabel}: {gridSettingLabel(grid)}
+      </button>
+      <button type="button" className="perf-edit-button is-text" onClick={stopEditing}>
+        {S.cancel}
+      </button>
+      <button type="button" className="perf-edit-button is-text" disabled={drafts.length === 0} onClick={() => setDrafts([])}>
+        {S.clear}
+      </button>
+      <button type="button" className="perf-edit-button is-save" onClick={saveEditing}>
+        {S.save}
       </button>
     </div>
   ) : null;
 
   return (
-    <section className={`perf-screen is-${view}${placing ? " is-placing" : ""}`} aria-label={S.label}>
-      <TransportBar {...props} index={index} onOpen={setSheet} />
+    <section className={`perf-screen is-${view}${editKind ? " is-placing" : ""}`} aria-label={S.label}>
+      <TransportBar {...props} index={index} onOpen={setSheet} editBar={editBar} />
       {view === "setlist" ? (
         <>
           <SongCards regions={regions} current={region} meta={props.songMeta} onPick={actions.goToSong} />
@@ -257,7 +345,6 @@ export function PerformanceScreen(props: PerformanceScreenProps) {
             {overviewBand}
             {overviewSide}
           </div>
-          {placementBar}
           <div className="perf-setlist-tabs" role="tablist">
             <button
               type="button"
@@ -295,7 +382,6 @@ export function PerformanceScreen(props: PerformanceScreenProps) {
             {overviewBand}
             {overviewSide}
           </div>
-          {placementBar}
           <div className="perf-mixer-row">
             <div className="perf-mixer">{props.renderMixer({ masterSide: "start", onCueSettings })}</div>
             <aside className="perf-rail">
@@ -328,7 +414,17 @@ export function PerformanceScreen(props: PerformanceScreenProps) {
       ) : null}
       {sheet === "edit" ? (
         <Sheet title={S.editTitle} onClose={close}>
-          <EditMenu actions={actions} bpm={props.bpm} onPlace={startPlacing} />
+          <EditMenu onEdit={startEditing} />
+        </Sheet>
+      ) : null}
+      {editKind && placeAt !== null ? (
+        <Sheet title={`${S.addAt} ${props.describePosition(placeAt)}`} onClose={() => setPlaceAt(null)}>
+          <PlacePicker kind={editKind} actions={actions} bpm={props.bpm} onPick={addDraft} />
+        </Sheet>
+      ) : null}
+      {sheet === "grid" ? (
+        <Sheet title={S.gridLabel} onClose={close}>
+          <GridMenu setting={grid} onChoose={(next) => { setGrid(next); close(); }} onTriplet={() => setGrid({ ...grid, triplet: !grid.triplet })} />
         </Sheet>
       ) : null}
       {sheet === "settings" ? (
@@ -408,6 +504,7 @@ function TransportBar({
   vampActive,
   actions,
   onOpen,
+  editBar,
 }: PerformanceScreenProps & { index: number; onOpen: (sheet: SheetKey) => void }) {
   const S = performanceStrings();
   const timeRef = useRef<HTMLSpanElement | null>(null);
@@ -467,6 +564,7 @@ function TransportBar({
           <NextIcon />
         </button>
       </div>
+      {editBar ?? (
       <div className="perf-transport-side">
         <button
           type="button"
@@ -509,6 +607,7 @@ function TransportBar({
           <GearIcon />
         </button>
       </div>
+      )}
     </header>
   );
 }
@@ -530,8 +629,11 @@ function SongOverviewBand({
   zoom,
   variant = "performance",
   barsBetween,
-  placing = false,
+  editing = false,
   gridBetween,
+  gridSetting,
+  drawnGrid,
+  drafts = [],
   placeAt = null,
   onPlaceAt,
   onTapSection,
@@ -547,10 +649,15 @@ function SongOverviewBand({
    * (name and bars) over the waveform. */
   variant?: PerformanceView;
   barsBetween?: (startSeconds: number, endSeconds: number) => number | null;
-  /** The pencil is placing something: the grid is drawn and a tap or drag on
-   * the bar picks a grid point instead of jumping. */
-  placing?: boolean;
+  /** The edit mode: the grid is drawn, a tap picks a grid point (a drag
+   * slides the zoomed song) and the page follows the playhead. */
+  editing?: boolean;
   gridBetween?: (startSeconds: number, endSeconds: number) => SongGrid;
+  /** The «Grid» menu's choice. Off: the lines (of `drawnGrid`) stay,
+   * fainter, and the point lands exactly where tapped. */
+  gridSetting?: GridSetting;
+  drawnGrid?: GridSetting;
+  drafts?: readonly Draft[];
   placeAt?: number | null;
   onPlaceAt?: (seconds: number) => void;
   onTapSection: (section: PerformanceSection) => void;
@@ -564,22 +671,22 @@ function SongOverviewBand({
   const duration = Math.max(0.001, region.endSeconds - region.startSeconds);
   const span = duration / zoom;
   const [pageStart, setPageStart] = useState(region.startSeconds);
-  const viewStart = zoom === 1 ? region.startSeconds : pageStart;
+  const clampPage = (start: number) => Math.min(region.endSeconds - span, Math.max(region.startSeconds, start));
+  const viewStart = zoom === 1 ? region.startSeconds : clampPage(pageStart);
   const viewEnd = viewStart + span;
-  const pinRef = useRef<HTMLDivElement | null>(null);
-  const grid = useMemo(
-    () => (placing && gridBetween ? gridBetween(viewStart, viewEnd) : null),
-    [placing, gridBetween, viewStart, viewEnd],
-  );
-  // The lines a placement snaps to: beats when they are far enough apart to
-  // tell, else bars. These are exactly the lines drawn bright.
-  const snapLines = useMemo(() => {
-    if (!grid || width <= 0) return [] as number[];
-    const pxPerSecond = width / span;
-    const beatGap = grid.beats.length > 1 ? (grid.beats[1] - grid.beats[0]) * pxPerSecond : 0;
-    const lines = beatGap >= 12 ? [...grid.bars, ...grid.beats] : [...grid.bars];
-    return lines.filter((t) => t >= region.startSeconds - 1e-6 && t <= region.endSeconds + 1e-6).sort((a, b) => a - b);
-  }, [grid, width, span, region.startSeconds, region.endSeconds]);
+  const pageStartRef = useRef(viewStart);
+  pageStartRef.current = viewStart;
+  // A drag by hand stops the page following the playhead for a moment.
+  const holdFollowUntilRef = useRef(0);
+  const dragRef = useRef<{ x: number; start: number; moved: boolean } | null>(null);
+  const placement = useMemo(() => {
+    if (!editing || !gridBetween || width <= 0) return null;
+    const margin = span * 0.1;
+    return placementGridLines(gridBetween(viewStart - margin, viewEnd + margin), width / span, gridSetting, {
+      drawnSetting: drawnGrid,
+    });
+  }, [editing, gridBetween, width, span, viewStart, viewEnd, gridSetting, drawnGrid]);
+  const gridOff = gridSetting?.mode === "off";
 
   useLayoutEffect(() => {
     const host = hostRef.current;
@@ -622,7 +729,8 @@ function SongOverviewBand({
       if (x1 <= x0) continue;
       context.fillStyle = withAlpha(section.color, 0.2);
       context.fillRect(x0, header, x1 - x0, height - header);
-      context.fillStyle = variant === "setlist" ? "rgba(186, 202, 197, 0.78)" : withAlpha(section.color, 0.92);
+      context.fillStyle =
+        editing ? "rgba(238, 244, 242, 0.9)" : variant === "setlist" ? "rgba(186, 202, 197, 0.78)" : withAlpha(section.color, 0.92);
       for (let x = Math.floor(x0); x < x1; x += 1) {
         const level = columns[firstColumn + x] ?? 0;
         const half = Math.max(0.5, level * reach);
@@ -634,74 +742,83 @@ function SongOverviewBand({
         context.fillRect(Math.round(x0), 0, 2, height);
       }
     }
-    if (grid) {
-      const strong = new Set(snapLines);
-      context.fillStyle = "rgba(255, 255, 255, 0.14)";
-      for (const beat of grid.beats) {
-        if (strong.has(beat)) continue;
-        context.fillRect(Math.round(toX(beat)), header, 1, height - header);
-      }
-      context.fillStyle = "rgba(255, 255, 255, 0.5)";
-      for (const line of snapLines) {
-        const isBar = grid.bars.includes(line);
-        context.fillStyle = isBar ? "rgba(255, 255, 255, 0.62)" : "rgba(255, 255, 255, 0.3)";
-        context.fillRect(Math.round(toX(line)), header, isBar ? 1.5 : 1, height - header);
-      }
-    }
-  }, [sections, columns, width, viewStart, span, duration, region.startSeconds, variant, grid, snapLines]);
+    if (placement) drawPlacementGrid(context, placement.lines, toX, header, height, width, gridOff);
+  }, [sections, columns, width, viewStart, span, duration, region.startSeconds, variant, placement, gridOff, editing]);
 
-  // The red playhead, outside React; zoomed, the page turns with it.
+  // The red playhead, outside React. Zoomed, the page turns with it; while
+  // editing it slides along with the song (the playhead near the left edge).
   useEffect(() => {
     let frame = 0;
+    let last = readPosition();
     const tick = () => {
       const position = readPosition();
-      if (zoom > 1 && !placing) {
-        const inside = position >= region.startSeconds && position <= region.endSeconds;
-        if (inside && (position < pageStart || position > pageStart + span)) {
-          const next = Math.min(region.endSeconds - span, Math.max(region.startSeconds, position - span * 0.1));
+      const moving = Math.abs(position - last) > 1e-4;
+      last = position;
+      const inside = position >= region.startSeconds && position <= region.endSeconds;
+      if (zoom > 1 && inside) {
+        const start = pageStartRef.current;
+        if (editing) {
+          if (moving && performance.now() > holdFollowUntilRef.current) {
+            const target = clampPage(position - span * 0.15);
+            if (Math.abs(target - start) > span * 0.004) {
+              pageStartRef.current = target;
+              setPageStart(target);
+            }
+          }
+        } else if (position < start || position > start + span) {
+          const next = clampPage(position - span * 0.1);
+          pageStartRef.current = next;
           setPageStart(next);
         }
       }
+      const fraction = (Math.min(region.endSeconds, Math.max(region.startSeconds, position)) - pageStartRef.current) / span;
       const node = playheadRef.current;
       if (node) {
-        const fraction = (Math.min(region.endSeconds, Math.max(region.startSeconds, position)) - viewStart) / span;
         node.style.left = `${Math.max(0, Math.min(1, fraction)) * 100}%`;
         node.style.visibility = fraction < -0.001 || fraction > 1.001 ? "hidden" : "visible";
       }
       const elapsed = elapsedRef.current;
-      if (elapsed) {
-        const fraction = (Math.min(region.endSeconds, Math.max(region.startSeconds, position)) - viewStart) / span;
-        elapsed.style.width = `${Math.max(0, Math.min(1, fraction)) * 100}%`;
-      }
+      if (elapsed) elapsed.style.width = `${Math.max(0, Math.min(1, fraction)) * 100}%`;
       frame = window.requestAnimationFrame(tick);
     };
     frame = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(frame);
-  }, [readPosition, region.startSeconds, region.endSeconds, zoom, pageStart, span, viewStart, placing]);
+    // clampPage only depends on the region and the span, listed here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readPosition, region.startSeconds, region.endSeconds, zoom, span, editing]);
 
   useEffect(() => {
     if (zoom === 1) setPageStart(region.startSeconds);
   }, [zoom, region.startSeconds]);
 
-  // Placing starts on the page around the playhead.
+  // Editing starts (or zooms) on the page around the playhead.
   useEffect(() => {
-    if (!placing || zoom <= 1) return;
+    if (!editing || zoom <= 1) return;
     const position = Math.min(region.endSeconds, Math.max(region.startSeconds, readPosition()));
-    setPageStart(Math.min(region.endSeconds - span, Math.max(region.startSeconds, position - span * 0.3)));
-    // Only when placing begins (or the zoom changes while placing).
+    setPageStart(clampPage(position - span * 0.3));
+    // Only when editing begins or the zoom changes while editing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [placing, zoom]);
+  }, [editing, zoom]);
 
-  const pick = (clientX: number, layer: HTMLElement) => {
-    if (!onPlaceAt) return;
+  const secondsAt = (clientX: number, layer: HTMLElement) => {
     const box = layer.getBoundingClientRect();
     const fraction = Math.max(0, Math.min(1, (clientX - box.left) / Math.max(1, box.width)));
-    const seconds = viewStart + fraction * span;
-    onPlaceAt(snapToLines(seconds, snapLines, region.startSeconds));
+    return viewStart + fraction * span;
   };
+  const pick = (clientX: number, layer: HTMLElement) => {
+    if (!onPlaceAt) return;
+    const raw = secondsAt(clientX, layer);
+    const lines = (placement?.snap ?? []).filter(
+      (t) => t >= region.startSeconds - 1e-6 && t <= region.endSeconds + 1e-6,
+    );
+    const snapped = gridOff ? raw : snapToPlacementGrid(raw, lines);
+    onPlaceAt(Math.min(region.endSeconds, Math.max(region.startSeconds, snapped)));
+  };
+  const xOf = (seconds: number) => `${((seconds - viewStart) / span) * 100}%`;
+  const inView = (seconds: number) => seconds >= viewStart - 1e-6 && seconds <= viewEnd + 1e-6;
 
   return (
-    <div className={`perf-overview is-${variant}`} ref={hostRef}>
+    <div className={`perf-overview is-${variant}${editing ? " is-editing" : ""}`} ref={hostRef}>
       <canvas ref={canvasRef} className="perf-overview-canvas" aria-hidden="true" />
       <div className="perf-elapsed" ref={elapsedRef} aria-hidden="true" />
       {sections
@@ -733,20 +850,40 @@ function SongOverviewBand({
             </button>
           );
         })}
-      {placing ? (
+      {editing ? (
         <div
           className="perf-place-layer"
           onPointerDown={(event) => {
             event.currentTarget.setPointerCapture(event.pointerId);
-            pick(event.clientX, event.currentTarget);
+            dragRef.current = { x: event.clientX, start: viewStart, moved: false };
           }}
           onPointerMove={(event) => {
-            if (event.currentTarget.hasPointerCapture(event.pointerId)) pick(event.clientX, event.currentTarget);
+            const drag = dragRef.current;
+            if (!drag || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+            const dx = event.clientX - drag.x;
+            if (Math.abs(dx) > 8) drag.moved = true;
+            if (drag.moved && zoom > 1) {
+              holdFollowUntilRef.current = performance.now() + 2500;
+              const next = clampPage(drag.start - (dx / Math.max(1, width)) * span);
+              pageStartRef.current = next;
+              setPageStart(next);
+            }
+          }}
+          onPointerUp={(event) => {
+            const drag = dragRef.current;
+            dragRef.current = null;
+            if (drag && !drag.moved) pick(event.clientX, event.currentTarget);
+          }}
+          onPointerCancel={() => {
+            dragRef.current = null;
           }}
         >
-          {placeAt !== null && placeAt >= viewStart && placeAt <= viewEnd ? (
-            <div className="perf-place-pin" ref={pinRef} style={{ left: `${((placeAt - viewStart) / span) * 100}%` }} />
-          ) : null}
+          {drafts.filter((draft) => inView(draft.seconds)).map((draft) => (
+            <div key={draft.id} className="perf-draft-pin" style={{ left: xOf(draft.seconds) }}>
+              <span>{draft.label}</span>
+            </div>
+          ))}
+          {placeAt !== null && inView(placeAt) ? <div className="perf-place-pin" style={{ left: xOf(placeAt) }} /> : null}
           {zoom > 1 ? (
             <>
               <button
@@ -755,7 +892,11 @@ function SongOverviewBand({
                 aria-label={performanceStrings().pagePrev}
                 disabled={viewStart <= region.startSeconds + 1e-6}
                 onPointerDown={(event) => event.stopPropagation()}
-                onClick={() => setPageStart(Math.max(region.startSeconds, viewStart - span * 0.8))}
+                onPointerUp={(event) => event.stopPropagation()}
+                onClick={() => {
+                  holdFollowUntilRef.current = performance.now() + 2500;
+                  setPageStart(clampPage(viewStart - span * 0.8));
+                }}
               >
                 ‹
               </button>
@@ -765,7 +906,11 @@ function SongOverviewBand({
                 aria-label={performanceStrings().pageNext}
                 disabled={viewEnd >= region.endSeconds - 1e-6}
                 onPointerDown={(event) => event.stopPropagation()}
-                onClick={() => setPageStart(Math.min(region.endSeconds - span, viewStart + span * 0.8))}
+                onPointerUp={(event) => event.stopPropagation()}
+                onClick={() => {
+                  holdFollowUntilRef.current = performance.now() + 2500;
+                  setPageStart(clampPage(viewStart + span * 0.8));
+                }}
               >
                 ›
               </button>
@@ -933,81 +1078,146 @@ const CUE_KINDS = [
   "worship_freely", "next_song",
 ] as const satisfies readonly MarkerKind[];
 
-/** The pencil: pick what to insert, then where (on the song bar, on the grid). */
-function EditMenu({
+/** The pencil: what to edit. The edit mode then shows the grid on the song
+ * bar; a tap on it picks the point and asks what goes there. */
+function EditMenu({ onEdit }: { onEdit: (kind: EditKind) => void }) {
+  const S = performanceStrings();
+  const modes: Array<[EditKind, string]> = [
+    ["section", S.editModeSections],
+    ["cue", S.editModeCues],
+    ["signature", S.editModeSignature],
+    ["tempo", S.editModeTempo],
+  ];
+  return (
+    <div className="perf-menu perf-edit-menu">
+      {modes.map(([kind, label]) => (
+        <button key={kind} type="button" className="perf-edit-mode" onClick={() => onEdit(kind)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** What goes at the tapped grid point, for the current edit mode. */
+function PlacePicker({
+  kind,
   actions,
   bpm,
-  onPlace,
+  onPick,
 }: {
+  kind: EditKind;
   actions: PerformanceActions;
   bpm: number | null;
-  onPlace: (placement: Placement) => void;
+  onPick: (label: string, apply: (seconds: number) => void) => void;
 }) {
   const S = performanceStrings();
-  const [tempo, setTempo] = useState(false);
-  if (tempo) {
+  if (kind === "tempo") {
     return (
       <div>
         <p className="perf-menu-title">{S.tempoPrompt}</p>
-        <BpmEditor
-          bpm={bpm}
-          onApply={(value) =>
-            onPlace({ label: `${S.editTempo.replace(/…$/, "")} · ${formatBpmValue(value)} BPM`, apply: (at) => actions.tempoAt(value, at) })
-          }
-        />
+        <BpmEditor bpm={bpm} onApply={(value) => onPick(`${formatBpmValue(value)} BPM`, (at) => actions.tempoAt(value, at))} />
       </div>
     );
   }
-  return (
-    <div className="perf-menu">
-      <p className="perf-menu-title">{S.editSection}</p>
-      <div className="perf-chip-grid">
-        {SECTION_KINDS.map((kind) => {
-          const name = S.sectionNames[kind as keyof typeof S.sectionNames];
-          return (
-            <button
-              key={kind}
-              type="button"
-              className="perf-chip-button"
-              onClick={() => onPlace({ label: name, apply: (at) => actions.createSection(kind, name, at) })}
-            >
-              {name}
-            </button>
-          );
-        })}
-      </div>
-      <p className="perf-menu-title">{S.editCue}</p>
-      <div className="perf-chip-grid">
-        {CUE_KINDS.map((kind) => {
-          const name = S.cueNames[kind];
-          return (
-            <button
-              key={kind}
-              type="button"
-              className="perf-chip-button is-cue"
-              onClick={() => onPlace({ label: name, apply: (at) => actions.createSection(kind, name, at) })}
-            >
-              {name}
-            </button>
-          );
-        })}
-      </div>
-      <p className="perf-menu-title">{S.editSignature}</p>
+  if (kind === "signature") {
+    return (
       <div className="perf-chip-grid">
         {SIGNATURES.map((signature) => (
           <button
             key={signature}
             type="button"
             className="perf-chip-button"
-            onClick={() => onPlace({ label: `${S.editSignature} ${signature}`, apply: (at) => actions.signatureAt(signature, at) })}
+            onClick={() => onPick(signature, (at) => actions.signatureAt(signature, at))}
           >
             {signature}
           </button>
         ))}
       </div>
-      <button type="button" className="perf-secondary" onClick={() => setTempo(true)}>
-        {S.editTempo}
-      </button>
+    );
+  }
+  const kinds: readonly MarkerKind[] = kind === "section" ? SECTION_KINDS : CUE_KINDS;
+  return (
+    <div className="perf-chip-grid">
+      {kinds.map((markerKind) => {
+        const name =
+          kind === "section"
+            ? S.sectionNames[markerKind as keyof typeof S.sectionNames]
+            : S.cueNames[markerKind as (typeof CUE_KINDS)[number]];
+        return (
+          <button
+            key={markerKind}
+            type="button"
+            className={`perf-chip-button${kind === "cue" ? " is-cue" : ""}`}
+            onClick={() => onPick(name, (at) => actions.createSection(markerKind, name, at))}
+          >
+            {name}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The computer's «Grid» menu: adaptive (follows the zoom), fixed, triplets
+ * and Off (free placement). */
+function GridMenu({
+  setting,
+  onChoose,
+  onTriplet,
+}: {
+  setting: GridSetting;
+  onChoose: (setting: GridSetting) => void;
+  onTriplet: () => void;
+}) {
+  const S = performanceStrings();
+  const triplet = setting.triplet;
+  return (
+    <div className="perf-menu perf-grid-menu">
+      <p className="perf-menu-title">{S.gridAdaptiveHeading}</p>
+      <div className="perf-chip-grid">
+        {ADAPTIVE_GRID_WIDTHS.map((width) => (
+          <button
+            key={width}
+            type="button"
+            className={`perf-chip-button${setting.mode === "adaptive" && setting.width === width ? " is-active" : ""}`}
+            onClick={() => onChoose({ mode: "adaptive", width, triplet })}
+          >
+            {S.gridWidths[width]}
+          </button>
+        ))}
+      </div>
+      <p className="perf-menu-title">{S.gridFixedHeading}</p>
+      <div className="perf-chip-grid">
+        {FIXED_GRID_VALUES.map((value) => (
+          <button
+            key={value}
+            type="button"
+            className={`perf-chip-button${setting.mode === "fixed" && setting.value === value ? " is-active" : ""}`}
+            onClick={() => onChoose({ mode: "fixed", value, triplet })}
+          >
+            {value in S.gridBars ? S.gridBars[value as keyof typeof S.gridBars] : value}
+          </button>
+        ))}
+      </div>
+      <div className="perf-chip-grid">
+        <button
+          type="button"
+          className={`perf-chip-button${triplet ? " is-active" : ""}`}
+          aria-pressed={triplet}
+          onClick={onTriplet}
+        >
+          {S.gridTriplet}
+        </button>
+        <button
+          type="button"
+          className={`perf-chip-button${setting.mode === "off" ? " is-active" : ""}`}
+          onClick={() => onChoose({ mode: "off", triplet })}
+        >
+          {S.gridOff}
+        </button>
+      </div>
+      <p className="perf-menu-hint">{S.gridHint}</p>
     </div>
   );
 }

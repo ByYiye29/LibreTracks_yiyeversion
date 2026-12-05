@@ -27,6 +27,7 @@ import { snapPerformanceSeconds } from "./performanceSnap";
 import { songEndActionMenuItems } from "../songs/songEndAction";
 import { useSetlistStore } from "../setlist/setlistStore";
 import { usePerformanceStore } from "./performanceStore";
+import { PlacementBar, PlacementGridLayer, startPlacement } from "../setlist/SongPlacement";
 import "../setlist/setlist.css";
 import "./performance.css";
 import { openSetlistFileMenu, type SetlistFileActions } from "../setlist/setlistFileMenu";
@@ -183,14 +184,19 @@ function PerformanceViewComponent({
         label: `${t("performanceView.tempoPitch")}${editing ? " ✓" : ""}`,
         onSelect: () => toggleEditing(),
       },
+      { label: t("performanceView.placement.section"), onSelect: () => startPlacement("section", song) },
+      { label: t("performanceView.placement.cue"), onSelect: () => startPlacement("cue", song) },
       ...menus.rulerContextMenu(playheadOnGrid(), null),
     ]);
   };
-  // Marcador o aviso en el cabezal, en la línea de la rejilla (libre con «Off»).
+  // Marcador o aviso: se dibuja la rejilla sobre la canción y se toca el
+  // punto (libre con «Off»); también en el cabezal, como antes.
   const openMarkerMenu = (event: ReactMouseEvent<HTMLElement>) => {
     if (!shownRegion) return;
     const at = playheadOnGrid();
     menus.openMenu(event, t("performanceView.marker.title"), [
+      { label: t("performanceView.placement.section"), onSelect: () => startPlacement("section", song) },
+      { label: t("performanceView.placement.cue"), onSelect: () => startPlacement("cue", song) },
       { label: t("performanceView.marker.section"), onSelect: () => menus.openCreateSectionKindMenu(at) },
       { label: t("performanceView.marker.cue"), onSelect: () => menus.openCreateCueKindMenu(at) },
     ]);
@@ -286,6 +292,7 @@ function PerformanceViewComponent({
             onSectionContextMenu={onSectionContextMenu}
             singleTapJump
           />
+          <PlacementGridLayer song={song} region={shownRegion} menus={menus} />
         </OverviewZoom>
       ) : (
         <p className="lt-performance-empty">{t("performanceView.noSong")}</p>
@@ -442,6 +449,12 @@ function PerformanceViewComponent({
           {songDetails ? <span className="lt-performance-song-meta">{songDetails}</span> : null}
           {short ? null : tools}
         </header>
+        <PlacementBar
+          song={song}
+          zoom={short ? zoom : null}
+          runAction={runAction}
+          onSnapshotApplied={onSnapshotApplied}
+        />
         {short ? (
           <div className="lt-performance-overview-row">
             {overview}

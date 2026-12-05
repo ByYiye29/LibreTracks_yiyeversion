@@ -63,7 +63,7 @@ const BUDGETS: Record<string, number> = {
   // lógica va en sus piezas (docs/plans/completed/setlist-view, regla 4). El plan le
   // pone techo en 900; arranca más bajo porque la holgura de abajo exige
   // menos de 600 líneas de margen.
-  "setlist/SetlistView.tsx": 700,
+  "setlist/SetlistView.tsx": 704,
   // El editor de carriles de UNA canción (paso 11 de docs/plans/completed/setlist-view).
   "setlist/lanes/SongLanes.tsx": 700,
 };

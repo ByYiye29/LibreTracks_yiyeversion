@@ -1176,3 +1176,165 @@
 .cue-source-row + .cue-source-row {
   margin-top: 14px;
 }
+
+/* ── Edit mode (pencil): the right half of the transport ── */
+.perf-transport-side.is-editing {
+  flex: 1 1 48%;
+  align-items: center;
+  justify-content: flex-end;
+  gap: clamp(4px, 1vw, 12px);
+  min-width: 0;
+}
+
+.perf-edit-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin-right: auto;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.perf-edit-title strong {
+  color: var(--perf-cyan);
+  font-size: clamp(12px, 2.4dvh, 16px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.perf-edit-title small {
+  color: var(--perf-muted);
+  font-size: clamp(10px, 1.9dvh, 13px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.perf-edit-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-width: clamp(30px, 5vw, 44px);
+  padding: 0 clamp(4px, 0.8vw, 10px);
+  border: 0;
+  border-radius: var(--perf-radius);
+  background: transparent;
+  color: var(--perf-cyan);
+  font-size: clamp(12px, 2.4dvh, 17px);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.perf-edit-button svg {
+  width: clamp(18px, 3.6dvh, 26px);
+  height: clamp(18px, 3.6dvh, 26px);
+}
+
+.perf-edit-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.perf-edit-button.is-off {
+  color: var(--perf-muted);
+}
+
+.perf-edit-button.is-save {
+  height: 78%;
+  padding: 0 clamp(10px, 2vw, 22px);
+  border: 1.5px solid var(--perf-cyan);
+}
+
+.perf-edit-zoom {
+  min-width: 2.4em;
+  color: var(--perf-cyan);
+  font-size: clamp(12px, 2.4dvh, 17px);
+  font-weight: 600;
+  text-align: center;
+}
+
+.perf-overview.is-editing {
+  outline: 1px solid rgb(87 241 219 / 0.35);
+}
+
+.perf-draft-pin {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--perf-cyan);
+  pointer-events: none;
+}
+
+.perf-draft-pin span {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  padding: 1px 6px;
+  border: 1px dashed var(--perf-cyan);
+  border-radius: 5px;
+  background: rgb(19 19 19 / 0.85);
+  color: var(--perf-cyan);
+  font-size: clamp(10px, 2dvh, 13px);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.perf-edit-menu {
+  display: grid;
+  gap: 10px;
+}
+
+.perf-edit-mode {
+  min-height: 48px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--perf-cyan);
+  color: #00201c;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.perf-chip-button.is-active {
+  outline: 2px solid var(--perf-cyan);
+  color: var(--perf-cyan);
+}
+
+.perf-menu-hint {
+  margin: 10px 0 0;
+  color: var(--perf-muted);
+  font-size: 12px;
+}
+
+@media (orientation: portrait), (max-width: 620px) {
+  .perf-transport-side.is-editing {
+    flex-wrap: wrap;
+    height: auto;
+  }
+}
+
+.perf-screen.is-placing .perf-transport-main {
+  flex: 0 1 36%;
+  max-width: 38%;
+}
+
+.perf-screen.is-placing .perf-transport {
+  gap: clamp(8px, 1.5vw, 20px);
+}
+
+.perf-transport-side.is-editing > * {
+  flex-shrink: 0;
+}
+
+.perf-transport-side.is-editing > .perf-edit-title {
+  flex: 1 1 0;
+  flex-shrink: 1;
+}
+
+.perf-transport-side.is-editing .perf-edit-button.is-text {
+  padding: 0 clamp(3px, 0.6vw, 8px);
+  font-size: clamp(11px, 2.1dvh, 15px);
+}

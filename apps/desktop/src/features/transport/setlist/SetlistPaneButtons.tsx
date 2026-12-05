@@ -3,6 +3,7 @@ import { FEATURE_FLAGS } from "@libretracks/shared/featureFlags";
 import { SceneMenuButton } from "../scenes/SceneMenuButton";
 import { SetlistEditButton } from "./SetlistEditDrawer";
 import { useSetlistStore } from "./setlistStore";
+import { usePlacementStore } from "./placementStore";
 import type { SetlistLayoutClass } from "./useSetlistLayout";
 
 /** The view buttons (Mix/Song on the phone, Lyrics, Edit). The Setlist puts
@@ -24,6 +25,7 @@ export function SetlistPaneButtons({
   const setLyricsOpen = useSetlistStore((state) => state.setLyricsOpen);
   const lyricsSide = useSetlistStore((state) => state.lyricsSide);
   const setLyricsSide = useSetlistStore((state) => state.setLyricsSide);
+  const placing = usePlacementStore((state) => state.kind !== null);
   return (
     <>
       {layout === "short" && lyricsPane ? (
@@ -79,6 +81,20 @@ export function SetlistPaneButtons({
           {t("setlistView.lyrics.button")}
         </button>
       ) : null}
+      <button
+        type="button"
+        className={`lt-setlist-pane-toggle${placing ? " is-active" : ""}`}
+        aria-pressed={placing}
+        title={t("performanceView.placement.any")}
+        onClick={() => {
+          const store = usePlacementStore.getState();
+          if (store.kind) store.stop();
+          else store.start("any");
+        }}
+      >
+        <span className="material-symbols-outlined" aria-hidden="true">add_location_alt</span>
+        {t("performanceView.placement.button")}
+      </button>
       <SetlistEditButton />
       {/* A phone: the scenes fold into one button here, out of the mixer's height. */}
       {layout === "short" ? <SceneMenuButton className="lt-setlist-pane-toggle" /> : null}

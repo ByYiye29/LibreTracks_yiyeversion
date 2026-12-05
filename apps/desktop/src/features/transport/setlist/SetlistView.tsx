@@ -20,6 +20,7 @@ import { useLyricsWidthResize } from "./useLyricsWidthResize";
 import type { VideoLaneBindings } from "../video/VideoClipHotspots";
 import { FEATURE_FLAGS } from "@libretracks/shared/featureFlags";
 import { OverviewZoom } from "./OverviewZoom";
+import { PlacementBar, PlacementGridLayer } from "./SongPlacement";
 import { SetlistLyrics, SetlistLyricsPane } from "./SetlistLyrics";
 import { textEditModes, waveformEditModes } from "./waveformEditModes";
 import { WaveDock } from "./WaveDock";
@@ -458,6 +459,7 @@ function SetlistViewComponent({
     <Zone name="overview" drop={songDrop}>
       {shownRegion ? (
         <>
+          <PlacementBar song={performance.song} runAction={runAction} onSnapshotApplied={onSnapshotApplied} />
           {editMode === "arrangement" ? (
             layout === "short" ? (
               <SetlistArrangementEditor
@@ -550,6 +552,7 @@ function SetlistViewComponent({
                 }
               />
                 {sectionLayer}
+                <PlacementGridLayer song={performance.song} region={shownRegion} menus={menus} />
               </OverviewZoom>}
         </>
       ) : null}

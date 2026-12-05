@@ -9,6 +9,7 @@
     "./desktopApi": "./src/desktopApi.ts",
     "./timelineMath": "./src/timelineMath.ts",
     "./gridMode": "./src/gridMode.ts",
+    "./placementGrid": "./src/placementGrid.ts",
     "./meterBallistics": "./src/meterBallistics.ts",
     "./faderScale": "./src/faderScale.ts",
     "./playbackClock": "./src/playbackClock.ts",
