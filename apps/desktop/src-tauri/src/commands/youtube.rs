@@ -32,6 +32,8 @@ pub struct YoutubeToolsStatus {
     pub ready: bool,
     pub yt_dlp: bool,
     pub deno: bool,
+    /// ffmpeg (solo para video: une la imagen y el sonido en un MP4).
+    pub ffmpeg: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -98,6 +100,19 @@ pub(crate) fn platform_assets(os: &str, arch: &str) -> Option<(&'static str, &'s
     }
 }
 
+/// ffmpeg para este equipo (binario estático, comprimido con gzip), de
+/// github.com/eugeneware/ffmpeg-static. Solo hace falta para descargar video.
+pub(crate) fn ffmpeg_asset(os: &str, arch: &str) -> Option<&'static str> {
+    match (os, arch) {
+        ("macos", "aarch64") => Some("ffmpeg-darwin-arm64.gz"),
+        ("macos", _) => Some("ffmpeg-darwin-x64.gz"),
+        ("windows", _) => Some("ffmpeg-win32-x64.gz"),
+        ("linux", "aarch64") => Some("ffmpeg-linux-arm64.gz"),
+        ("linux", _) => Some("ffmpeg-linux-x64.gz"),
+        _ => None,
+    }
+}
+
 fn exe(name: &str) -> String {
     if cfg!(windows) {
         format!("{name}.exe")
@@ -114,15 +129,31 @@ fn deno_path(dir: &Path) -> PathBuf {
     dir.join(exe("deno"))
 }
 
+fn ffmpeg_path(dir: &Path) -> PathBuf {
+    dir.join(exe("ffmpeg"))
+}
+
+/// ffmpeg bajado por `youtube_prepare_tools(video)` (lo usan también «Unir video y audio»).
+pub(crate) fn ffmpeg_tool(app: &AppHandle) -> Result<PathBuf, String> {
+    let path = ffmpeg_path(&tools_dir(app)?);
+    if path.is_file() {
+        Ok(path)
+    } else {
+        Err("tools not ready".to_string())
+    }
+}
+
 #[tauri::command(async)]
 pub fn youtube_tools_status(app: AppHandle) -> Result<YoutubeToolsStatus, String> {
     let dir = tools_dir(&app)?;
     let yt_dlp = yt_dlp_path(&dir).is_file();
     let deno = deno_path(&dir).is_file();
+    let ffmpeg = ffmpeg_path(&dir).is_file();
     Ok(YoutubeToolsStatus {
         ready: yt_dlp && deno,
         yt_dlp,
         deno,
+        ffmpeg,
     })
 }
 
@@ -169,9 +200,10 @@ fn make_executable(_path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Baja yt-dlp y Deno (lo que falte). Una sola vez por equipo.
+/// Baja yt-dlp y Deno (lo que falte) y, con `video`, también ffmpeg. Una sola
+/// vez por equipo.
 #[tauri::command]
-pub async fn youtube_prepare_tools(app: AppHandle) -> Result<YoutubeToolsStatus, String> {
+pub async fn youtube_prepare_tools(app: AppHandle, video: Option<bool>) -> Result<YoutubeToolsStatus, String> {
     let dir = tools_dir(&app)?;
     let (yt_asset, deno_asset) = platform_assets(std::env::consts::OS, std::env::consts::ARCH)
         .ok_or_else(|| "this system is not supported".to_string())?;
@@ -201,6 +233,25 @@ pub async fn youtube_prepare_tools(app: AppHandle) -> Result<YoutubeToolsStatus,
         let _ = fs::remove_file(&zip_path);
         make_executable(&deno)?;
     }
+
+    let ffmpeg = ffmpeg_path(&dir);
+    if video.unwrap_or(false) && !ffmpeg.is_file() {
+        let asset = ffmpeg_asset(std::env::consts::OS, std::env::consts::ARCH)
+            .ok_or_else(|| "video download is not supported on this system".to_string())?;
+        let gz_path = dir.join(asset);
+        let url = format!("https://github.com/eugeneware/ffmpeg-static/releases/latest/download/{asset}");
+        download_to(&app, &url, &gz_path, "ffmpeg").await?;
+        let file = fs::File::open(&gz_path)
+            .map_err(|e| format!("ffmpeg download vanished (an antivirus may have removed it): {e}"))?;
+        let mut decoder = flate2::read::GzDecoder::new(file);
+        let part = ffmpeg.with_extension("part");
+        let mut out = fs::File::create(&part).map_err(|e| format!("could not write ffmpeg: {e}"))?;
+        std::io::copy(&mut decoder, &mut out).map_err(|e| format!("could not extract ffmpeg: {e}"))?;
+        drop(out);
+        fs::rename(&part, &ffmpeg).map_err(|e| format!("could not finish ffmpeg: {e}"))?;
+        let _ = fs::remove_file(&gz_path);
+        make_executable(&ffmpeg)?;
+    }
     youtube_tools_status(app)
 }
 
@@ -223,27 +274,18 @@ pub(crate) fn parse_progress(line: &str) -> Option<f64> {
     rest.trim_end_matches('%').trim().parse::<f64>().ok()
 }
 
-/// Descarga el audio de `url`. `wav` = convertirlo a WAV de 24 bits (si no,
-/// se queda el archivo original, sin tocar).
-#[tauri::command]
-pub async fn youtube_download_audio(
-    app: AppHandle,
-    url: String,
-    wav: bool,
-) -> Result<YoutubeDownloadResult, String> {
-    if !is_youtube_url(&url) {
-        return Err("not a YouTube link".to_string());
-    }
-    let tools = tools_dir(&app)?;
+/// Ejecuta yt-dlp con el formato pedido (`format_args`) y devuelve el archivo que
+/// dejó (con el título por nombre) y el título. El progreso va por `youtube:progress`.
+async fn run_yt_dlp(app: &AppHandle, url: &str, format_args: Vec<String>) -> Result<(PathBuf, String), String> {
+    let tools = tools_dir(app)?;
     let yt = yt_dlp_path(&tools);
     let deno = deno_path(&tools);
     if !yt.is_file() || !deno.is_file() {
         return Err("tools not ready".to_string());
     }
-    let out_dir = staging_dir(&app)?;
+    let out_dir = staging_dir(app)?;
     let app_for_thread = app.clone();
     let url = url.trim().to_string();
-
     // yt-dlp corre en un hilo aparte: su salida trae el progreso línea a línea.
     let downloaded = tauri::async_runtime::spawn_blocking(move || -> Result<(PathBuf, String), String> {
         let mut command = Command::new(&yt);
@@ -258,12 +300,11 @@ pub async fn youtube_download_audio(
             command.creation_flags(CREATE_NO_WINDOW);
         }
         let mut child = command
+            .args(&format_args)
             .args([
                 "--no-playlist",
                 "--no-warnings",
                 "--newline",
-                "-f",
-                "bestaudio[ext=m4a]/bestaudio",
                 "--js-runtimes",
                 &format!("deno:{}", deno.to_string_lossy()),
                 "--progress-template",
@@ -319,6 +360,73 @@ pub async fn youtube_download_audio(
     })
     .await
     .map_err(|e| e.to_string())??;
+
+    Ok(downloaded)
+}
+
+/// Descarga el VIDEO de `url` como MP4 (imagen H.264 hasta `max_height`, 1080 por
+/// defecto, con el mejor audio AAC), unidos con ffmpeg sin recomprimir. H.264 es lo
+/// que reproduce cualquier equipo (y el video de LibreTracks); si el video no lo
+/// tiene, el mejor que haya.
+#[tauri::command]
+pub async fn youtube_download_video(
+    app: AppHandle,
+    url: String,
+    max_height: Option<u32>,
+) -> Result<YoutubeDownloadResult, String> {
+    if !is_youtube_url(&url) {
+        return Err("not a YouTube link".to_string());
+    }
+    let ffmpeg = ffmpeg_path(&tools_dir(&app)?);
+    if !ffmpeg.is_file() {
+        return Err("tools not ready".to_string());
+    }
+    let h = max_height.unwrap_or(1080).clamp(144, 4320);
+    let format = format!(
+        "bv*[height<={h}][vcodec^=avc1]+ba[ext=m4a]/bv*[height<={h}]+ba[ext=m4a]/bv*[height<={h}]+ba/b[height<={h}]/b"
+    );
+    let (file, title) = run_yt_dlp(
+        &app,
+        &url,
+        vec![
+            "-f".into(),
+            format,
+            "--merge-output-format".into(),
+            "mp4".into(),
+            "--ffmpeg-location".into(),
+            ffmpeg.to_string_lossy().into_owned(),
+        ],
+    )
+    .await?;
+    let file_name = file
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Ok(YoutubeDownloadResult {
+        path: file.to_string_lossy().into_owned(),
+        file_name,
+        title,
+        converted: false,
+    })
+}
+
+/// Descarga el audio de `url`. `wav` = convertirlo a WAV de 24 bits (si no,
+/// se queda el archivo original, sin tocar).
+#[tauri::command]
+pub async fn youtube_download_audio(
+    app: AppHandle,
+    url: String,
+    wav: bool,
+) -> Result<YoutubeDownloadResult, String> {
+    if !is_youtube_url(&url) {
+        return Err("not a YouTube link".to_string());
+    }
+    let downloaded = run_yt_dlp(
+        &app,
+        &url,
+        vec!["-f".into(), "bestaudio[ext=m4a]/bestaudio".into()],
+    )
+    .await?;
 
     let (file, title) = downloaded;
     // A WAV si se puede; si YouTube solo dio un formato que la app no sabe
@@ -582,6 +690,10 @@ mod tests {
         assert_eq!(platform_assets("macos", "x86_64").unwrap().0, "yt-dlp_macos");
         assert_eq!(platform_assets("windows", "x86_64").unwrap().0, "yt-dlp.exe");
         assert!(platform_assets("ios", "aarch64").is_none());
+        assert_eq!(super::ffmpeg_asset("macos", "x86_64"), Some("ffmpeg-darwin-x64.gz"));
+        assert_eq!(super::ffmpeg_asset("macos", "aarch64"), Some("ffmpeg-darwin-arm64.gz"));
+        assert_eq!(super::ffmpeg_asset("windows", "x86_64"), Some("ffmpeg-win32-x64.gz"));
+        assert!(super::ffmpeg_asset("android", "aarch64").is_none());
     }
 
     #[test]

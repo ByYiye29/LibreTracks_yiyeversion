@@ -31,6 +31,7 @@ import { FadeStopButton } from "./FadeStopButton";
 import { openLevelSongs } from "../levelSongs/levelSongsStore";
 import { openSeparator } from "../separator/separatorStore";
 import { openYoutubeDownload } from "../youtube/YoutubeModal";
+import { openMediaMerge } from "../youtube/MediaMergeModal";
 import { openBatchSongAnalysis } from "../songAnalysis/songAnalysisStore";
 import { FEATURE_FLAGS } from "@libretracks/shared/featureFlags";
 import { openMixSceneEditor } from "../panels/mixScenes/mixSceneEditorStore";
@@ -535,6 +536,12 @@ export function TimelineTopbar({
                 {!isMobileApp ? (
                   <button type="button" role="menuitem" onClick={() => onTopMenuAction(openYoutubeDownload)}>
                     <span>{t("transport.menu.youtube")}</span>
+                  </button>
+                ) : null}
+                {/* Un video con el audio editado aparte en un DAW (ffmpeg: solo en computadora). */}
+                {!isMobileApp ? (
+                  <button type="button" role="menuitem" onClick={() => onTopMenuAction(openMediaMerge)}>
+                    <span>{t("transport.menu.mediaMerge")}</span>
                   </button>
                 ) : null}
                 {FEATURE_FLAGS.songAnalysis ? (

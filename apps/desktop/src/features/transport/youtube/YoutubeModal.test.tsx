@@ -15,6 +15,13 @@ const api = vi.hoisted(() => ({
   youtubeSaveTo: vi.fn(async (_path: string, dir: string) => `${dir}/Grande es tu fidelidad [abc].wav`),
   listenToYoutubeProgress: vi.fn(async () => () => undefined),
   importAudioFilesFromPaths: vi.fn(async () => ({ assets: [{ filePath: "audio/x.wav" }], skipped: [] })),
+  youtubeDownloadVideo: vi.fn(async () => ({
+    path: "/cache/youtube/Grande es tu fidelidad [abc].mp4",
+    fileName: "Grande es tu fidelidad [abc].mp4",
+    title: "Grande es tu fidelidad",
+    converted: false,
+  })),
+  importVideoFiles: vi.fn(async () => ({ assets: [] })),
 }));
 vi.mock("../desktopApi", () => api);
 const dialog = vi.hoisted(() => ({ open: vi.fn(async (_options?: unknown): Promise<string | null> => null) }));
@@ -29,7 +36,18 @@ import { useSeparatorStore } from "../separator/separatorStore";
 
 afterEach(() => {
   cleanup();
-  act(() => useYoutubeStore.setState({ open: false, url: "", wav: true, toolsReady: null, phase: { kind: "idle" } }));
+  act(() =>
+    useYoutubeStore.setState({
+      open: false,
+      url: "",
+      wav: true,
+      video: false,
+      height: 1080,
+      toolsReady: null,
+      videoReady: null,
+      phase: { kind: "idle" },
+    }),
+  );
   vi.clearAllMocks();
 });
 
@@ -132,5 +150,30 @@ describe("descargar audio de YouTube", () => {
     act(() => useYoutubeStore.getState().close());
     act(() => openYoutubeDownload());
     expect(dialog.open).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("descargar video de YouTube", () => {
+  it("con «Video (MP4)» prepara también ffmpeg, baja el MP4 en la calidad elegida y lo añade a los videos", async () => {
+    api.youtubeToolsStatus.mockResolvedValueOnce({ ready: true, ytDlp: true, deno: true, ffmpeg: false } as never);
+    api.youtubePrepareTools.mockResolvedValueOnce({ ready: true, ytDlp: true, deno: true, ffmpeg: true } as never);
+    const library = { mergeLibraryAssets: vi.fn(), refreshLibraryState: vi.fn(async () => undefined) };
+    render(<YoutubeModal library={library} />);
+    act(() => openYoutubeDownload());
+    await waitFor(() => expect(api.youtubeToolsStatus).toHaveBeenCalled());
+    fireEvent.click(screen.getByText("youtube.videoMp4"));
+    await screen.findByText("youtube.firstTimeVideo");
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "720" } });
+    fireEvent.change(screen.getByPlaceholderText("https://www.youtube.com/watch?v=…"), {
+      target: { value: "https://youtu.be/abc" },
+    });
+    fireEvent.click(screen.getByText("youtube.download"));
+    await screen.findByText("youtube.doneVideo");
+    expect(api.youtubePrepareTools).toHaveBeenCalledWith(true);
+    expect(api.youtubeDownloadVideo).toHaveBeenCalledWith("https://youtu.be/abc", 720);
+    expect(api.youtubeDownloadAudio).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("youtube.addToVideos"));
+    await screen.findByText("youtube.addedVideo");
+    expect(api.importVideoFiles).toHaveBeenCalledWith(["/cache/youtube/Grande es tu fidelidad [abc].mp4"]);
   });
 });

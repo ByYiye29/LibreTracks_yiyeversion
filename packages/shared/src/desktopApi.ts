@@ -4092,7 +4092,8 @@ export async function discardStagedPackage(path: string): Promise<void> {
  * borra con `discardStagedPackage`.
  */
 /** «Descargar audio de YouTube». */
-export type YoutubeToolsStatus = { ready: boolean; ytDlp: boolean; deno: boolean };
+/** `ready`: lo del audio (yt-dlp y Deno); `ffmpeg`: además, lo del video. */
+export type YoutubeToolsStatus = { ready: boolean; ytDlp: boolean; deno: boolean; ffmpeg?: boolean };
 export type YoutubeProgress = { stage: "tools" | "download" | "convert"; percent: number; detail: string };
 export type YoutubeDownloadResult = { path: string; fileName: string; title: string; converted: boolean };
 
@@ -4101,8 +4102,8 @@ export async function youtubeToolsStatus(): Promise<YoutubeToolsStatus> {
 }
 
 /** Baja yt-dlp y Deno la primera vez (unos 100 MB, una sola vez). */
-export async function youtubePrepareTools(): Promise<YoutubeToolsStatus> {
-  return invokeCommand<YoutubeToolsStatus>("youtube_prepare_tools");
+export async function youtubePrepareTools(video = false): Promise<YoutubeToolsStatus> {
+  return invokeCommand<YoutubeToolsStatus>("youtube_prepare_tools", { video });
 }
 
 /** Descarga el audio a la mejor calidad que da YouTube; `wav` lo convierte a WAV de 24 bits. */
@@ -4112,6 +4113,32 @@ export async function youtubeDownloadAudio(url: string, wav: boolean): Promise<Y
 
 /** Los bytes de un audio descargado (para mandarlo al separador). */
 /** Copia una descarga a la carpeta elegida (sin pisar nada); devuelve la ruta. */
+/** El video como MP4 (H.264 hasta `maxHeight`, 1080 por defecto, con su audio). */
+export async function youtubeDownloadVideo(url: string, maxHeight = 1080): Promise<YoutubeDownloadResult> {
+  return invokeCommand<YoutubeDownloadResult>("youtube_download_video", { url, maxHeight });
+}
+
+/**
+ * «Unir video y audio»: el video con el audio editado aparte (`replace`) o sumado al
+ * suyo (`mix`), corrido `offsetSeconds`. Guarda «video (audio nuevo).mp4» en `dir` y
+ * devuelve la ruta. Necesita ffmpeg (`youtubePrepareTools(true)`).
+ */
+export async function mediaMergeVideoAudio(args: {
+  video: string;
+  audio: string;
+  dir: string;
+  offsetSeconds: number;
+  mode: "replace" | "mix";
+}): Promise<string> {
+  return invokeCommand<string>("media_merge_video_audio", args);
+}
+
+/** Avance de «Unir video y audio» (0..100, o -1 si aún no se sabe). */
+export async function listenToMergeProgress(handler: (percent: number) => void): Promise<() => void> {
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<{ percent: number }>("media:merge-progress", (event) => handler(event.payload.percent));
+}
+
 export async function youtubeSaveTo(path: string, dir: string): Promise<string> {
   return invokeCommand<string>("youtube_save_to", { path, dir });
 }

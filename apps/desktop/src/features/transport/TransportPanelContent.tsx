@@ -198,6 +198,7 @@ import { SeparatorModal } from "./separator/SeparatorModal";
 import { SeparatorDock } from "./separator/SeparatorDock";
 import { SeparatorPreviewHost } from "./separator/SeparatorPreview";
 import { YoutubeModal } from "./youtube/YoutubeModal";
+import { MediaMergeModal } from "./youtube/MediaMergeModal";
 import { SongAnalysisModals } from "./songAnalysis/SongAnalysisModals";
 import { LevelSongsMenuItem } from "./levelSongs/LevelSongsMenuItem";
 import { BatchSongAnalysisMenuItem } from "./songAnalysis/BatchSongAnalysisMenuItem";
@@ -7820,6 +7821,7 @@ export function TransportPanelContent() {
             <SeparatorDock />
             <SeparatorPreviewHost />
             <YoutubeModal library={{ mergeLibraryAssets, refreshLibraryState }} />
+            <MediaMergeModal />
             {FEATURE_FLAGS.songAnalysis ? (
               <SongAnalysisModals onApplied={applyPlaybackSnapshot} />
             ) : null}

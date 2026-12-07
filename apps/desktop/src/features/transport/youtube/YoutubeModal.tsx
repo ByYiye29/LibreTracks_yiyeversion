@@ -6,8 +6,10 @@ import type { LibraryAssetSummary } from "@libretracks/shared/models";
 
 import {
   importAudioFilesFromPaths,
+  importVideoFiles,
   listenToYoutubeProgress,
   youtubeDownloadAudio,
+  youtubeDownloadVideo,
   youtubePrepareTools,
   youtubeReadFile,
   youtubeSaveTo,
@@ -30,18 +32,29 @@ export type YoutubePhase =
     }
   | { kind: "error"; message: string };
 
+/** Alturas de video que se ofrecen (la mejor que haya hasta esa). */
+export const YOUTUBE_VIDEO_HEIGHTS = [2160, 1440, 1080, 720, 480] as const;
+
 type YoutubeState = {
   /** La ventana se ve (minimizada, la descarga sigue igual). */
   open: boolean;
   url: string;
   wav: boolean;
+  /** Descargar el video (MP4) en vez de solo el audio. */
+  video: boolean;
+  /** Calidad máxima del video. */
+  height: number;
   toolsReady: boolean | null;
+  /** ffmpeg (para unir imagen y sonido del video) ya está. */
+  videoReady: boolean | null;
   phase: YoutubePhase;
   show: () => void;
   /** Cierra o minimiza la ventana; lo que esté en marcha sigue. */
   close: () => void;
   setUrl: (url: string) => void;
   setWav: (wav: boolean) => void;
+  setVideo: (video: boolean) => void;
+  setHeight: (height: number) => void;
   setPhase: (phase: YoutubePhase) => void;
 };
 
@@ -54,12 +67,17 @@ export const useYoutubeStore = create<YoutubeState>()((set) => ({
   open: false,
   url: "",
   wav: true,
+  video: false,
+  height: 1080,
   toolsReady: null,
+  videoReady: null,
   phase: { kind: "idle" },
   show: () => set({ open: true }),
   close: () => set({ open: false }),
   setUrl: (url) => set({ url }),
   setWav: (wav) => set({ wav }),
+  setVideo: (video) => set({ video }),
+  setHeight: (height) => set({ height }),
   setPhase: (phase) => set({ phase }),
 }));
 
@@ -110,11 +128,14 @@ export async function startYoutubeDownload(): Promise<void> {
   store.setPhase({ kind: "working", progress: null });
   void listenProgressOnce();
   try {
-    if (!useYoutubeStore.getState().toolsReady) {
-      await youtubePrepareTools();
-      useYoutubeStore.setState({ toolsReady: true });
+    const { toolsReady, videoReady } = useYoutubeStore.getState();
+    if (!toolsReady || (store.video && !videoReady)) {
+      const status = await youtubePrepareTools(store.video);
+      useYoutubeStore.setState({ toolsReady: true, videoReady: Boolean(status.ffmpeg) || videoReady });
     }
-    const result = await youtubeDownloadAudio(store.url.trim(), store.wav);
+    const result = store.video
+      ? await youtubeDownloadVideo(store.url.trim(), store.height)
+      : await youtubeDownloadAudio(store.url.trim(), store.wav);
     const open = useYoutubeStore.getState().open;
     useYoutubeStore.getState().setPhase({ kind: "done", result, added: false, savedTo: null, asked: open });
     // Al terminar, si la ventana está a la vista, preguntar dónde guardarla
@@ -143,13 +164,14 @@ export function YoutubeModal({ library }: { library: LibraryDeps }) {
 
 function YoutubeDialog({ library }: { library: LibraryDeps }) {
   const { t } = useTranslation();
-  const { url, wav, toolsReady, phase, close, setUrl, setWav, setPhase } = useYoutubeStore();
+  const { url, wav, video, height, toolsReady, videoReady, phase, close, setUrl, setWav, setVideo, setHeight, setPhase } =
+    useYoutubeStore();
 
   useEffect(() => {
     if (useYoutubeStore.getState().toolsReady !== null) return;
     void youtubeToolsStatus()
-      .then((status) => useYoutubeStore.setState({ toolsReady: status.ready }))
-      .catch(() => useYoutubeStore.setState({ toolsReady: false }));
+      .then((status) => useYoutubeStore.setState({ toolsReady: status.ready, videoReady: Boolean(status.ffmpeg) }))
+      .catch(() => useYoutubeStore.setState({ toolsReady: false, videoReady: false }));
   }, []);
 
   // Terminó con la ventana minimizada: al volver a abrirla, preguntar dónde
@@ -163,6 +185,18 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
 
   const valid = looksLikeYoutubeUrl(url);
   const working = phase.kind === "working";
+
+  /** El video a la biblioteca de videos de LibreTracks (para ponerlo en la línea de tiempo). */
+  const addVideo = async (result: YoutubeDownloadResult) => {
+    try {
+      await importVideoFiles([result.path]);
+      const current = useYoutubeStore.getState().phase;
+      if (current.kind === "done") setPhase({ ...current, added: true });
+    } catch (cause) {
+      setPhase({ kind: "error", message: String(cause) });
+    }
+  };
+  const isVideo = (result: YoutubeDownloadResult) => /\.(mp4|mkv|webm|mov)$/i.test(result.fileName);
 
   const addToLibrary = async (result: YoutubeDownloadResult) => {
     try {
@@ -209,7 +243,7 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
         ? t("youtube.converting")
         : progress.detail
           ? t("youtube.downloadingTitle", { title: progress.detail })
-          : t("youtube.downloading");
+          : t(video ? "youtube.downloadingVideo" : "youtube.downloading");
 
   return (
     <div className="lt-modal-backdrop" onClick={working ? undefined : close}>
@@ -257,6 +291,37 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
           {url && !valid ? <p className="lt-render-warning">{t("youtube.invalidLink")}</p> : null}
 
           <fieldset className="lt-render-section">
+            <legend className="lt-settings-field-label">{t("youtube.what")}</legend>
+            <label className="lt-youtube-option">
+              <input type="radio" checked={!video} disabled={working} onChange={() => setVideo(false)} />
+              <span>
+                <strong>{t("youtube.audioOnly")}</strong>
+                <small>{t("youtube.audioOnlyHint")}</small>
+              </span>
+            </label>
+            <label className="lt-youtube-option">
+              <input type="radio" checked={video} disabled={working} onChange={() => setVideo(true)} />
+              <span>
+                <strong>{t("youtube.videoMp4")}</strong>
+                <small>{t("youtube.videoMp4Hint")}</small>
+              </span>
+            </label>
+          </fieldset>
+
+          {video ? (
+            <label className="lt-settings-field">
+              <span className="lt-settings-field-label">{t("youtube.videoQuality")}</span>
+              <select value={height} disabled={working} onChange={(event) => setHeight(Number(event.target.value))}>
+                {YOUTUBE_VIDEO_HEIGHTS.map((h) => (
+                  <option key={h} value={h}>
+                    {t("youtube.videoHeight", { height: h === 2160 ? "4K" : `${h}p` })}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+
+          <fieldset className="lt-render-section" hidden={video}>
             <legend className="lt-settings-field-label">{t("youtube.quality")}</legend>
             <label className="lt-youtube-option">
               <input type="radio" checked={wav} disabled={working} onChange={() => setWav(true)} />
@@ -276,6 +341,9 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
 
           {toolsReady === false && phase.kind === "idle" ? (
             <p className="lt-render-hint">{t("youtube.firstTime")}</p>
+          ) : null}
+          {video && videoReady === false && phase.kind === "idle" ? (
+            <p className="lt-render-hint">{t("youtube.firstTimeVideo")}</p>
           ) : null}
 
           {working ? (
@@ -298,10 +366,16 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
             <div aria-live="polite">
               <p className="lt-render-status">{t("youtube.done", { title: phase.result.title })}</p>
               <p className="lt-render-hint">
-                {phase.result.converted ? t("youtube.doneWav") : t("youtube.doneOriginal")}
+                {isVideo(phase.result)
+                  ? t("youtube.doneVideo")
+                  : phase.result.converted
+                    ? t("youtube.doneWav")
+                    : t("youtube.doneOriginal")}
               </p>
               {phase.savedTo ? <p className="lt-render-hint">{t("youtube.savedTo", { path: phase.savedTo })}</p> : null}
-              {phase.added ? <p className="lt-render-hint">{t("youtube.added")}</p> : null}
+              {phase.added ? (
+                <p className="lt-render-hint">{t(isVideo(phase.result) ? "youtube.addedVideo" : "youtube.added")}</p>
+              ) : null}
             </div>
           ) : null}
 
@@ -320,8 +394,12 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
                 {t("youtube.saveTo")}
               </button>
               {!phase.added ? (
-                <button type="button" className="lt-secondary-button" onClick={() => void addToLibrary(phase.result)}>
-                  {t("youtube.addToLibrary")}
+                <button
+                  type="button"
+                  className="lt-secondary-button"
+                  onClick={() => void (isVideo(phase.result) ? addVideo(phase.result) : addToLibrary(phase.result))}
+                >
+                  {t(isVideo(phase.result) ? "youtube.addToVideos" : "youtube.addToLibrary")}
                 </button>
               ) : null}
               <button type="button" className="is-primary" onClick={() => void separate(phase.result)}>
