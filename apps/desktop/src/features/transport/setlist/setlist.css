@@ -5418,8 +5418,8 @@ html.lt-mobile .lt-setlist-view:not(.is-short) .lt-setlist-song-tile .lt-setlist
   bottom: 0;
   width: 3px;
   margin-left: -1px;
-  background: var(--lt-warm, #ffe2ab);
-  box-shadow: 0 0 8px rgb(255 226 171 / 0.7);
+  background: rgb(var(--lt-c-ffe2ab, 255 226 171));
+  box-shadow: 0 0 8px rgb(var(--lt-c-ffe2ab, 255 226 171) / 0.7);
   pointer-events: none;
 }
 
@@ -5430,9 +5430,9 @@ html.lt-mobile .lt-setlist-view:not(.is-short) .lt-setlist-song-tile .lt-setlist
   gap: 0.5rem;
   margin: 0 0 0.4rem;
   padding: 0.35rem 0.5rem 0.35rem 0.75rem;
-  border: 1px solid rgb(87 241 219 / 0.4);
+  border: 1px solid rgb(var(--lt-accent-rgb) / 0.4);
   border-radius: 10px;
-  background: rgb(87 241 219 / 0.06);
+  background: rgb(var(--lt-accent-rgb) / 0.06);
 }
 
 .lt-placement-title {
@@ -5443,12 +5443,12 @@ html.lt-mobile .lt-setlist-view:not(.is-short) .lt-setlist-song-tile .lt-setlist
 }
 
 .lt-placement-title strong {
-  color: var(--lt-accent, #57f1db);
+  color: var(--lt-accent);
   font-size: 0.9rem;
 }
 
 .lt-placement-title small {
-  color: var(--lt-text-muted, #bacac5);
+  color: rgb(var(--lt-c-bacac5, 186 202 197));
   font-size: 0.75rem;
 }
 
@@ -5458,7 +5458,7 @@ html.lt-mobile .lt-setlist-view:not(.is-short) .lt-setlist-song-tile .lt-setlist
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--lt-accent, #57f1db);
+  color: var(--lt-accent);
   font-weight: 600;
   cursor: pointer;
 }
@@ -5469,5 +5469,5 @@ html.lt-mobile .lt-setlist-view:not(.is-short) .lt-setlist-song-tile .lt-setlist
 }
 
 .lt-placement-button.is-save {
-  border: 1.5px solid var(--lt-accent, #57f1db);
+  border: 1.5px solid var(--lt-accent);
 }
