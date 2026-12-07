@@ -36,6 +36,7 @@ import {
 } from "../voiceGuide/aiCues";
 import { DEFAULT_SEPARATOR_URL, readSeparatorPrefs } from "../separator/separatorFlow";
 import { SeparatorPowerButtons } from "../separator/SeparatorPowerControls";
+import { isModalAddress } from "../separator/separatorPower";
 
 type RouteOption = { value: string; label: string };
 
@@ -104,30 +105,23 @@ function CustomCuesField({ language }: { language: string }) {
  * «Separar canción en pistas». */
 function AiCueConnectionField() {
   const { t } = useTranslation();
-  const [address, setAddress] = useState(() => {
-    const prefs = readSeparatorPrefs();
-    if (prefs.url === DEFAULT_SEPARATOR_URL && !prefs.token) return "";
-    return prefs.token ? `${prefs.url}/?token=${prefs.token}` : prefs.url;
-  });
-  const [status, setStatus] = useState<AiCueConnection | "testing" | null>(null);
+  const [address, setAddress] = useState(() => readSeparatorPrefs().url);
+  const [key, setKey] = useState(() => readSeparatorPrefs().token);
+  const [status, setStatus] = useState<AiCueConnection | "testing" | "needKey" | null>(null);
   const [waking, setWaking] = useState<number | null>(null);
   const [saved, setSaved] = useState(() => readSeparatorPrefs());
   const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    // Con un enlace guardado, se ve al momento si el notebook sigue encendido.
-    if (address.trim()) void test(address);
-    return () => {
-      alive.current = false;
-    };
-    // solo al abrir
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
-  const test = async (raw: string = address) => {
-    if (!raw.trim()) return;
-    saveAiCueAddress(raw.trim());
+  const test = async (rawAddress: string = address, rawKey: string = key) => {
+    const target = saveAiCueAddress(rawAddress.trim() || DEFAULT_SEPARATOR_URL, rawKey.trim());
     setSaved(readSeparatorPrefs());
+    setAddress(target.url);
+    setKey(target.token);
+    // El de Modal sin clave no responde a nada: se pide la clave en vez de encenderlo.
+    if (isModalAddress(target.url) && !target.token) {
+      setStatus("needKey");
+      return;
+    }
     setStatus("testing");
     setWaking(null);
     const result = await testAiCueConnection((seconds) => {
@@ -139,16 +133,36 @@ function AiCueConnectionField() {
     }
   };
 
+  useEffect(() => {
+    alive.current = true;
+    // Con una clave guardada, se ve al momento si responde (y se va encendiendo).
+    if (key.trim() || !isModalAddress(address)) void test();
+    return () => {
+      alive.current = false;
+    };
+    // solo al abrir
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
     <div className="lt-voice-guide-ai-connection">
       <span className="lt-pads-field-label">{t("transport.aiCues.notebook")}</span>
-      <button
-        type="button"
-        className="lt-pads-manage-btn"
-        onClick={() => void openUrl(VOICE_AI_KAGGLE_URL).catch(() => undefined)}
-      >
-        {t("transport.aiCues.openKaggle")}
-      </button>
+      <label className="lt-pads-field-label" htmlFor="lt-ai-cue-key">
+        {t("transport.separator.token")}
+      </label>
+      <input
+        id="lt-ai-cue-key"
+        className="lt-pads-select"
+        type="password"
+        spellCheck={false}
+        value={key}
+        placeholder={t("transport.separator.tokenPlaceholder")}
+        onChange={(event) => setKey(event.target.value)}
+        onBlur={() => void test(address, key)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") void test(address, key);
+        }}
+      />
       <label className="lt-pads-field-label" htmlFor="lt-ai-cue-link">
         {t("transport.aiCues.link")}
       </label>
@@ -158,28 +172,34 @@ function AiCueConnectionField() {
         type="text"
         spellCheck={false}
         value={address}
-        placeholder={t("transport.aiCues.linkPlaceholder")}
+        placeholder={DEFAULT_SEPARATOR_URL}
         onChange={(event) => setAddress(event.target.value)}
         onPaste={(event) => {
-          // Pegar el enlace basta: se guarda y se prueba solo.
+          // Pegar un enlace con ?token= basta: se guarda y se prueba solo.
           const pasted = event.clipboardData.getData("text").trim();
           if (!pasted) return;
           event.preventDefault();
-          setAddress(pasted);
-          void test(pasted);
+          void test(pasted, key);
         }}
         onKeyDown={(event) => {
-          if (event.key === "Enter") void test();
+          if (event.key === "Enter") void test(address, key);
         }}
       />
       <div className="lt-voice-guide-custom-cues-actions">
         <button
           type="button"
           className="lt-pads-manage-btn"
-          disabled={status === "testing" || !address.trim()}
-          onClick={() => void test()}
+          disabled={status === "testing"}
+          onClick={() => void test(address, key)}
         >
           {t(status === "testing" ? "transport.aiCues.testing" : "transport.aiCues.test")}
+        </button>
+        <button
+          type="button"
+          className="lt-pads-manage-btn"
+          onClick={() => void openUrl(VOICE_AI_KAGGLE_URL).catch(() => undefined)}
+        >
+          {t("transport.aiCues.openKaggle")}
         </button>
       </div>
       {status === "testing" && waking !== null ? (
@@ -190,14 +210,16 @@ function AiCueConnectionField() {
       <SeparatorPowerButtons url={saved.url} token={saved.token} />
       {status && status !== "testing" ? (
         <span
-          className={`lt-voice-guide-ai-message${status.state === "ok" ? "" : " is-error"}`}
+          className={`lt-voice-guide-ai-message${typeof status === "object" && status.state === "ok" ? "" : " is-error"}`}
           role="status"
         >
-          {status.state === "ok"
-            ? t("transport.aiCues.connectedOk", { device: status.device })
-            : status.state === "noVoice"
-              ? t("transport.aiCues.connectedNoVoice")
-              : t("transport.aiCues.connectFail")}
+          {status === "needKey"
+            ? t("transport.separator.needKey")
+            : status.state === "ok"
+              ? t("transport.aiCues.connectedOk", { device: status.device })
+              : status.state === "noVoice"
+                ? t("transport.aiCues.connectedNoVoice")
+                : t("transport.aiCues.connectFail")}
         </span>
       ) : null}
     </div>
@@ -236,7 +258,9 @@ function AiCueCreator({ language, onClose }: { language: string; onClose: () => 
       setMessage({
         ok: false,
         text:
-          kind === "offline"
+          kind === "needKey"
+            ? t("transport.separator.needKey")
+            : kind === "offline"
             ? t("transport.aiCues.offline")
             : kind === "unsupported"
               ? t("transport.aiCues.unsupported")

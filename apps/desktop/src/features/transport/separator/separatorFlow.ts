@@ -11,7 +11,11 @@ import type {
 } from "./separatorClient";
 import { SeparatorError } from "./separatorClient";
 
-export const DEFAULT_SEPARATOR_URL = "http://localhost:8000";
+/** El separador propio en Modal (modal_app.py del separador): viene puesto en la app y
+ * cada persona solo escribe su clave. Sin clave válida no sirve de nada. */
+export const DEFAULT_SEPARATOR_URL = "https://gabrielderas29--separador-web.us-east.modal.run";
+/** Lo que había antes por defecto: quien lo tenga guardado pasa al de Modal. */
+const LEGACY_DEFAULT_URL = "http://localhost:8000";
 const STORAGE_KEY = "libretracks.separator";
 
 export type SeparatorPrefs = {
@@ -42,7 +46,10 @@ export function readSeparatorPrefs(storage: Pick<Storage, "getItem"> | null = sa
     if (!raw) return { ...DEFAULT_SEPARATOR_PREFS };
     const parsed = JSON.parse(raw) as Partial<SeparatorPrefs>;
     return {
-      url: typeof parsed.url === "string" && parsed.url ? parsed.url : DEFAULT_SEPARATOR_PREFS.url,
+      url:
+        typeof parsed.url === "string" && parsed.url && parsed.url !== LEGACY_DEFAULT_URL
+          ? parsed.url
+          : DEFAULT_SEPARATOR_PREFS.url,
       token: typeof parsed.token === "string" ? parsed.token : "",
       mode: SEPARATOR_MODES.includes(parsed.mode as SeparatorMode) ? (parsed.mode as SeparatorMode) : "max",
       preset: SEPARATOR_PRESETS.includes(parsed.preset as SeparatorPreset)

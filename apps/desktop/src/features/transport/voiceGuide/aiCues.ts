@@ -25,11 +25,12 @@ export type AiCueConnection =
   | { state: "noVoice"; device: string }
   | { state: "fail"; message: string };
 
-/** Guarda el enlace pegado (el mismo que usa «Separar canción en pistas»). */
-export function saveAiCueAddress(raw: string): { url: string; token: string } {
+/** Guarda la dirección (y la clave) del separador: la misma conexión que «Separar
+ * canción en pistas». Un enlace con `?token=` trae su clave. */
+export function saveAiCueAddress(raw: string, key?: string): { url: string; token: string } {
   const prefs = readSeparatorPrefs();
   const parsed = parseSeparatorAddress(raw);
-  const next = { ...prefs, url: parsed.url, token: parsed.token ?? prefs.token };
+  const next = { ...prefs, url: parsed.url, token: parsed.token ?? (key !== undefined ? key : prefs.token) };
   writeSeparatorPrefs(next);
   return { url: next.url, token: next.token };
 }
@@ -48,7 +49,7 @@ export async function testAiCueConnection(onWaiting?: (seconds: number) => void)
 }
 
 /** Por qué no se pudo crear: para un mensaje que diga qué hacer. */
-export type AiCueErrorKind = "offline" | "unsupported" | "failed";
+export type AiCueErrorKind = "offline" | "unsupported" | "failed" | "needKey";
 
 export class AiCueError extends Error {
   constructor(
@@ -98,7 +99,8 @@ export async function createAiVoiceCue(
     if (!info.voice_cues?.enabled) throw new AiCueError("unsupported", "unsupported");
   } catch (error) {
     if (error instanceof AiCueError) throw error;
-    throw new AiCueError(error instanceof Error ? error.message : String(error), "offline");
+    const status = error instanceof SeparatorError ? error.status : 0;
+    throw new AiCueError(error instanceof Error ? error.message : String(error), status === 401 ? "needKey" : "offline");
   }
   const language = lang === "en" ? "en" : "es";
   let created: { id: string };

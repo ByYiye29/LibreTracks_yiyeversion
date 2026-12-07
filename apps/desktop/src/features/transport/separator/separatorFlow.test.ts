@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { SeparatorClient, SeparatorError } from "./separatorClient";
 import {
   DEFAULT_SEPARATOR_PREFS,
+  DEFAULT_SEPARATOR_URL,
   formatDuration,
   isColabAddress,
   jobPercent,
@@ -30,7 +31,7 @@ describe("separator address", () => {
 
   it("drops paths, trailing slashes and fills in the scheme", () => {
     expect(parseSeparatorAddress("192.168.1.20:8000/api/v1/")).toEqual({ url: "http://192.168.1.20:8000", token: null });
-    expect(parseSeparatorAddress("  ")).toEqual({ url: "http://localhost:8000", token: null });
+    expect(parseSeparatorAddress("  ")).toEqual({ url: DEFAULT_SEPARATOR_URL, token: null });
   });
 });
 
@@ -55,6 +56,9 @@ describe("separator prefs", () => {
     expect(readSeparatorPrefs(storage)).toEqual(DEFAULT_SEPARATOR_PREFS);
     store.set("libretracks.separator", "{not json");
     expect(readSeparatorPrefs(storage)).toEqual(DEFAULT_SEPARATOR_PREFS);
+    // Quien tenía guardado el antiguo «localhost» pasa al separador de Modal, con su clave.
+    store.set("libretracks.separator", JSON.stringify({ url: "http://localhost:8000", token: "k" }));
+    expect(readSeparatorPrefs(storage)).toMatchObject({ url: DEFAULT_SEPARATOR_URL, token: "k" });
   });
 });
 

@@ -17,7 +17,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(async () => {}) }))
 
 const { SeparatorModal } = await import("./SeparatorModal");
 const { useSeparatorStore } = await import("./separatorStore");
-const { readSeparatorPrefs } = await import("./separatorFlow");
+const { readSeparatorPrefs, DEFAULT_SEPARATOR_URL: flowDefaultUrl } = await import("./separatorFlow");
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -35,7 +35,7 @@ afterEach(() => {
 });
 
 function addressInput() {
-  return screen.getByPlaceholderText("http://localhost:8000") as HTMLInputElement;
+  return screen.getByPlaceholderText(flowDefaultUrl) as HTMLInputElement;
 }
 
 describe("SeparatorModal", () => {

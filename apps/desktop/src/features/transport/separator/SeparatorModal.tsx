@@ -27,7 +27,7 @@ import {
 import { resumeSeparations, useSeparatorJobs } from "./separatorJobs";
 import { useSeparatorStore } from "./separatorStore";
 import { SeparatorPowerButtons } from "./SeparatorPowerControls";
-import { holdSeparator, wakeSeparator } from "./separatorPower";
+import { holdSeparator, isModalAddress, wakeSeparator } from "./separatorPower";
 
 /** Modal (modal.com): el separador en GPU por segundos, sin cola ni pestañas, con un
  * enlace fijo. Se instala una vez desde la computadora (modal/instalar.sh); estas son
@@ -151,6 +151,12 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
   }
 
   async function testConnection(target: { url: string; token: string } = prefs): Promise<boolean> {
+    // El separador de Modal sin clave no responde a nada: se pide la clave en vez de
+    // encender la GPU para nada.
+    if (isModalAddress(target.url) && !target.token) {
+      setConnection({ state: "fail", message: t("transport.separator.needKey") });
+      return false;
+    }
     setConnection({ state: "testing" });
     try {
       // Modal apagado: se enciende con esta misma petición (1–2 min); se avisa mientras.
@@ -168,7 +174,9 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
   // Probar la conexión al abrir: así se ve al momento si el separador sigue
   // encendido (o si la sesión de Colab o Kaggle terminó).
   useEffect(() => {
-    if (initialSong || prefs.url !== DEFAULT_SEPARATOR_URL || prefs.token) void testConnection();
+    if (prefs.token || (initialSong && !isModalAddress(prefs.url)) || (prefs.url !== DEFAULT_SEPARATOR_URL && !isModalAddress(prefs.url))) {
+      void testConnection();
+    }
     // solo al abrir la ventana
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -297,7 +305,7 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
                     type="text"
                     value={address}
                     spellCheck={false}
-                    placeholder="http://localhost:8000"
+                    placeholder={DEFAULT_SEPARATOR_URL}
                     onChange={(event) => setAddress(event.target.value)}
                     onPaste={(event) => {
                       // Pegar el enlace de Colab basta: se guarda y se conecta solo.

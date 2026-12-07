@@ -14,14 +14,19 @@ vi.mock("react-i18next", () => ({
 
 const createAiVoiceCue = vi.fn(async (text: string, _lang: string) => ({ name: "ia_todos_arriba", label: text, ai: true }));
 const testAiCueConnection = vi.fn(async () => ({ state: "ok", device: "GPU Tesla T4" }));
-const saveAiCueAddress = vi.fn((raw: string) => ({ url: raw, token: "" }));
+const saveAiCueAddress = vi.fn((raw: string, key?: string) => {
+  const url = raw.split("/?")[0];
+  const token = raw.includes("token=") ? raw.split("token=")[1] : key ?? "";
+  localStorage.setItem("libretracks.separator", JSON.stringify({ url, token }));
+  return { url, token };
+});
 vi.mock("../voiceGuide/aiCues", () => ({
   AI_CUE_MAX_CHARS: 80,
   VOICE_AI_KAGGLE_URL: "https://www.kaggle.com/voz-ia",
   AiCueError: class extends Error {},
   createAiVoiceCue: (text: string, lang: string) => createAiVoiceCue(text, lang),
   testAiCueConnection: () => testAiCueConnection(),
-  saveAiCueAddress: (raw: string) => saveAiCueAddress(raw),
+  saveAiCueAddress: (raw: string, key?: string) => saveAiCueAddress(raw, key),
 }));
 const openUrl = vi.fn(async (_url: string) => undefined);
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: (url: string) => openUrl(url) }));
@@ -115,16 +120,23 @@ describe("VoiceGuidePopover anuncio personalizado IA", () => {
 });
 
 describe("VoiceGuidePopover conexión con el notebook de voz IA", () => {
-  it("abre el notebook de Kaggle y, al pegar el enlace, lo guarda y lo prueba ahí mismo", async () => {
+  it("la dirección de Modal ya viene puesta: sin clave la pide (sin encender nada) y con clave conecta", async () => {
     localStorage.clear();
+    testAiCueConnection.mockClear();
     renderPopover({});
     fireEvent.click(screen.getByText("transport.aiCues.create"));
+    const link = screen.getByLabelText("transport.aiCues.link") as HTMLInputElement;
+    expect(link.value).toMatch(/\.modal\.run$/);
+    expect(testAiCueConnection).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("transport.aiCues.test"));
+    await waitFor(() => expect(screen.getByText("transport.separator.needKey")).toBeTruthy());
+    expect(testAiCueConnection).not.toHaveBeenCalled();
+    const key = screen.getByLabelText("transport.separator.token") as HTMLInputElement;
+    fireEvent.change(key, { target: { value: "cedro-gozo-luz-41" } });
+    fireEvent.keyDown(key, { key: "Enter" });
+    await waitFor(() => expect(screen.getByText("transport.aiCues.connectedOk")).toBeTruthy());
+    expect(saveAiCueAddress).toHaveBeenLastCalledWith(link.value, "cedro-gozo-luz-41");
     fireEvent.click(screen.getByText("transport.aiCues.openKaggle"));
     expect(openUrl).toHaveBeenCalledWith("https://www.kaggle.com/voz-ia");
-    const link = screen.getByLabelText("transport.aiCues.link") as HTMLInputElement;
-    expect(link.value).toBe("");
-    fireEvent.paste(link, { clipboardData: { getData: () => " https://abc.trycloudflare.com/?token=x " } });
-    expect(saveAiCueAddress).toHaveBeenCalledWith("https://abc.trycloudflare.com/?token=x");
-    await waitFor(() => expect(screen.getByText("transport.aiCues.connectedOk")).toBeTruthy());
   });
 });
