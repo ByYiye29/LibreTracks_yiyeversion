@@ -35,7 +35,7 @@ import {
   type AiCueConnection,
 } from "../voiceGuide/aiCues";
 import { DEFAULT_SEPARATOR_URL, readSeparatorPrefs } from "../separator/separatorFlow";
-import { SeparatorPowerButtons } from "../separator/SeparatorPower";
+import { SeparatorPowerButtons } from "../separator/SeparatorPowerControls";
 
 type RouteOption = { value: string; label: string };
 

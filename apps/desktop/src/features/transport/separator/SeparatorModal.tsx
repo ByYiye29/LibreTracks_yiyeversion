@@ -26,7 +26,7 @@ import {
 } from "./separatorFlow";
 import { resumeSeparations, useSeparatorJobs } from "./separatorJobs";
 import { useSeparatorStore } from "./separatorStore";
-import { SeparatorPowerButtons } from "./SeparatorPower";
+import { SeparatorPowerButtons } from "./SeparatorPowerControls";
 import { holdSeparator, wakeSeparator } from "./separatorPower";
 
 /** Modal (modal.com): el separador en GPU por segundos, sin cola ni pestañas, con un

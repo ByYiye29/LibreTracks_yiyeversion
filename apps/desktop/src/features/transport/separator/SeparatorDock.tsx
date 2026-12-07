@@ -7,7 +7,7 @@ import { useYoutubeStore } from "../youtube/YoutubeModal";
 import { chooseStemsFolder, importSeparation } from "./separatorImport";
 import { useSeparatorJobs, type BackgroundSeparation } from "./separatorJobs";
 import { openSeparator } from "./separatorStore";
-import { SeparatorIdlePrompt } from "./SeparatorPower";
+import { SeparatorIdlePrompt } from "./SeparatorPowerControls";
 import { useSeparatorPower } from "./separatorPower";
 
 /**
