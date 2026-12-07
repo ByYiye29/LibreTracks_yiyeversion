@@ -8,6 +8,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 
 import {
   discardStagedPackage,
+  isMobileApp,
   separatorDownloadPackage,
   separatorExtractStems,
   separatorFilterPackage,
@@ -21,6 +22,8 @@ import { releaseSeparator } from "./separatorPower";
 
 /** Pregunta la carpeta donde guardar las pistas; null si se cancela. */
 export async function chooseStemsFolder(title: string): Promise<string | null> {
+  // En el teléfono no hay selector de carpetas: se importa sin guardar las pistas aparte.
+  if (isMobileApp) return null;
   try {
     const folder = await openDialog({ directory: true, multiple: false, title });
     return typeof folder === "string" && folder ? folder : null;

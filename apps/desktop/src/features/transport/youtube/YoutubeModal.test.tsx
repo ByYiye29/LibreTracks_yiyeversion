@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
+  isMobileApp: false,
   youtubeToolsStatus: vi.fn(async () => ({ ready: false, ytDlp: false, deno: false })),
   youtubePrepareTools: vi.fn(async () => ({ ready: true, ytDlp: true, deno: true })),
   youtubeDownloadAudio: vi.fn(async () => ({

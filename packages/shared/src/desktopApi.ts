@@ -4094,7 +4094,11 @@ export async function discardStagedPackage(path: string): Promise<void> {
 /** «Descargar audio de YouTube». */
 /** `ready`: lo del audio (yt-dlp y Deno); `ffmpeg`: además, lo del video. */
 export type YoutubeToolsStatus = { ready: boolean; ytDlp: boolean; deno: boolean; ffmpeg?: boolean };
-export type YoutubeProgress = { stage: "tools" | "download" | "convert"; percent: number; detail: string };
+export type YoutubeProgress = {
+  stage: "tools" | "download" | "convert" | "receive";
+  percent: number;
+  detail: string;
+};
 export type YoutubeDownloadResult = { path: string; fileName: string; title: string; converted: boolean };
 
 export async function youtubeToolsStatus(): Promise<YoutubeToolsStatus> {
@@ -4113,6 +4117,11 @@ export async function youtubeDownloadAudio(url: string, wav: boolean): Promise<Y
 
 /** Los bytes de un audio descargado (para mandarlo al separador). */
 /** Copia una descarga a la carpeta elegida (sin pisar nada); devuelve la ruta. */
+/** Móvil: baja al teléfono lo que descargó el separador (`…/youtube/{id}/file`). */
+export async function youtubeDownloadFromSeparator(url: string, fileName: string, token?: string): Promise<string> {
+  return invokeCommand<string>("youtube_download_from_separator", { url, fileName, token: token || null });
+}
+
 /** El video como MP4 (H.264 hasta `maxHeight`, 1080 por defecto, con su audio). */
 export async function youtubeDownloadVideo(url: string, maxHeight = 1080): Promise<YoutubeDownloadResult> {
   return invokeCommand<YoutubeDownloadResult>("youtube_download_video", { url, maxHeight });

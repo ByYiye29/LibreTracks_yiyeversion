@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
+  isMobileApp: false,
   separatorDownloadPackage: vi.fn(async () => "/cache/cloud-staging/Canción.ltpkg"),
   separatorFilterPackage: vi.fn(async () => undefined),
   separatorExtractStems: vi.fn(async (_path: string, dir: string, folder: string) => `${dir}/${folder}`),

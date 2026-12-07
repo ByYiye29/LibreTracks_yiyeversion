@@ -364,6 +364,61 @@ async fn run_yt_dlp(app: &AppHandle, url: &str, format_args: Vec<String>) -> Res
     Ok(downloaded)
 }
 
+/// Móvil (donde yt-dlp no corre): baja a la carpeta de descargas de YouTube el
+/// archivo que descargó el separador (`…/api/v1/youtube/{id}/file`), para usarlo
+/// igual que una descarga hecha aquí (biblioteca, videos, separar).
+#[tauri::command]
+pub async fn youtube_download_from_separator(
+    app: AppHandle,
+    url: String,
+    token: Option<String>,
+    file_name: String,
+) -> Result<String, String> {
+    let parsed = reqwest::Url::parse(&url).map_err(|e| format!("invalid separator URL: {e}"))?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("the separator URL must use http or https".to_string());
+    }
+    let clean: String = file_name
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
+        .take(150)
+        .collect();
+    let clean = clean.trim().trim_matches('.');
+    let clean = if clean.is_empty() { "youtube" } else { clean };
+    let dest = staging_dir(&app)?.join(clean);
+    let part = dest.with_extension("part");
+    let client = reqwest::Client::builder()
+        .user_agent(format!("LibreTracks/{}", env!("CARGO_PKG_VERSION")))
+        .timeout(std::time::Duration::from_secs(60 * 30))
+        .build()
+        .map_err(|e| format!("http client build failed: {e}"))?;
+    let mut request = client.get(parsed);
+    if let Some(token) = token.filter(|token| !token.trim().is_empty()) {
+        request = request.bearer_auth(token.trim());
+    }
+    let response = request
+        .send()
+        .await
+        .map_err(|e| format!("could not reach the separator: {e}"))?;
+    if !response.status().is_success() {
+        return Err(format!("the separator answered HTTP {}", response.status()));
+    }
+    let total = response.content_length().unwrap_or(0);
+    let mut file = fs::File::create(&part).map_err(|e| format!("could not write the download: {e}"))?;
+    let mut stream = response.bytes_stream();
+    let mut done: u64 = 0;
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| format!("download interrupted: {e}"))?;
+        file.write_all(&chunk).map_err(|e| format!("could not write the download: {e}"))?;
+        done += chunk.len() as u64;
+        let percent = if total > 0 { done as f64 * 100.0 / total as f64 } else { -1.0 };
+        emit(&app, "receive", percent, "");
+    }
+    drop(file);
+    fs::rename(&part, &dest).map_err(|e| format!("could not finish the download: {e}"))?;
+    Ok(dest.to_string_lossy().into_owned())
+}
+
 /// Descarga el VIDEO de `url` como MP4 (imagen H.264 hasta `max_height`, 1080 por
 /// defecto, con el mejor audio AAC), unidos con ffmpeg sin recomprimir. H.264 es lo
 /// que reproduce cualquier equipo (y el video de LibreTracks); si el video no lo

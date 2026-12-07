@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { isMobileApp } from "../desktopApi";
 import { useTranslation } from "react-i18next";
 
 import { SeparatorClient, type SeparatorStem } from "./separatorClient";
@@ -337,14 +338,17 @@ function SeparatorPreview({ localId }: { localId: string }) {
           >
             {t("transport.separator.preview.later")}
           </button>
-          <button
-            type="button"
-            className="lt-secondary-button"
-            disabled={importing || chosen.length === 0}
-            onClick={() => void runSave()}
-          >
-            {t("transport.separator.preview.save", { count: chosen.length })}
-          </button>
+          {/* En el teléfono no hay carpetas donde guardar: solo se importa. */}
+          {!isMobileApp ? (
+            <button
+              type="button"
+              className="lt-secondary-button"
+              disabled={importing || chosen.length === 0}
+              onClick={() => void runSave()}
+            >
+              {t("transport.separator.preview.save", { count: chosen.length })}
+            </button>
+          ) : null}
           <button
             type="button"
             className="is-primary"

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isMobileApp } from "../desktopApi";
 import { useTranslation } from "react-i18next";
 
 import type { SeparatorJob } from "./separatorClient";
@@ -327,9 +328,11 @@ function DockItem({
             <button type="button" className="lt-secondary-button" onClick={() => void importAll()}>
               {t("transport.separator.dock.importAll")}
             </button>
-            <button type="button" className="lt-secondary-button" onClick={() => void saveOnly()}>
-              {t("transport.separator.dock.saveStems")}
-            </button>
+            {!isMobileApp ? (
+              <button type="button" className="lt-secondary-button" onClick={() => void saveOnly()}>
+                {t("transport.separator.dock.saveStems")}
+              </button>
+            ) : null}
           </>
         ) : null}
         {item.phase === "ready" || item.phase === "error" ? (

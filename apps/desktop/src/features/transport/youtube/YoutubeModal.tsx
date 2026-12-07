@@ -7,6 +7,8 @@ import type { LibraryAssetSummary } from "@libretracks/shared/models";
 import {
   importAudioFilesFromPaths,
   importVideoFiles,
+  isMobileApp,
+  youtubeDownloadFromSeparator,
   listenToYoutubeProgress,
   youtubeDownloadAudio,
   youtubeDownloadVideo,
@@ -18,6 +20,53 @@ import {
   type YoutubeProgress,
 } from "../desktopApi";
 import { openSeparatorWith } from "../separator/separatorStore";
+import { SeparatorClient } from "../separator/separatorClient";
+import { readSeparatorPrefs } from "../separator/separatorFlow";
+import { isModalAddress, releaseSeparator, wakeSeparator } from "../separator/separatorPower";
+
+/**
+ * Móvil: yt-dlp no corre en el teléfono, así que lo descarga el separador (Modal) y
+ * el teléfono recibe el archivo. Misma calidad que en la computadora.
+ */
+async function downloadThroughSeparator(
+  url: string,
+  video: boolean,
+  height: number,
+  wav: boolean,
+): Promise<YoutubeDownloadResult> {
+  const prefs = readSeparatorPrefs();
+  if (isModalAddress(prefs.url) && !prefs.token) throw new Error("needKey");
+  const setProgress = (progress: YoutubeProgress) => {
+    const { phase, setPhase } = useYoutubeStore.getState();
+    if (phase.kind === "working") setPhase({ kind: "working", progress });
+  };
+  const info = await wakeSeparator(prefs.url, prefs.token || undefined, (seconds) =>
+    setProgress({ stage: "tools", percent: -1, detail: `${seconds} s` }),
+  );
+  if (!info.youtube?.enabled) throw new Error("noYoutube");
+  const client = new SeparatorClient(prefs.url.replace(/\/+$/, ""), prefs.token || undefined);
+  const { id } = await client.createYoutube(url, video ? "video" : "audio", height, wav);
+  for (;;) {
+    const state = await client.getYoutube(id);
+    if (state.status === "error") throw new Error(state.error || "error");
+    if (state.status === "done" && state.file_url && state.file_name) {
+      const path = await youtubeDownloadFromSeparator(client.url(state.file_url), state.file_name, prefs.token || undefined);
+      releaseSeparator(prefs.url, prefs.token || undefined);
+      return {
+        path,
+        fileName: state.file_name,
+        title: state.title || state.file_name.replace(/\.[^.]+$/, ""),
+        converted: !video && wav,
+      };
+    }
+    setProgress({
+      stage: state.stage === "convert" ? "convert" : "download",
+      percent: Math.round((state.progress ?? 0) * 100),
+      detail: state.title ?? "",
+    });
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+}
 
 export type YoutubePhase =
   | { kind: "idle" }
@@ -128,6 +177,11 @@ export async function startYoutubeDownload(): Promise<void> {
   store.setPhase({ kind: "working", progress: null });
   void listenProgressOnce();
   try {
+    if (isMobileApp) {
+      const result = await downloadThroughSeparator(store.url.trim(), store.video, store.height, store.wav);
+      useYoutubeStore.getState().setPhase({ kind: "done", result, added: false, savedTo: null, asked: true });
+      return;
+    }
     const { toolsReady, videoReady } = useYoutubeStore.getState();
     if (!toolsReady || (store.video && !videoReady)) {
       const status = await youtubePrepareTools(store.video);
@@ -142,7 +196,8 @@ export async function startYoutubeDownload(): Promise<void> {
     // (minimizada, se pregunta al volver a abrirla).
     if (open) await promptSave(result);
   } catch (cause) {
-    useYoutubeStore.getState().setPhase({ kind: "error", message: String(cause) });
+    const message = cause instanceof Error ? cause.message : String(cause);
+    useYoutubeStore.getState().setPhase({ kind: "error", message });
   }
 }
 
@@ -168,7 +223,7 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
     useYoutubeStore();
 
   useEffect(() => {
-    if (useYoutubeStore.getState().toolsReady !== null) return;
+    if (isMobileApp || useYoutubeStore.getState().toolsReady !== null) return;
     void youtubeToolsStatus()
       .then((status) => useYoutubeStore.setState({ toolsReady: status.ready, videoReady: Boolean(status.ffmpeg) }))
       .catch(() => useYoutubeStore.setState({ toolsReady: false, videoReady: false }));
@@ -236,9 +291,13 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
   const progress = phase.kind === "working" ? phase.progress : null;
   const percent = progress && progress.percent >= 0 ? Math.round(progress.percent) : null;
   const status = !progress
-    ? t(toolsReady ? "youtube.starting" : "youtube.preparingTools")
+    ? t(toolsReady || isMobileApp ? "youtube.starting" : "youtube.preparingTools")
     : progress.stage === "tools"
-      ? t("youtube.downloadingTools", { name: progress.detail })
+      ? isMobileApp
+        ? t("youtube.wakingSeparator", { detail: progress.detail })
+        : t("youtube.downloadingTools", { name: progress.detail })
+      : progress.stage === "receive"
+        ? t("youtube.receiving")
       : progress.stage === "convert"
         ? t("youtube.converting")
         : progress.detail
@@ -339,10 +398,11 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
             </label>
           </fieldset>
 
-          {toolsReady === false && phase.kind === "idle" ? (
+          {isMobileApp && phase.kind === "idle" ? <p className="lt-render-hint">{t("youtube.mobileHint")}</p> : null}
+          {!isMobileApp && toolsReady === false && phase.kind === "idle" ? (
             <p className="lt-render-hint">{t("youtube.firstTime")}</p>
           ) : null}
-          {video && videoReady === false && phase.kind === "idle" ? (
+          {!isMobileApp && video && videoReady === false && phase.kind === "idle" ? (
             <p className="lt-render-hint">{t("youtube.firstTimeVideo")}</p>
           ) : null}
 
@@ -379,7 +439,15 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
             </div>
           ) : null}
 
-          {phase.kind === "error" ? <p className="lt-render-warning">{t("youtube.error", { error: phase.message })}</p> : null}
+          {phase.kind === "error" ? (
+            <p className="lt-render-warning">
+              {phase.message === "needKey"
+                ? t("transport.separator.needKey")
+                : phase.message === "noYoutube"
+                  ? t("youtube.noYoutube")
+                  : t("youtube.error", { error: phase.message })}
+            </p>
+          ) : null}
 
           <p className="lt-render-hint lt-youtube-legal">{t("youtube.legal")}</p>
         </div>
@@ -390,9 +458,11 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
               <button type="button" className="lt-secondary-button" onClick={() => setPhase({ kind: "idle" })}>
                 {t("youtube.another")}
               </button>
-              <button type="button" className="lt-secondary-button" onClick={() => void save(phase.result)}>
-                {t("youtube.saveTo")}
-              </button>
+              {!isMobileApp ? (
+                <button type="button" className="lt-secondary-button" onClick={() => void save(phase.result)}>
+                  {t("youtube.saveTo")}
+                </button>
+              ) : null}
               {!phase.added ? (
                 <button
                   type="button"

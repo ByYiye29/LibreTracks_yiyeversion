@@ -61,6 +61,21 @@ export type SeparatorInfo = {
   power?: { on_demand: boolean };
   /** Anuncios IA de la voz guía (cuaderno «Separador_Voz_IA»). */
   voice_cues?: { enabled: boolean; languages: string[]; max_chars: number };
+  /** Descarga de YouTube en el separador (para el móvil). */
+  youtube?: { enabled: boolean };
+};
+
+/** Una descarga de YouTube hecha por el separador (`/youtube/{id}`). */
+export type SeparatorYoutube = {
+  id: string;
+  status: "queued" | "running" | "done" | "error";
+  /** 0..1 */
+  progress: number;
+  stage?: string;
+  title?: string;
+  file_name?: string;
+  file_url?: string;
+  error: string | null;
 };
 
 /** Un anuncio IA de la voz guía mientras se crea (`/voice-cues/{id}`). */
@@ -234,6 +249,26 @@ export class SeparatorClient {
 
   getVoiceCue(id: string, signal?: AbortSignal): Promise<SeparatorVoiceCue> {
     return this.request(`/voice-cues/${encodeURIComponent(id)}`, { signal });
+  }
+
+  /** Que el separador descargue de YouTube (el móvil no puede): audio (WAV u original) o video MP4. */
+  createYoutube(
+    url: string,
+    kind: "audio" | "video",
+    height: number,
+    wav: boolean,
+    signal?: AbortSignal,
+  ): Promise<{ id: string }> {
+    const form = new FormData();
+    form.append("url", url);
+    form.append("kind", kind);
+    form.append("height", String(height));
+    form.append("wav", String(wav));
+    return this.request("/youtube", { method: "POST", body: form, signal });
+  }
+
+  getYoutube(id: string, signal?: AbortSignal): Promise<SeparatorYoutube> {
+    return this.request(`/youtube/${encodeURIComponent(id)}`, { signal });
   }
 
   cancelJob(id: string): Promise<unknown> {

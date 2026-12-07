@@ -520,24 +520,22 @@ export function TimelineTopbar({
                 >
                   <span>{t("transport.menu.levelSongs")}</span>
                 </button>
-                {/* Sends a song to the stem separator (local, LAN or free Colab GPU)
-                    and imports the resulting multitrack into the setlist. */}
-                {/* Not on phones and tablets: separating needs the computer. */}
-                {!isMobileApp ? (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    disabled={!canPersistProject}
-                    onClick={() => onTopMenuAction(openSeparator)}
-                  >
-                    <span>{t("transport.menu.separator")}</span>
-                  </button>
-                ) : null}
-                {!isMobileApp ? (
-                  <button type="button" role="menuitem" onClick={() => onTopMenuAction(openYoutubeDownload)}>
-                    <span>{t("transport.menu.youtube")}</span>
-                  </button>
-                ) : null}
+                {/* Sends a song to the stem separator (Modal, Kaggle or local) and imports
+                    the resulting multitrack into the setlist. On phones and tablets too: the
+                    separator runs in the cloud (Modal), the device only uploads and imports. */}
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={!canPersistProject}
+                  onClick={() => onTopMenuAction(openSeparator)}
+                >
+                  <span>{t("transport.menu.separator")}</span>
+                </button>
+                {/* YouTube: on the computer yt-dlp downloads here; on phones the separator
+                    downloads it and the device receives the file. */}
+                <button type="button" role="menuitem" onClick={() => onTopMenuAction(openYoutubeDownload)}>
+                  <span>{t("transport.menu.youtube")}</span>
+                </button>
                 {/* Un video con el audio editado aparte en un DAW (ffmpeg: solo en computadora). */}
                 {!isMobileApp ? (
                   <button type="button" role="menuitem" onClick={() => onTopMenuAction(openMediaMerge)}>

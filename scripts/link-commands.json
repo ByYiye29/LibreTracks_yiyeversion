@@ -21,6 +21,7 @@
     "separator_extract_stems",
     "youtube_download_audio",
     "youtube_download_video",
+    "youtube_download_from_separator",
     "media_merge_video_audio",
     "youtube_prepare_tools",
     "youtube_read_file",
