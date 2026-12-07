@@ -1338,6 +1338,8 @@ export const testDesktopApiMock = {
     return clone(buildSnapshot());
   },
   saveProject: async () => clone(buildSnapshot()),
+  projectHasUnsavedChanges: async () => false,
+  discardProjectChanges: async () => {},
   saveProjectAs: async () => clone(buildSnapshot()),
   listSessionTemplates: async () => [],
   saveSessionAsTemplate: async () => false,

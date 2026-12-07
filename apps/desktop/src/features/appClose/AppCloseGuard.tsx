@@ -3,11 +3,13 @@ import { useTranslation } from "react-i18next";
 
 import {
   cancelAppClose,
+  discardProjectChanges,
   exitApp,
   isGuestMirrorMode,
   isMobileApp,
   isTauriApp,
   listenToAppCloseRequested,
+  projectHasUnsavedChanges,
   saveProject,
 } from "../transport/desktopApi";
 import { useSongStore } from "../transport/songStore";
@@ -18,14 +20,18 @@ export const SAVED_NOTICE_MS = 1500;
 
 type Phase =
   | { kind: "idle" }
+  | { kind: "asking" }
+  | { kind: "discarding" }
   | { kind: "saving" }
   | { kind: "saved"; path: string | null }
   | { kind: "failed"; error: string };
 
-// Cierre de la app, venga de la X de la ventana o de ARCHIVO > Salir: guarda la
-// sesion, ENSEÑA que esta guardada y entonces cierra. En escritorio cerrar sin
-// ver nada deja la duda de si el trabajo se ha perdido; esto la quita. Si el
-// guardado falla no se cierra a ciegas: se pregunta.
+// Cierre de la app, venga de la X de la ventana o de ARCHIVO > Salir. Si hay
+// cambios desde el último guardado del usuario se PREGUNTA (Guardar / No guardar
+// / Cancelar) en vez de guardar solo: «No guardar» devuelve el proyecto a ese
+// último guardado, descartando también lo que escribió el autoguardado. Al
+// guardar se ENSEÑA que quedó guardado y entonces se cierra; si el guardado
+// falla no se cierra a ciegas: se pregunta. Sin cambios, se cierra sin más.
 export function AppCloseGuard() {
   const { t } = useTranslation();
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
@@ -47,9 +53,20 @@ export function AppCloseGuard() {
       return;
     }
 
+    // Sin cambios desde el último guardado: nada que preguntar. (Si no se puede
+    // saber, se pregunta: mejor una pregunta de más que perder trabajo.)
+    const unsaved = await projectHasUnsavedChanges().catch(() => true);
+    if (!unsaved) {
+      quit();
+      return;
+    }
+    setPhase({ kind: "asking" });
+  }, [quit]);
+
+  const save = useCallback(async () => {
     setPhase({ kind: "saving" });
     try {
-      const snapshot = await saveProject();
+      const snapshot = await saveProject({ manual: true });
       setPhase({ kind: "saved", path: snapshot.songFilePath ?? null });
     } catch (error) {
       setPhase({
@@ -57,6 +74,13 @@ export function AppCloseGuard() {
         error: error instanceof Error ? error.message : String(error),
       });
     }
+  }, []);
+
+  const dontSave = useCallback(async () => {
+    setPhase({ kind: "discarding" });
+    // Aunque no se pueda volver atrás del todo, el usuario eligió no guardar: se cierra.
+    await discardProjectChanges().catch(() => undefined);
+    quit();
   }, [quit]);
 
   useEffect(() => {
@@ -84,7 +108,7 @@ export function AppCloseGuard() {
   }, [phase, quit]);
 
   useEffect(() => {
-    if (phase.kind === "idle" || phase.kind === "saving") return;
+    if (phase.kind === "idle" || phase.kind === "saving" || phase.kind === "discarding") return;
     const id = window.requestAnimationFrame(() =>
       primaryButtonRef.current?.focus(),
     );
@@ -103,7 +127,13 @@ export function AppCloseGuard() {
 
   let title: string;
   let message: string;
-  if (phase.kind === "saving") {
+  if (phase.kind === "asking") {
+    title = t("appClose.askTitle");
+    message = t("appClose.askMessage");
+  } else if (phase.kind === "discarding") {
+    title = t("appClose.discarding");
+    message = "";
+  } else if (phase.kind === "saving") {
     title = t("appClose.savingTitle");
     message = t("appClose.savingMessage");
   } else if (phase.kind === "saved") {
@@ -119,14 +149,14 @@ export function AppCloseGuard() {
   return (
     <div role="presentation" className="lt-dialog-layer">
       <div
-        role={phase.kind === "failed" ? "alertdialog" : "dialog"}
+        role={phase.kind === "failed" || phase.kind === "asking" ? "alertdialog" : "dialog"}
         aria-modal="true"
         aria-labelledby="lt-app-close-title"
         aria-describedby="lt-app-close-message"
-        aria-busy={phase.kind === "saving"}
+        aria-busy={phase.kind === "saving" || phase.kind === "discarding"}
         className="lt-dialog-card"
         onKeyDown={(event) => {
-          if (event.key === "Escape" && phase.kind === "failed") {
+          if (event.key === "Escape" && (phase.kind === "failed" || phase.kind === "asking")) {
             event.stopPropagation();
             stay();
           }
@@ -144,6 +174,24 @@ export function AppCloseGuard() {
         >
           {message}
         </p>
+        {phase.kind === "asking" ? (
+          <div className="lt-dialog-actions">
+            <button type="button" className="lt-dialog-button" onClick={stay}>
+              {t("appClose.cancel")}
+            </button>
+            <button type="button" className="lt-dialog-button" onClick={() => void dontSave()}>
+              {t("appClose.dontSave")}
+            </button>
+            <button
+              type="button"
+              ref={primaryButtonRef}
+              className="lt-dialog-button lt-dialog-button--primary"
+              onClick={() => void save()}
+            >
+              {t("appClose.save")}
+            </button>
+          </div>
+        ) : null}
         {phase.kind === "saved" ? (
           <div className="lt-dialog-actions">
             <button

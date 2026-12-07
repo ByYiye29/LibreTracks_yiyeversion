@@ -279,6 +279,10 @@ impl DesktopSession {
     }
 
     pub fn save_project(&mut self) -> Result<TransportSnapshot, DesktopError> {
+        // «No guardar» al cerrar: un autoguardado que llegue tarde no deshace eso.
+        if self.discarded_changes {
+            return Ok(self.snapshot());
+        }
         let song_file_path = self.current_song_file_path()?;
         let song_dir = self.song_dir.clone().ok_or(DesktopError::NoSongLoaded)?;
         let song = self.song_for_disk()
@@ -302,6 +306,10 @@ impl DesktopSession {
     /// than propagating. No-op when no session is loaded yet.
     pub fn save_current_session_before_close(&mut self) {
         if self.engine.song().is_none() || self.song_dir.is_none() {
+            return;
+        }
+        // «No guardar» al cerrar: el proyecto ya volvió a su último guardado.
+        if self.discarded_changes {
             return;
         }
         if let Err(error) = self.save_project() {
@@ -527,6 +535,8 @@ impl DesktopSession {
         self.song_dir = Some(target_song_dir.clone());
         self.song_file_path = Some(target_song_file);
         self.prime_waveform_cache(&target_song_dir, &song)?;
+        // Guardado por el usuario: «No guardar» al cerrar volvería aquí.
+        self.take_project_checkpoint();
 
         Ok(self.snapshot())
     }

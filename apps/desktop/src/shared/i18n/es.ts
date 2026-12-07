@@ -2967,6 +2967,11 @@ const es = {
     followsTranspose: "Sigue el transpose de la canción",
   },
   appClose: {
+    askTitle: "¿Guardar los cambios antes de cerrar?",
+    askMessage: "Si no los guardas, el proyecto vuelve a como lo guardaste por última vez (también se descarta lo que se fue guardando solo).",
+    save: "Guardar",
+    dontSave: "No guardar",
+    discarding: "Descartando los cambios…",
     savingTitle: "Guardando el proyecto…",
     savingMessage: "LibreTracks se cerrará en cuanto termine de guardar.",
     savedTitle: "Proyecto guardado",

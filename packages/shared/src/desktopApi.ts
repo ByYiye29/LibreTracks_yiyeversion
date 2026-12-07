@@ -1080,8 +1080,27 @@ export async function createSongFromTemplateFile(): Promise<TransportSnapshot | 
   return runProjectLoadCommand("start_create_song_from_template_file");
 }
 
-export async function saveProject(): Promise<TransportSnapshot> {
-  return invokeCommand<TransportSnapshot>("save_project");
+/**
+ * Guarda la sesión. `manual`: lo pidió el usuario (Guardar, «Guardar» al cerrar):
+ * queda como el punto al que vuelve «No guardar» al cerrar. El autoguardado no lo pasa.
+ */
+export async function saveProject(options?: { manual?: boolean }): Promise<TransportSnapshot> {
+  return options?.manual
+    ? invokeCommand<TransportSnapshot>("save_project", { manual: true })
+    : invokeCommand<TransportSnapshot>("save_project");
+}
+
+/** ¿Hay cambios desde el último guardado del usuario? (para preguntar al cerrar) */
+export async function projectHasUnsavedChanges(): Promise<boolean> {
+  return invokeCommand<boolean>("project_has_unsaved_changes");
+}
+
+/**
+ * «No guardar» al cerrar: el proyecto vuelve a su último guardado (también se
+ * descarta lo que escribió el autoguardado) y nada más se guarda al salir.
+ */
+export async function discardProjectChanges(): Promise<void> {
+  return invokeCommand<void>("discard_project_changes");
 }
 
 export async function saveProjectAs(): Promise<TransportSnapshot | null> {

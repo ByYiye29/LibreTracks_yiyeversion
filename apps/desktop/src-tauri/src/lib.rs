@@ -580,6 +580,8 @@ pub fn run() {
             commands::library::rename_library_folder,
             commands::library::delete_library_folder,
             commands::project::save_project,
+            commands::project::project_has_unsaved_changes,
+            commands::project::discard_project_changes,
             commands::project::start_save_project_as,
             commands::project::open_project_from_dialog,
             commands::project::start_open_project_from_dialog,

@@ -1357,15 +1357,46 @@ pub async fn pick_and_import_session_template(
 }
 
 #[tauri::command(async)]
-pub fn save_project(state: State<'_, DesktopState>) -> Result<TransportSnapshot, String> {
+pub fn save_project(
+    state: State<'_, DesktopState>,
+    manual: Option<bool>,
+) -> Result<TransportSnapshot, String> {
     let mut session = state
         .session
         .lock()
         .map_err(|_| DesktopError::StatePoisoned.to_string())?;
 
-    session
+    let snapshot = session
         .save_project()
-        .map_err(|error| crate::infra::error_log::log_command_err("save_project", error))
+        .map_err(|error| crate::infra::error_log::log_command_err("save_project", error))?;
+    // Lo guardó el usuario (no el autoguardado): es lo que queda si al cerrar elige «No guardar».
+    if manual.unwrap_or(false) {
+        session.take_project_checkpoint();
+    }
+    Ok(snapshot)
+}
+
+/// ¿Hay cambios desde el último guardado del usuario? (para preguntar al cerrar)
+#[tauri::command(async)]
+pub fn project_has_unsaved_changes(state: State<'_, DesktopState>) -> Result<bool, String> {
+    let session = state
+        .session
+        .lock()
+        .map_err(|_| DesktopError::StatePoisoned.to_string())?;
+    Ok(session.has_unsaved_project_changes())
+}
+
+/// «No guardar» al cerrar: el proyecto vuelve a su último guardado (se descarta
+/// también lo que escribió el autoguardado) y no se guarda nada al salir.
+#[tauri::command(async)]
+pub fn discard_project_changes(state: State<'_, DesktopState>) -> Result<(), String> {
+    let mut session = state
+        .session
+        .lock()
+        .map_err(|_| DesktopError::StatePoisoned.to_string())?;
+    session
+        .discard_project_changes()
+        .map_err(|error| crate::infra::error_log::log_command_err("discard_project_changes", error.to_string()))
 }
 
 /// Qué audio de la sesión no está, quién lo usa y dónde podría estar.

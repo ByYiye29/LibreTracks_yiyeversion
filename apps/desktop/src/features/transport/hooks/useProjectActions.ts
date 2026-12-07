@@ -579,7 +579,7 @@ export function useProjectActions({
   function handleSaveProjectClick() {
     void runAction(
       async () => {
-        const nextSnapshot = await saveProject();
+        const nextSnapshot = await saveProject({ manual: true });
         recordProductEvent("project_saved");
         void noteStoreReviewMoment("projectSaved");
         applyPlaybackSnapshot(nextSnapshot);

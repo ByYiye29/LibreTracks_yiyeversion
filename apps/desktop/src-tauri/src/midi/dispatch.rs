@@ -360,6 +360,7 @@ fn dispatch_midi_action(
         }
         "action:save_project" => {
             let snapshot = session.save_project().map_err(|error| error.to_string())?;
+            session.take_project_checkpoint();
             emit_transport_lifecycle_event(app, "sync", &snapshot);
             snapshot
         }

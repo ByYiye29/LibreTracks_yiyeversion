@@ -90,6 +90,7 @@ pub use regions::KeyChangeInput;
 use regions::set_region_key_changes;
 mod ruler_markers;
 mod session;
+mod project_checkpoint;
 pub use external_import::parse_external_project;
 pub use session::ExistingProjectDir;
 pub use ruler_markers::{RulerMarkerKind, RulerMarkerPlacement, RulerMarkerRef};
@@ -491,6 +492,10 @@ pub struct DesktopSession {
     /// Position that walk has fired up to; actions fire in `(cursor, now]`.
     pub(super) automation_lead_cursor: f64,
     pub(super) project_revision: u64,
+    /// Foto del proyecto al abrirlo o guardarlo el usuario («No guardar» al cerrar).
+    pub(super) project_checkpoint: Option<project_checkpoint::ProjectCheckpoint>,
+    /// El usuario eligió «No guardar»: nada más se escribe (ni al salir).
+    pub(super) discarded_changes: bool,
     /// Bumped when automation changes a track's mute/solo/volume/pan in the
     /// model. Separate from `project_revision` on purpose: automation is
     /// playback state, not an edit (no autosave, no undo), but the UI still
@@ -657,6 +662,8 @@ impl Default for DesktopSession {
             automation_lead_planner: Default::default(),
             automation_lead_cursor: 0.0,
             project_revision: 0,
+            project_checkpoint: None,
+            discarded_changes: false,
             mix_revision: 0,
             fade_stop: None,
             fade_in: false,

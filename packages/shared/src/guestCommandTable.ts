@@ -346,6 +346,8 @@ export const GUEST_COMMAND_ROUTES: Readonly<Record<string, GuestCommandRoute>> =
   remove_missing_file: "blocked",
   resolve_missing_file: "blocked",
   save_project: "blocked",
+  project_has_unsaved_changes: "blocked",
+  discard_project_changes: "blocked",
   save_session_as_template_at: "blocked",
   set_session_storage_volume: "blocked",
   start_import_library_assets_from_dialog: "blocked",

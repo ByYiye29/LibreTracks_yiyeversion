@@ -352,6 +352,8 @@
     "remove_missing_file",
     "resolve_missing_file",
     "save_project",
+    "project_has_unsaved_changes",
+    "discard_project_changes",
     "save_session_as_template_at",
     "set_session_storage_volume",
     "start_import_library_assets_from_dialog",

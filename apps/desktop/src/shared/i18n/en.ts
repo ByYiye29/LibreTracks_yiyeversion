@@ -2938,6 +2938,11 @@ const en = {
     followsTranspose: "Follows the song's transpose",
   },
   appClose: {
+    askTitle: "Save your changes before closing?",
+    askMessage: "If you don't, the project goes back to how you last saved it (what was saved automatically is discarded too).",
+    save: "Save",
+    dontSave: "Don't save",
+    discarding: "Discarding the changes…",
     savingTitle: "Saving the project…",
     savingMessage: "LibreTracks will close as soon as it finishes saving.",
     savedTitle: "Project saved",

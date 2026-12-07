@@ -181,6 +181,8 @@ impl DesktopSession {
             .cloned()
             .ok_or(DesktopError::NoSongLoaded)?;
         self.prime_waveform_cache(&song_dir, &loaded_song)?;
+        // Así queda en disco al abrirlo: «No guardar» al cerrar vuelve aquí.
+        self.take_project_checkpoint();
 
         Ok(())
     }
