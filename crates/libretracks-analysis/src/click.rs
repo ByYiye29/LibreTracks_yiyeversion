@@ -454,7 +454,36 @@ pub fn analyze_detected_beats(
             segment.end_bpm = segment.end_bpm.map(|bpm| (bpm * factor * 100.0).round() / 100.0);
         }
     }
+    chain_on_grid(&mut analysis.segments);
     analysis
+}
+
+/// Every tempo change exactly on the grid: each segment's tempo is the one
+/// that spans its bars up to where the next one starts (as measured), and the
+/// next one starts where that grid puts its downbeat. The detector's beats are
+/// a few ms off any grid, and a segment that started where they said sat a
+/// hair off the bar line before it: LibreTracks restarted the bar there, and
+/// the marker landed between grid lines.
+fn chain_on_grid(segments: &mut [TempoSegment]) {
+    for index in 1..segments.len() {
+        let (before, after) = segments.split_at_mut(index);
+        let previous = &mut before[index - 1];
+        let next = &mut after[0];
+        if previous.end_bpm.is_some() || previous.bars == 0 {
+            continue;
+        }
+        let quarters = f64::from(previous.bars) * f64::from(previous.beats_per_bar) * 4.0
+            / f64::from(previous.beat_unit);
+        let span = next.start_seconds - previous.start_seconds;
+        let beat = previous.bar_seconds() / f64::from(previous.beats_per_bar.max(1));
+        // Only where the next segment follows on (not after a gap in the beats).
+        if !(span > 0.0) || (span - f64::from(previous.bars) * previous.bar_seconds()).abs() > beat {
+            continue;
+        }
+        let bpm = (60.0 * quarters / span * 1000.0).round() / 1000.0;
+        previous.bpm = bpm;
+        next.start_seconds = previous.start_seconds + 60.0 * quarters / bpm;
+    }
 }
 
 /// Beats (with their downbeats) to the analysis: bars, constant-tempo
@@ -1930,6 +1959,11 @@ mod detected_beats_tests {
         assert!(analysis.segments.len() > 1, "the ritardando changes tempo: {:?} {:?}", analysis.segments, analysis.warnings);
         let last = analysis.segments.last().unwrap();
         assert_eq!(last.beat_unit, 8, "still 6/8 when it slows down");
+        // Every segment starts exactly where the one before ends: on the grid.
+        for pair in analysis.segments.windows(2) {
+            let end = pair[0].start_seconds + f64::from(pair[0].bars) * pair[0].bar_seconds();
+            assert!((pair[1].start_seconds - end).abs() < 1e-9, "{pair:?}");
+        }
         assert!(last.bpm < 60.0, "{}", last.bpm);
     }
 }
