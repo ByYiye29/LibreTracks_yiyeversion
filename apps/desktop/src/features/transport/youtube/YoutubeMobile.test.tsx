@@ -25,7 +25,7 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => k
 
 import { openYoutubeDownload, useYoutubeStore, YoutubeModal } from "./YoutubeModal";
 
-const MODAL = "https://yo--separador-web.us-east.modal.run";
+const MODAL = "https://gabrielderas29--separador-web.us-east.modal.run";
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 const fetchMock = vi.fn<typeof fetch>();
 

@@ -2,7 +2,14 @@ import type { CustomVoiceCue } from "@libretracks/shared/models";
 
 import { separatorSaveAiVoiceCue } from "../desktopApi";
 import { SeparatorClient, SeparatorError, type SeparatorVoiceCue } from "../separator/separatorClient";
-import { parseSeparatorAddress, readSeparatorPrefs, writeSeparatorPrefs } from "../separator/separatorFlow";
+import {
+  readSeparatorPrefs,
+  withKaggleAddress,
+  withModalKey,
+  withServer,
+  writeSeparatorPrefs,
+  type SeparatorServer,
+} from "../separator/separatorFlow";
 import { releaseSeparator, wakeSeparator } from "../separator/separatorPower";
 
 /**
@@ -25,14 +32,16 @@ export type AiCueConnection =
   | { state: "noVoice"; device: string }
   | { state: "fail"; message: string };
 
-/** Guarda la dirección (y la clave) del separador: la misma conexión que «Separar
- * canción en pistas». Un enlace con `?token=` trae su clave. */
-export function saveAiCueAddress(raw: string, key?: string): { url: string; token: string } {
-  const prefs = readSeparatorPrefs();
-  const parsed = parseSeparatorAddress(raw);
-  const next = { ...prefs, url: parsed.url, token: parsed.token ?? (key !== undefined ? key : prefs.token) };
+/** Guarda la conexión del separador (la misma que «Separar canción en pistas»):
+ * con Modal, su clave; con Kaggle, el enlace del cuaderno (trae su clave). */
+export function saveAiCueConnection(
+  server: SeparatorServer,
+  value: string,
+): { url: string; token: string; server: SeparatorServer } {
+  let next = withServer(readSeparatorPrefs(), server);
+  next = server === "modal" ? withModalKey(next, value) : withKaggleAddress(next, value);
   writeSeparatorPrefs(next);
-  return { url: next.url, token: next.token };
+  return { url: next.url, token: next.token, server };
 }
 
 /** Prueba el enlace guardado (si es Modal y está apagado, espera a que encienda). */

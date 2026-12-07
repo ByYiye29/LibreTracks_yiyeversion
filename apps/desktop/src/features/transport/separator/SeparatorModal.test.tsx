@@ -34,20 +34,37 @@ afterEach(() => {
   useSeparatorStore.getState().close();
 });
 
+const OK_INFO = { version: "2.1", device: "cuda", precision: "fp16", auth_required: true };
+
 function addressInput() {
-  return screen.getByPlaceholderText(flowDefaultUrl) as HTMLInputElement;
+  return screen.getByPlaceholderText("https://….trycloudflare.com/?token=…") as HTMLInputElement;
 }
 
 describe("SeparatorModal", () => {
-  it("connects by itself when the Colab link is pasted", async () => {
-    fetchMock.mockResolvedValue(
-      new Response(JSON.stringify({ version: "2.1", device: "cuda", precision: "fp16", auth_required: true }), {
-        status: 200,
-      }),
-    );
+  it("Modal viene puesto: solo con la clave se conecta a la dirección fija", async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify(OK_INFO), { status: 200 }));
     render(<SeparatorModal onImportPackage={() => {}} />);
-    // Nothing saved yet: no automatic check against localhost on open.
+    // Sin clave no se enciende nada al abrir.
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.queryByPlaceholderText("https://….trycloudflare.com/?token=…")).toBeNull();
+    const key = screen.getByPlaceholderText("transport.separator.tokenPlaceholder") as HTMLInputElement;
+    fireEvent.change(key, { target: { value: "cedro-gozo-luz-41" } });
+    fireEvent.blur(key);
+    await waitFor(() => expect(screen.getByText(/transport\.separator\.connected/)).toBeTruthy());
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`${flowDefaultUrl}/api/v1/info`);
+    expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer cedro-gozo-luz-41");
+    expect(readSeparatorPrefs()).toMatchObject({ server: "modal", url: flowDefaultUrl, modalToken: "cedro-gozo-luz-41" });
+  });
+
+  it("connects by itself when the Kaggle link is pasted, keeping the Modal key apart", async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify(OK_INFO), { status: 200 }));
+    localStorage.setItem("libretracks.separator", JSON.stringify({ server: "modal", modalToken: "" }));
+    render(<SeparatorModal onImportPackage={() => {}} />);
+    fireEvent.click(screen.getByText("transport.separator.serverKaggle"));
+    // Kaggle sin enlace todavía: no se prueba nada.
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByText("transport.separator.openKaggle")).toBeTruthy();
 
     fireEvent.paste(addressInput(), {
       clipboardData: { getData: () => " https://abc-def.trycloudflare.com/?token=s3cret " },
@@ -58,7 +75,15 @@ describe("SeparatorModal", () => {
     expect(url).toBe("https://abc-def.trycloudflare.com/api/v1/info");
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer s3cret");
     expect(addressInput().value).toBe("https://abc-def.trycloudflare.com");
-    expect(readSeparatorPrefs()).toMatchObject({ url: "https://abc-def.trycloudflare.com", token: "s3cret" });
+    expect(readSeparatorPrefs()).toMatchObject({
+      server: "kaggle",
+      url: "https://abc-def.trycloudflare.com",
+      token: "s3cret",
+      modalToken: "",
+    });
+    // Volver a Modal: su dirección fija, sin perder el enlace de Kaggle.
+    fireEvent.click(screen.getByText("transport.separator.serverModal"));
+    expect(readSeparatorPrefs()).toMatchObject({ server: "modal", url: flowDefaultUrl, kaggleUrl: "https://abc-def.trycloudflare.com" });
   });
 
   it("checks a saved Colab link on open and says when the session has ended", async () => {
@@ -103,9 +128,9 @@ describe("SeparatorModal", () => {
     expect(useSeparatorStore.getState().pending).toBeNull();
   });
 
-  it("ofrece Modal y Kaggle", () => {
+  it("ofrece Modal y Kaggle como conexiones aparte", () => {
     render(<SeparatorModal onImportPackage={() => {}} />);
-    expect(screen.getByText("transport.separator.openModal")).toBeTruthy();
-    expect(screen.getByText("transport.separator.openKaggle")).toBeTruthy();
+    expect(screen.getByText("transport.separator.serverModal")).toBeTruthy();
+    expect(screen.getByText("transport.separator.serverKaggle")).toBeTruthy();
   });
 });

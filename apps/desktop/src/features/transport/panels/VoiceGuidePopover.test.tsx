@@ -3,6 +3,13 @@ import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_APP_SETTINGS, type AppSettings } from "@libretracks/shared/models";
+import {
+  readSeparatorPrefs,
+  withKaggleAddress,
+  withModalKey,
+  withServer,
+  writeSeparatorPrefs,
+} from "../separator/separatorFlow";
 import { VoiceGuidePopover } from "./VoiceGuidePopover";
 
 vi.mock("react-i18next", () => ({
@@ -14,11 +21,12 @@ vi.mock("react-i18next", () => ({
 
 const createAiVoiceCue = vi.fn(async (text: string, _lang: string) => ({ name: "ia_todos_arriba", label: text, ai: true }));
 const testAiCueConnection = vi.fn(async () => ({ state: "ok", device: "GPU Tesla T4" }));
-const saveAiCueAddress = vi.fn((raw: string, key?: string) => {
-  const url = raw.split("/?")[0];
-  const token = raw.includes("token=") ? raw.split("token=")[1] : key ?? "";
-  localStorage.setItem("libretracks.separator", JSON.stringify({ url, token }));
-  return { url, token };
+const saveAiCueConnection = vi.fn((server: "modal" | "kaggle", value: string) => {
+  // Como la de verdad: cada conexión guardada aparte (separatorFlow).
+  const prefs = withServer(readSeparatorPrefs(), server);
+  const next = server === "modal" ? withModalKey(prefs, value) : withKaggleAddress(prefs, value);
+  writeSeparatorPrefs(next);
+  return { url: next.url, token: next.token, server };
 });
 vi.mock("../voiceGuide/aiCues", () => ({
   AI_CUE_MAX_CHARS: 80,
@@ -26,7 +34,7 @@ vi.mock("../voiceGuide/aiCues", () => ({
   AiCueError: class extends Error {},
   createAiVoiceCue: (text: string, lang: string) => createAiVoiceCue(text, lang),
   testAiCueConnection: () => testAiCueConnection(),
-  saveAiCueAddress: (raw: string, key?: string) => saveAiCueAddress(raw, key),
+  saveAiCueConnection: (server: "modal" | "kaggle", value: string) => saveAiCueConnection(server, value),
 }));
 const openUrl = vi.fn(async (_url: string) => undefined);
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: (url: string) => openUrl(url) }));
@@ -120,13 +128,12 @@ describe("VoiceGuidePopover anuncio personalizado IA", () => {
 });
 
 describe("VoiceGuidePopover conexión con el notebook de voz IA", () => {
-  it("la dirección de Modal ya viene puesta: sin clave la pide (sin encender nada) y con clave conecta", async () => {
+  it("Modal ya viene puesto: sin clave la pide (sin encender nada) y con clave conecta", async () => {
     localStorage.clear();
     testAiCueConnection.mockClear();
     renderPopover({});
     fireEvent.click(screen.getByText("transport.aiCues.create"));
-    const link = screen.getByLabelText("transport.aiCues.link") as HTMLInputElement;
-    expect(link.value).toMatch(/\.modal\.run$/);
+    expect(screen.queryByLabelText("transport.separator.kaggleLink")).toBeNull();
     expect(testAiCueConnection).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("transport.aiCues.test"));
     await waitFor(() => expect(screen.getByText("transport.separator.needKey")).toBeTruthy());
@@ -135,8 +142,27 @@ describe("VoiceGuidePopover conexión con el notebook de voz IA", () => {
     fireEvent.change(key, { target: { value: "cedro-gozo-luz-41" } });
     fireEvent.keyDown(key, { key: "Enter" });
     await waitFor(() => expect(screen.getByText("transport.aiCues.connectedOk")).toBeTruthy());
-    expect(saveAiCueAddress).toHaveBeenLastCalledWith(link.value, "cedro-gozo-luz-41");
+    expect(saveAiCueConnection).toHaveBeenLastCalledWith("modal", "cedro-gozo-luz-41");
+    expect(readSeparatorPrefs()).toMatchObject({ server: "modal", url: expect.stringMatching(/\.modal\.run$/) });
+  });
+
+  it("Kaggle va aparte: su botón y su enlace, sin tocar la clave de Modal", async () => {
+    localStorage.clear();
+    writeSeparatorPrefs(withModalKey(readSeparatorPrefs(), "cedro-gozo-luz-41"));
+    testAiCueConnection.mockClear();
+    renderPopover({});
+    fireEvent.click(screen.getByText("transport.aiCues.create"));
+    fireEvent.click(screen.getByText("transport.separator.serverKaggle"));
     fireEvent.click(screen.getByText("transport.aiCues.openKaggle"));
     expect(openUrl).toHaveBeenCalledWith("https://www.kaggle.com/voz-ia");
+    const link = screen.getByLabelText("transport.separator.kaggleLink") as HTMLInputElement;
+    fireEvent.paste(link, { clipboardData: { getData: () => "https://abc.trycloudflare.com/?token=s3" } });
+    await waitFor(() => expect(saveAiCueConnection).toHaveBeenLastCalledWith("kaggle", "https://abc.trycloudflare.com/?token=s3"));
+    expect(readSeparatorPrefs()).toMatchObject({
+      server: "kaggle",
+      url: "https://abc.trycloudflare.com",
+      token: "s3",
+      modalToken: "cedro-gozo-luz-41",
+    });
   });
 });

@@ -18,9 +18,20 @@ export const DEFAULT_SEPARATOR_URL = "https://gabrielderas29--separador-web.us-e
 const LEGACY_DEFAULT_URL = "http://localhost:8000";
 const STORAGE_KEY = "libretracks.separator";
 
+/** Qué separador se usa: el propio en Modal (dirección fija en la app, solo clave) o
+ * un cuaderno de Kaggle (enlace que cambia en cada sesión). Se guardan por separado. */
+export type SeparatorServer = "modal" | "kaggle";
+
 export type SeparatorPrefs = {
+  /** Dirección y clave EN USO (las del servidor elegido): lo que leen el resto de partes. */
   url: string;
   token: string;
+  server: SeparatorServer;
+  /** Clave del separador de Modal (la dirección va fija en la app). */
+  modalToken: string;
+  /** Enlace del cuaderno de Kaggle y su clave (vienen juntos al pegar el enlace). */
+  kaggleUrl: string;
+  kaggleToken: string;
   mode: SeparatorMode;
   preset: SeparatorPreset;
   names: "es" | "en";
@@ -28,36 +39,64 @@ export type SeparatorPrefs = {
   choose: boolean;
 };
 
-export const DEFAULT_SEPARATOR_PREFS: SeparatorPrefs = {
-  url: DEFAULT_SEPARATOR_URL,
-  token: "",
+/** Dirección y clave en uso según el servidor elegido. */
+export function resolveSeparatorPrefs(prefs: Omit<SeparatorPrefs, "url" | "token">): SeparatorPrefs {
+  return prefs.server === "kaggle"
+    ? { ...prefs, url: prefs.kaggleUrl, token: prefs.kaggleToken }
+    : { ...prefs, url: DEFAULT_SEPARATOR_URL, token: prefs.modalToken };
+}
+
+export const DEFAULT_SEPARATOR_PREFS: SeparatorPrefs = resolveSeparatorPrefs({
+  server: "modal",
+  modalToken: "",
+  kaggleUrl: "",
+  kaggleToken: "",
   mode: "max",
   preset: "libretracks",
   names: "es",
   choose: true,
-};
+});
 
 export const SEPARATOR_PRESETS: SeparatorPreset[] = ["libretracks", "secuencias", "karaoke", "todo"];
 export const SEPARATOR_MODES: SeparatorMode[] = ["max", "fast"];
+
+const str = (value: unknown) => (typeof value === "string" ? value : "");
 
 export function readSeparatorPrefs(storage: Pick<Storage, "getItem"> | null = safeStorage()): SeparatorPrefs {
   try {
     const raw = storage?.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULT_SEPARATOR_PREFS };
     const parsed = JSON.parse(raw) as Partial<SeparatorPrefs>;
-    return {
-      url:
-        typeof parsed.url === "string" && parsed.url && parsed.url !== LEGACY_DEFAULT_URL
-          ? parsed.url
-          : DEFAULT_SEPARATOR_PREFS.url,
-      token: typeof parsed.token === "string" ? parsed.token : "",
+    let modalToken = str(parsed.modalToken);
+    let kaggleUrl = str(parsed.kaggleUrl);
+    let kaggleToken = str(parsed.kaggleToken);
+    let server: SeparatorServer = parsed.server === "kaggle" ? "kaggle" : "modal";
+    // Versiones anteriores guardaban una sola dirección: la de Modal pasa a su clave y
+    // cualquier otra (un enlace de Kaggle o Colab) a la de Kaggle.
+    if (!("server" in parsed)) {
+      const oldUrl = str(parsed.url);
+      // (El antiguo «localhost» por defecto también pasa a Modal, con su clave.)
+      if (!oldUrl || oldUrl === LEGACY_DEFAULT_URL || /\.modal\.run(?:[:/]|$)/i.test(oldUrl)) {
+        modalToken = str(parsed.token);
+      } else {
+        kaggleUrl = oldUrl;
+        kaggleToken = str(parsed.token);
+        server = "kaggle"; // seguía usando ese enlace
+      }
+    }
+    return resolveSeparatorPrefs({
+      // Modal por defecto (los enlaces de Kaggle caducan en cada sesión).
+      server,
+      modalToken,
+      kaggleUrl,
+      kaggleToken,
       mode: SEPARATOR_MODES.includes(parsed.mode as SeparatorMode) ? (parsed.mode as SeparatorMode) : "max",
       preset: SEPARATOR_PRESETS.includes(parsed.preset as SeparatorPreset)
         ? (parsed.preset as SeparatorPreset)
         : "libretracks",
       names: parsed.names === "en" ? "en" : "es",
       choose: parsed.choose !== false,
-    };
+    });
   } catch {
     return { ...DEFAULT_SEPARATOR_PREFS };
   }
@@ -68,10 +107,31 @@ export function writeSeparatorPrefs(
   storage: Pick<Storage, "setItem"> | null = safeStorage(),
 ): void {
   try {
-    storage?.setItem(STORAGE_KEY, JSON.stringify(prefs));
+    // url y token se recalculan al leer: se guardan solo las dos conexiones.
+    const { url: _url, token: _token, ...stored } = resolveSeparatorPrefs(prefs);
+    storage?.setItem(STORAGE_KEY, JSON.stringify(stored));
   } catch {
     // almacenamiento no disponible: se usan los valores de esta sesión
   }
+}
+
+/** Cambios de conexión que mantienen url/token al día. */
+export function withServer(prefs: SeparatorPrefs, server: SeparatorServer): SeparatorPrefs {
+  return resolveSeparatorPrefs({ ...prefs, server });
+}
+
+export function withModalKey(prefs: SeparatorPrefs, key: string): SeparatorPrefs {
+  return resolveSeparatorPrefs({ ...prefs, modalToken: key.trim() });
+}
+
+/** El enlace de Kaggle pegado (con su `?token=`), guardado aparte del de Modal. */
+export function withKaggleAddress(prefs: SeparatorPrefs, raw: string, token?: string): SeparatorPrefs {
+  const parsed = parseSeparatorAddress(raw);
+  return resolveSeparatorPrefs({
+    ...prefs,
+    kaggleUrl: raw.trim() ? parsed.url : "",
+    kaggleToken: parsed.token ?? (token !== undefined ? token.trim() : prefs.kaggleToken),
+  });
 }
 
 function safeStorage(): Storage | null {

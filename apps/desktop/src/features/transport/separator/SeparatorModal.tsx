@@ -9,18 +9,19 @@ import {
 } from "./separatorClient";
 import { SeparatorChoice } from "./SeparatorChoice";
 import {
-  DEFAULT_SEPARATOR_URL,
   SEPARATOR_MODES,
   SEPARATOR_PRESETS,
   errorMessage,
   isColabAddress,
-  parseSeparatorAddress,
   readSeparatorPrefs,
+  resolveSeparatorPrefs,
   selectionCount,
   selectionFromChecks,
   separatorErrorKind,
   suggestedChecks,
   titleFromFileName,
+  withKaggleAddress,
+  withServer,
   writeSeparatorPrefs,
   type SeparatorPrefs,
 } from "./separatorFlow";
@@ -93,7 +94,8 @@ let resumed = false;
 function SeparatorDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const [prefs, setPrefs] = useState<SeparatorPrefs>(() => readSeparatorPrefs());
-  const [address, setAddress] = useState(prefs.url);
+  // Enlace de Kaggle que se está escribiendo (el de Modal va fijo en la app).
+  const [address, setAddress] = useState(prefs.kaggleUrl);
   // La canción que llega de fuera (YouTube…) ya viene elegida.
   const [initialSong] = useState(() => useSeparatorStore.getState().takePending());
   const [file, setFile] = useState<{ blob: Blob; name: string } | null>(() =>
@@ -126,19 +128,31 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
 
   function update(patch: Partial<SeparatorPrefs>) {
     setPrefs((prev) => {
-      const next = { ...prev, ...patch };
+      const next = resolveSeparatorPrefs({ ...prev, ...patch });
       writeSeparatorPrefs(next);
       return next;
     });
   }
 
-  /** Guarda la dirección escrita o pegada y devuelve a dónde conectarse. */
+  function save(next: SeparatorPrefs): SeparatorPrefs {
+    writeSeparatorPrefs(next);
+    setPrefs(next);
+    return next;
+  }
+
+  /** Guarda el enlace de Kaggle escrito o pegado y devuelve a dónde conectarse. */
   function commitAddress(raw: string = address): { url: string; token: string } {
-    const parsed = parseSeparatorAddress(raw);
-    const token = parsed.token ?? prefs.token;
-    setAddress(parsed.url);
-    update({ url: parsed.url, token });
-    return { url: parsed.url, token };
+    const next = save(withKaggleAddress(prefs, raw));
+    setAddress(next.kaggleUrl);
+    return { url: next.url, token: next.token };
+  }
+
+  function chooseServer(server: SeparatorPrefs["server"]) {
+    if (server === prefs.server) return;
+    const next = save(withServer(prefs, server));
+    setConnection({ state: "idle" });
+    resetAnalysis();
+    if (next.token || (server === "kaggle" && next.url)) void testConnection(next);
   }
 
   function describeError(error: unknown, url: string = prefs.url): string {
@@ -155,6 +169,10 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
     // encender la GPU para nada.
     if (isModalAddress(target.url) && !target.token) {
       setConnection({ state: "fail", message: t("transport.separator.needKey") });
+      return false;
+    }
+    if (!target.url) {
+      setConnection({ state: "fail", message: t("transport.separator.needKaggleLink") });
       return false;
     }
     setConnection({ state: "testing" });
@@ -174,7 +192,8 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
   // Probar la conexión al abrir: así se ve al momento si el separador sigue
   // encendido (o si la sesión de Colab o Kaggle terminó).
   useEffect(() => {
-    if (prefs.token || (initialSong && !isModalAddress(prefs.url)) || (prefs.url !== DEFAULT_SEPARATOR_URL && !isModalAddress(prefs.url))) {
+    // Modal con clave, o un enlace de Kaggle guardado: se prueba (y se enciende) al abrir.
+    if (prefs.server === "modal" ? Boolean(prefs.token) : Boolean(prefs.url)) {
       void testConnection();
     }
     // solo al abrir la ventana
@@ -278,60 +297,84 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
 
             <fieldset className="lt-render-section">
               <legend className="lt-settings-field-label">{t("transport.separator.server")}</legend>
-              <p className="lt-render-hint">
-                {t("transport.separator.modalHint")}{" "}
-              </p>
-              <div className="lt-render-track-tools">
-                <button
-                  type="button"
-                  className="lt-secondary-button"
-                  onClick={() => void openUrl(SEPARATOR_MODAL_GUIDE_URL).catch(() => undefined)}
-                >
-                  {t("transport.separator.openModal")}
-                </button>
-                <button
-                  type="button"
-                  className="lt-secondary-button"
-                  onClick={() => void openUrl(SEPARATOR_KAGGLE_URL).catch(() => undefined)}
-                >
-                  {t("transport.separator.openKaggle")}
-                </button>
-              </div>
-              <p className="lt-render-hint">{t("transport.separator.kaggleHint")}</p>
-              <div className="lt-render-grid">
-                <label className="lt-settings-field">
-                  <span className="lt-settings-field-label">{t("transport.separator.address")}</span>
+              {/* Dos conexiones independientes: Modal (fija en la app, solo la clave) y Kaggle. */}
+              <div className="lt-separator-server-choice" role="radiogroup" aria-label={t("transport.separator.server")}>
+                <label className="lt-youtube-option">
                   <input
-                    type="text"
-                    value={address}
-                    spellCheck={false}
-                    placeholder={DEFAULT_SEPARATOR_URL}
-                    onChange={(event) => setAddress(event.target.value)}
-                    onPaste={(event) => {
-                      // Pegar el enlace de Colab basta: se guarda y se conecta solo.
-                      const pasted = event.clipboardData.getData("text").trim();
-                      if (!pasted) return;
-                      event.preventDefault();
-                      void testConnection(commitAddress(pasted));
-                    }}
-                    onBlur={() => {
-                      const target = commitAddress();
-                      if (target.url !== prefs.url) void testConnection(target);
-                    }}
+                    type="radio"
+                    name="lt-separator-server"
+                    checked={prefs.server === "modal"}
+                    onChange={() => chooseServer("modal")}
                   />
+                  <span>
+                    <strong>{t("transport.separator.serverModal")}</strong>
+                    <small>{t("transport.separator.modalHint")}</small>
+                  </span>
                 </label>
+                <label className="lt-youtube-option">
+                  <input
+                    type="radio"
+                    name="lt-separator-server"
+                    checked={prefs.server === "kaggle"}
+                    onChange={() => chooseServer("kaggle")}
+                  />
+                  <span>
+                    <strong>{t("transport.separator.serverKaggle")}</strong>
+                    <small>{t("transport.separator.kaggleHint")}</small>
+                  </span>
+                </label>
+              </div>
+
+              {prefs.server === "modal" ? (
                 <label className="lt-settings-field">
                   <span className="lt-settings-field-label">{t("transport.separator.token")}</span>
                   <input
                     type="password"
-                    value={prefs.token}
+                    value={prefs.modalToken}
                     spellCheck={false}
                     placeholder={t("transport.separator.tokenPlaceholder")}
-                    onChange={(event) => update({ token: event.target.value.trim() })}
+                    onChange={(event) => update({ modalToken: event.target.value.trim() })}
                     onBlur={() => void testConnection()}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") void testConnection();
+                    }}
                   />
                 </label>
-              </div>
+              ) : (
+                <>
+                  <div className="lt-render-track-tools">
+                    <button
+                      type="button"
+                      className="lt-secondary-button"
+                      onClick={() => void openUrl(SEPARATOR_KAGGLE_URL).catch(() => undefined)}
+                    >
+                      {t("transport.separator.openKaggle")}
+                    </button>
+                  </div>
+                  <label className="lt-settings-field">
+                    <span className="lt-settings-field-label">{t("transport.separator.kaggleLink")}</span>
+                    <input
+                      type="text"
+                      value={address}
+                      spellCheck={false}
+                      placeholder="https://….trycloudflare.com/?token=…"
+                      onChange={(event) => setAddress(event.target.value)}
+                      onPaste={(event) => {
+                        // Pegar el enlace del cuaderno basta: se guarda y se conecta solo.
+                        const pasted = event.clipboardData.getData("text").trim();
+                        if (!pasted) return;
+                        event.preventDefault();
+                        void testConnection(commitAddress(pasted));
+                      }}
+                      onBlur={() => {
+                        const target = commitAddress();
+                        if (target.url) void testConnection(target);
+                      }}
+                    />
+                  </label>
+                </>
+              )}
+
               <div className="lt-render-track-tools">
                 <button
                   type="button"
@@ -356,7 +399,7 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
                 </p>
               ) : null}
               {connection.state === "fail" ? <p className="lt-render-warning">{connection.message}</p> : null}
-              <SeparatorPowerButtons url={prefs.url} token={prefs.token} />
+              {prefs.server === "modal" ? <SeparatorPowerButtons url={prefs.url} token={prefs.token} /> : null}
             </fieldset>
 
             <fieldset className="lt-render-section">

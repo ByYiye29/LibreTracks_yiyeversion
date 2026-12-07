@@ -12,6 +12,9 @@ import {
   separatorErrorKind,
   stageSecondsLeft,
   titleFromFileName,
+  withKaggleAddress,
+  withModalKey,
+  withServer,
   writeSeparatorPrefs,
 } from "./separatorFlow";
 
@@ -40,25 +43,50 @@ describe("separator prefs", () => {
     const store = new Map<string, string>();
     const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
     expect(readSeparatorPrefs(storage)).toEqual(DEFAULT_SEPARATOR_PREFS);
-    writeSeparatorPrefs(
-      { url: "https://x.trycloudflare.com", token: "t", mode: "fast", preset: "karaoke", names: "en", choose: false },
-      storage,
-    );
+    expect(DEFAULT_SEPARATOR_PREFS).toMatchObject({ server: "modal", url: DEFAULT_SEPARATOR_URL, token: "" });
+    let prefs = withModalKey(DEFAULT_SEPARATOR_PREFS, " cedro-gozo-luz-41 ");
+    prefs = withKaggleAddress(prefs, "https://x.trycloudflare.com/?token=t");
+    prefs = { ...withServer(prefs, "kaggle"), mode: "fast", preset: "karaoke", names: "en", choose: false };
+    writeSeparatorPrefs(prefs, storage);
     expect(readSeparatorPrefs(storage)).toEqual({
+      server: "kaggle",
       url: "https://x.trycloudflare.com",
       token: "t",
+      modalToken: "cedro-gozo-luz-41",
+      kaggleUrl: "https://x.trycloudflare.com",
+      kaggleToken: "t",
       mode: "fast",
       preset: "karaoke",
       names: "en",
       choose: false,
     });
+    // Las dos conexiones son independientes: volver a Modal no pierde el enlace de Kaggle.
+    expect(withServer(prefs, "modal")).toMatchObject({
+      url: DEFAULT_SEPARATOR_URL,
+      token: "cedro-gozo-luz-41",
+      kaggleUrl: "https://x.trycloudflare.com",
+    });
     store.set("libretracks.separator", JSON.stringify({ mode: "ultra", preset: "nope" }));
     expect(readSeparatorPrefs(storage)).toEqual(DEFAULT_SEPARATOR_PREFS);
     store.set("libretracks.separator", "{not json");
     expect(readSeparatorPrefs(storage)).toEqual(DEFAULT_SEPARATOR_PREFS);
-    // Quien tenía guardado el antiguo «localhost» pasa al separador de Modal, con su clave.
+  });
+
+  it("moves an old single address to the right connection", () => {
+    const store = new Map<string, string>();
+    const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
     store.set("libretracks.separator", JSON.stringify({ url: "http://localhost:8000", token: "k" }));
-    expect(readSeparatorPrefs(storage)).toMatchObject({ url: DEFAULT_SEPARATOR_URL, token: "k" });
+    expect(readSeparatorPrefs(storage)).toMatchObject({ server: "modal", url: DEFAULT_SEPARATOR_URL, token: "k" });
+    store.set("libretracks.separator", JSON.stringify({ url: DEFAULT_SEPARATOR_URL, token: "m" }));
+    expect(readSeparatorPrefs(storage)).toMatchObject({ server: "modal", modalToken: "m", kaggleUrl: "" });
+    store.set("libretracks.separator", JSON.stringify({ url: "https://y.trycloudflare.com", token: "z" }));
+    expect(readSeparatorPrefs(storage)).toMatchObject({
+      server: "kaggle",
+      token: "z",
+      modalToken: "",
+      kaggleUrl: "https://y.trycloudflare.com",
+      kaggleToken: "z",
+    });
   });
 });
 
