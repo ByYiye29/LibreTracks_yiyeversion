@@ -16,7 +16,8 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use libretracks_analysis::{
-    analyze_click, analyze_click_as_eighths, analyze_click_with_guide, analyze_guide, analyze_key,
+    analyze_click, analyze_click_as_eighths, analyze_click_with_guide, analyze_detected_beats,
+    analyze_guide, analyze_key,
     analyze_music_tempo, initial_tempo_only, propose_tempo_markers, simplify_segments,
     ClickAnalysis, ExistingTiming, GuideAnalysis, GuideTemplate, KeyAnalysis,
     ProposedSignatureMarker, ProposedTempoMarker, SongSpan, TempoProposal, TempoSegment,
@@ -27,6 +28,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::commands::render::JobError;
+use crate::commands::song_analysis_ai::{analyze_on_separator, AiError, SeparatorTarget};
 use crate::infra::error::DesktopError;
 use crate::models::TransportSnapshot;
 use crate::state::DesktopState;
@@ -79,6 +81,21 @@ pub struct AnalyzeSongRequest {
     /// Empty: no section analysis.
     #[serde(default)]
     pub guide_track_ids: Vec<String>,
+    /// The separator's AI (the same analysis as inside a separated song's
+    /// package): the tempo when there is no click, and the sections when
+    /// there is no guide. None: only LibreTracks' own analysis.
+    #[serde(default)]
+    pub separator: Option<SeparatorTarget>,
+}
+
+/// A section the separator's AI found, as the song plays (seconds from
+/// `render_start_seconds`).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiSection {
+    pub start_seconds: f64,
+    pub kind: libretracks_core::MarkerKind,
+    pub variant: Option<u8>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -230,6 +247,9 @@ const RENDER_END: f64 = 0.7;
 const TEMPO_END: f64 = 0.74;
 const KEY_END: f64 = 0.78;
 const GUIDE_START: f64 = 0.8;
+/// With the separator's AI: the bounce is quick next to the wait for it.
+const AI_RENDER_END: f64 = 0.15;
+const AI_END: f64 = 0.7;
 
 /// Wraps the recogniser to move the progress bar as each announcement is
 /// heard.
@@ -279,6 +299,12 @@ pub struct AnalyzeSongResult {
     pub key: Option<KeyResult>,
     pub guide: Option<GuideResult>,
     pub missing_files: Vec<String>,
+    /// Sections from the separator's AI (only without a guide track).
+    pub ai_sections: Option<Vec<AiSection>>,
+    /// The tempo comes from the separator's AI.
+    pub tempo_from_separator: bool,
+    /// The separator could not be used: LibreTracks' own analysis stands in.
+    pub separator_error: Option<String>,
 }
 
 impl AnalyzeSongResult {
@@ -294,6 +320,9 @@ impl AnalyzeSongResult {
             key: None,
             guide: None,
             missing_files: Vec::new(),
+            ai_sections: None,
+            tempo_from_separator: false,
+            separator_error: None,
         }
     }
 }
@@ -340,6 +369,16 @@ struct AnalysisJob {
     key: Option<KeyJob>,
     /// The guide track(s): the section announcements.
     guide_track_ids: Vec<String>,
+    ai: Option<AiJob>,
+}
+
+/// What the separator's AI is asked for.
+struct AiJob {
+    target: SeparatorTarget,
+    /// The tempo (no click: the music is what the tempo render bounces).
+    tempo: bool,
+    /// The sections (no guide track).
+    sections: bool,
 }
 
 /// Whether the click and the guide come from the same track(s): a single file
@@ -388,6 +427,7 @@ fn analysis_outputs(
     click_path: &std::path::Path,
     key_path: &std::path::Path,
     guide_path: &std::path::Path,
+    music_path: &std::path::Path,
 ) -> Vec<RenderOutput> {
     let output = |path: &std::path::Path, track_ids: &[String]| RenderOutput {
         path: path.to_string_lossy().into_owned(),
@@ -405,6 +445,10 @@ fn analysis_outputs(
     }
     if !job.guide_track_ids.is_empty() && click_guide_sharing(job) != ClickGuideSharing::Same {
         outputs.push(output(guide_path, &job.guide_track_ids));
+    }
+    // The music for the separator's AI, when the tempo render is a click.
+    if let Some(ai) = job.ai.as_ref().filter(|ai| !ai.tempo && !ai.target.track_ids.is_empty()) {
+        outputs.push(output(music_path, &ai.target.track_ids));
     }
     outputs
 }
@@ -491,6 +535,18 @@ fn prepare_job(
     if tempo.is_none() && key.is_none() && request.guide_track_ids.is_empty() {
         return Err("Nothing to analyze".to_string());
     }
+    let ai = request.separator.clone().and_then(|target| {
+        let tempo_from_ai = tempo.as_ref().is_some_and(|tempo| tempo.from_music);
+        // Sections only for a song analysed for something (a tempo or a key):
+        // a guide track, when there is one, says them better.
+        let sections = request.guide_track_ids.is_empty()
+            && (tempo_from_ai || !target.track_ids.is_empty());
+        (tempo_from_ai || sections).then_some(AiJob {
+            target,
+            tempo: tempo_from_ai,
+            sections,
+        })
+    });
     Ok(AnalysisJob {
         project_json,
         region_id: region.id.clone(),
@@ -501,6 +557,7 @@ fn prepare_job(
         tempo,
         key,
         guide_track_ids: request.guide_track_ids.clone(),
+        ai,
     })
 }
 
@@ -593,6 +650,9 @@ fn run_job(
         key: None,
         guide: None,
         missing_files: Vec::new(),
+        ai_sections: None,
+        tempo_from_separator: false,
+        separator_error: None,
     };
     if job.tempo.is_none() && job.key.is_none() && job.guide_track_ids.is_empty() {
         return Ok(result);
@@ -609,12 +669,14 @@ fn run_job(
     let click_path = path_for("click");
     let key_path = path_for("key");
     let guide_path = path_for("guide");
+    let music_path = path_for("music");
     let sharing = click_guide_sharing(job);
-    let outputs = analysis_outputs(job, &click_path, &key_path, &guide_path);
+    let outputs = analysis_outputs(job, &click_path, &key_path, &guide_path, &music_path);
     let cleanup = || {
         let _ = std::fs::remove_file(&click_path);
         let _ = std::fs::remove_file(&key_path);
         let _ = std::fs::remove_file(&guide_path);
+        let _ = std::fs::remove_file(&music_path);
     };
     let engine_request = RenderRequest {
         project_json: job.project_json.clone(),
@@ -643,9 +705,11 @@ fn run_job(
     ) {
         return Err(JobError::Failed(error.to_string()));
     }
-    // Rendering is most of the work; the analyses take a moment.
+    // Rendering is most of the work; the analyses take a moment. With the
+    // separator's AI, waiting for it is.
+    let render_end = if job.ai.is_some() { AI_RENDER_END } else { RENDER_END };
     let mut render_progress =
-        |fraction: f64| on_progress(AnalysisProgress::at(RENDER_END * fraction, "render"));
+        |fraction: f64| on_progress(AnalysisProgress::at(render_end * fraction, "render"));
     let report = match lt_audio_engine_v2::render_offline(&engine_request, &mut render_progress) {
         Ok(report) => report,
         Err(RenderError::Cancelled) => {
@@ -661,6 +725,42 @@ fn run_job(
 
     let read = |path: &std::path::Path| read_mono_wav(path).map_err(JobError::Failed);
     let outcome = (|| -> Result<(), JobError> {
+        // The separator's AI first: its beats replace the tempo estimated
+        // from the music, and its sections stand in for a guide track.
+        let mut ai_structure = None;
+        if let Some(ai) = &job.ai {
+            let music = if ai.tempo { &click_path } else { &music_path };
+            let (samples, rate) = read(music)?;
+            let mut report = |fraction: f64, stage: &'static str| {
+                on_progress(AnalysisProgress::at(
+                    render_end + (AI_END - render_end) * fraction,
+                    stage,
+                ))
+            };
+            match analyze_on_separator(&ai.target, &samples, rate, &mut report) {
+                Ok(structure) => ai_structure = Some(structure),
+                Err(AiError::Cancelled) => return Err(JobError::Cancelled),
+                Err(AiError::Failed(error)) => result.separator_error = Some(error),
+            }
+            if let Some(structure) = ai_structure.as_ref().filter(|_| ai.sections) {
+                let sections: Vec<AiSection> = structure
+                    .section_markers
+                    .iter()
+                    .filter_map(|section| {
+                        let kind = serde_json::from_value::<libretracks_core::MarkerKind>(
+                            serde_json::Value::String(section.kind.clone()),
+                        )
+                        .ok()?;
+                        Some(AiSection {
+                            start_seconds: section.start_seconds * job.view_scale,
+                            kind,
+                            variant: section.variant,
+                        })
+                    })
+                    .collect();
+                result.ai_sections = Some(sections);
+            }
+        }
         // A click without accent: read again once the guide says where its
         // bars start.
         let mut unaccented_click: Option<(Vec<f32>, u32)> = None;
@@ -680,7 +780,22 @@ fn run_job(
                     shared_speech = Some((split.speech, original, rate));
                 }
             }
-            let analysis = if tempo.from_music {
+            let from_ai = ai_structure
+                .as_ref()
+                .filter(|_| tempo.from_music && job.ai.as_ref().is_some_and(|ai| ai.tempo))
+                .map(|structure| {
+                    analyze_detected_beats(
+                        &structure.beats,
+                        &structure.downbeats,
+                        tempo.fallback_beats_per_bar,
+                        structure.beat_unit(),
+                    )
+                })
+                .filter(|analysis| !analysis.segments.is_empty());
+            result.tempo_from_separator = from_ai.is_some();
+            let analysis = if let Some(analysis) = from_ai {
+                analysis
+            } else if tempo.from_music {
                 analyze_music_tempo(&samples, rate, tempo.fallback_beats_per_bar)
             } else {
                 analyze_click(&samples, rate, tempo.fallback_beats_per_bar)
@@ -1055,6 +1170,7 @@ mod tests {
             music_tempo_track_ids: vec![],
             key_track_ids: vec!["keys".into(), "pad".into()],
             guide_track_ids: vec![],
+            separator: None,
         }
     }
 
@@ -1244,6 +1360,7 @@ mod tests {
                 music_tempo_track_ids: vec![],
                 key_track_ids: vec![],
                 guide_track_ids: vec!["guide".into()],
+                separator: None,
             };
             let song_dir = session.parent().expect("session folder");
             let job = prepare_job(song_dir, &song, &request).expect("job");
@@ -1301,6 +1418,9 @@ mod tests {
                     speech_recognition: true,
                 }),
                 missing_files: vec![],
+                ai_sections: None,
+                tempo_from_separator: false,
+                separator_error: None,
             };
             let out = audio.join(format!("{index}_result.json"));
             std::fs::write(&out, serde_json::to_vec_pretty(&result).unwrap()).unwrap();
@@ -1402,6 +1522,7 @@ mod tests {
                 music_tempo_track_ids: vec![],
                 key_track_ids: vec![],
                 guide_track_ids: vec![],
+                separator: None,
             },
         )
         .expect("job");
@@ -1423,6 +1544,7 @@ mod tests {
             music_tempo_track_ids: vec![],
             key_track_ids: vec!["keys".into()],
             guide_track_ids: guide.iter().map(|id| id.to_string()).collect(),
+            separator: None,
         }
     }
 
@@ -1434,6 +1556,7 @@ mod tests {
             std::path::Path::new("click.wav"),
             std::path::Path::new("key.wav"),
             std::path::Path::new("guide.wav"),
+            std::path::Path::new("music.wav"),
         )
         .into_iter()
         .map(|output| (output.path, output.track_ids))
@@ -1558,6 +1681,7 @@ mod tests {
             music_tempo_track_ids: vec![],
             key_track_ids: vec![],
             guide_track_ids: vec!["cg".into()],
+            separator: None,
         };
         let job = prepare_job(dir.path(), &song, &request).expect("job");
         let scratch = tempfile::tempdir().expect("scratch");

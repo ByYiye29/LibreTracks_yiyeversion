@@ -74,14 +74,19 @@ export function analysisRequest(
   song: SongView,
   regionId: string,
   setup: AnalysisSetup,
+  /** The separator's AI (`separatorForAnalysis`): the same analysis as inside a
+   * separated song, for the tempo without a click and the sections without a guide. */
+  separator: { url: string; token: string } | null = null,
 ): AnalyzeSongRequest {
   const fromMusic = setup.clickTrackId === FROM_MUSIC;
+  const music = musicTempoTrackIds(song, regionId);
   return {
     regionId,
     clickTrackIds: setup.clickTrackId && !fromMusic ? [setup.clickTrackId] : [],
-    musicTempoTrackIds: fromMusic ? musicTempoTrackIds(song, regionId) : [],
+    musicTempoTrackIds: fromMusic ? music : [],
     keyTrackIds: setup.keyTrackIds,
     guideTrackIds: setup.guideTrackId ? [setup.guideTrackId] : [],
+    ...(separator && music.length > 0 ? { separator: { ...separator, trackIds: music } } : {}),
   };
 }
 
@@ -205,7 +210,7 @@ export function initialReview(
             result.key?.analysis.sections ?? [],
           )),
       keyChanges: true,
-      sections: groups.length > 0,
+      sections: groups.length > 0 || (result.aiSections?.length ?? 0) > 0,
     },
   };
 }
@@ -271,6 +276,7 @@ export function applyPlan(
   // A song that modulates: its first stretch is the starting key, the rest
   // are key changes at the song's own times.
   const appliesKeyChanges = appliesKey && include.keyChanges && keySections.length > 1;
+  const aiSections = result.aiSections ?? [];
   const sections = result.guide
     ? placeGuideSections(
         song,
@@ -281,8 +287,14 @@ export function applyPlan(
         touchesTempo && tempoPayload ? tempoInView(tempoPayload, result) : null,
         review.leadBars,
       )
-    : [];
-  const appliesSections = result.guide !== null && include.sections;
+    : // The separator's AI says where each section starts (on its bar).
+      aiSections.map((section) => ({
+        startSeconds: result.renderStartSeconds + section.startSeconds,
+        kind: section.kind,
+        variant: section.variant ?? null,
+        categoryOverride: null,
+      }));
+  const appliesSections = (result.guide !== null || aiSections.length > 0) && include.sections;
   return {
     touchesTempo,
     tempoPayload,

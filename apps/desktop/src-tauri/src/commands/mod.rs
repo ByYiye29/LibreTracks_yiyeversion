@@ -23,6 +23,7 @@ pub mod media_merge;
 pub mod youtube;
 pub mod settings;
 pub mod song_analysis;
+pub mod song_analysis_ai;
 pub mod speech;
 pub mod store_review;
 pub mod system;

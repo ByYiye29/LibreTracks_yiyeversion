@@ -65,6 +65,8 @@ import {
   type ReviewState,
 } from "./songAnalysisReview";
 import { useSongAnalysisStore } from "./songAnalysisStore";
+import { separatorForAnalysis } from "./songAnalysisSeparator";
+import { releaseSeparator } from "../separator/separatorPower";
 import { recordProductEvent } from "../../telemetry/telemetry";
 
 type Phase =
@@ -262,7 +264,14 @@ export function SongAnalysisDialog({
             : current,
         );
       });
-      const result = await analyzeSong(analysisRequest(song, regionId, setup));
+      // La IA del separador (si está conectado): el mismo análisis que trae una
+      // canción separada. En Modal, al terminar se pregunta si apagarlo.
+      const separator = separatorForAnalysis();
+      const result = await analyzeSong(analysisRequest(song, regionId, setup, separator)).finally(
+        () => {
+          if (separator) releaseSeparator(separator.url, separator.token);
+        },
+      );
       if (result.cancelled) {
         setPhase({ kind: "setup", notice: t("transport.songAnalysis.cancelled") });
         return;
@@ -433,7 +442,11 @@ export function SongAnalysisDialog({
                   </select>
                   <span className="lt-render-hint">
                     {clickTrackId === FROM_MUSIC
-                      ? t("transport.songAnalysis.fromMusicHint")
+                      ? t(
+                          separatorForAnalysis()
+                            ? "transport.songAnalysis.fromMusicAiHint"
+                            : "transport.songAnalysis.fromMusicHint",
+                        )
                       : preselected
                         ? t("transport.songAnalysis.clickTrackHint")
                         : t("transport.songAnalysis.clickTrackNotFound")}
@@ -510,7 +523,13 @@ export function SongAnalysisDialog({
                     total: phase.total,
                   })
                 : t(
-                    phase.stage === "tempo"
+                    phase.stage === "wake"
+                      ? "transport.songAnalysis.stageWake"
+                      : phase.stage === "upload"
+                        ? "transport.songAnalysis.stageUpload"
+                        : phase.stage === "server"
+                          ? "transport.songAnalysis.stageServer"
+                          : phase.stage === "tempo"
                       ? clickTrackId === FROM_MUSIC
                         ? "transport.songAnalysis.stageTempoMusic"
                         : "transport.songAnalysis.stageTempo"
@@ -535,6 +554,13 @@ export function SongAnalysisDialog({
 
         {phase.kind === "review" ? (
           <div className="lt-settings-modal-body lt-render-modal-body">
+            {phase.result.separatorError ? (
+              <p className="lt-render-warning">
+                {t("transport.songAnalysis.separatorFailed", { error: phase.result.separatorError })}
+              </p>
+            ) : phase.result.tempoFromSeparator ? (
+              <p className="lt-render-hint">{t("transport.songAnalysis.tempoFromSeparator")}</p>
+            ) : null}
             {phase.result.tempo ? (
               <TempoReview
                 result={phase.result}
@@ -585,6 +611,40 @@ export function SongAnalysisDialog({
                 }
                 onSeek={(seconds) => void seekTo(seconds)}
               />
+            ) : null}
+            {!phase.result.guide && (phase.result.aiSections?.length ?? 0) > 0 ? (
+              <section className="lt-song-analysis-part">
+                <h3>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={include.sections}
+                      onChange={(event) => setInclude({ ...include, sections: event.target.checked })}
+                    />{" "}
+                    {t("transport.songAnalysis.aiSectionsInclude", { count: sections.length })}
+                  </label>
+                </h3>
+                <p className="lt-render-hint">
+                  {t("transport.songAnalysis.aiSectionsHint")}
+                  {markersInSong(song, regionId) > 0
+                    ? ` ${t("transport.songAnalysis.aiSectionsReplace")}`
+                    : ""}
+                </p>
+                <ul className="lt-render-track-list">
+                  {sections.map((section) => (
+                    <li key={`${section.startSeconds}-${section.kind}`}>
+                      <button
+                        type="button"
+                        className="lt-secondary-button"
+                        onClick={() => void seekTo(section.startSeconds)}
+                      >
+                        {formatSongPosition(section.startSeconds - phase.result.renderStartSeconds)}
+                      </button>{" "}
+                      {sectionMarkerName(section, t)}
+                    </li>
+                  ))}
+                </ul>
+              </section>
             ) : null}
             {phase.result.missingFiles.length > 0 ? (
               <p className="lt-render-warning">

@@ -33,6 +33,11 @@ pub(crate) struct Tolerances {
     /// tens of ms off the real downbeat: the markers then miss the click.
     /// Beats estimated from the music are jittery, and the fit is better.
     pub start_on_first_beat: bool,
+    /// Tempo that changes bar after bar is the band, never a misread: the
+    /// beats come from a detector that already chose them (the separator's
+    /// AI). A click that jumps around is read as misread and collapsed to
+    /// its dominant tempo; these keep following the band.
+    pub trusted_beats: bool,
 }
 
 /// A generated click sits within a millisecond of its grid; 10 ms still keeps
@@ -41,7 +46,19 @@ const CLICK_TOLERANCES: Tolerances = Tolerances {
     fit_residual: 0.010,
     rounding_drift: 0.008,
     start_on_first_beat: true,
+    trusted_beats: false,
 };
+/// Beats found by another detector (the separator's AI, Beat This!) rather
+/// than clicks: a few ms of jitter, so a looser line, and a segment starts
+/// where its line says rather than on the first beat as heard.
+const DETECTED_TOLERANCES: Tolerances = Tolerances {
+    fit_residual: 0.020,
+    rounding_drift: 0.015,
+    start_on_first_beat: false,
+    trusted_beats: true,
+};
+/// A downbeat from the detector belongs to the beat this close to it.
+const DETECTED_DOWNBEAT_SECONDS: f64 = 0.080;
 /// Shortest gap between two clicks: a 16th at 300 BPM is 50 ms.
 const REFRACTORY_SECONDS: f64 = 0.050;
 /// A click this soon after a louder one, and this much quieter, with nothing
@@ -369,6 +386,77 @@ fn analyze_click_reading(
     ))
 }
 
+/// The tempo map of beats and downbeats found elsewhere: the separator's AI
+/// (Beat This! on the whole mix, see the separator's `structure.py`), which
+/// follows a band without a click through slow and changing passages. The
+/// same bars, segments and warnings as a click, so the review offers the
+/// same levels of detail (follow, simplified, starting tempo).
+///
+/// `beat_unit`: the detector's note value for its beats (8 in a 6/8 it
+/// counts in eighths). A click decides it from how fast the beats go, and a
+/// 6/8 that slows down far enough would turn into a 6/4 halfway.
+pub fn analyze_detected_beats(
+    beats: &[f64],
+    downbeats: &[f64],
+    fallback_beats_per_bar: u32,
+    beat_unit: Option<u32>,
+) -> ClickAnalysis {
+    let mut sorted: Vec<f64> = beats.iter().copied().filter(|t| t.is_finite() && *t >= 0.0).collect();
+    sorted.sort_by(f64::total_cmp);
+    sorted.dedup_by(|a, b| (*a - *b).abs() < 0.05);
+    let mut marked = vec![false; sorted.len()];
+    for &downbeat in downbeats {
+        let nearest = sorted
+            .iter()
+            .enumerate()
+            .min_by(|a, b| (a.1 - downbeat).abs().total_cmp(&(b.1 - downbeat).abs()));
+        if let Some((index, &seconds)) = nearest {
+            if (seconds - downbeat).abs() <= DETECTED_DOWNBEAT_SECONDS {
+                marked[index] = true;
+            }
+        }
+    }
+    let downbeat_known = marked.iter().any(|&m| m);
+    let beats: Vec<Beat> = sorted
+        .iter()
+        .zip(&marked)
+        .map(|(&seconds, &downbeat)| Beat { seconds, downbeat })
+        .collect();
+    if beats.len() < MIN_BEATS {
+        return ClickAnalysis {
+            segments: Vec::new(),
+            warnings: vec![ClickWarning {
+                seconds: 0.0,
+                kind: ClickWarningKind::NoClick,
+            }],
+            beat_count: beats.len(),
+            downbeat_known: false,
+        };
+    }
+    let mut analysis = tempo_map_from_beats(
+        &beats,
+        downbeat_known,
+        0,
+        fallback_beats_per_bar,
+        DETECTED_TOLERANCES,
+        Vec::new(),
+    );
+    if let Some(unit @ (4 | 8)) = beat_unit {
+        for segment in &mut analysis.segments {
+            if !matches!(segment.beats_per_bar, 6 | 9 | 12) || segment.beat_unit == unit {
+                continue;
+            }
+            // The same beats in the other note value: BPM in quarters halves
+            // (eighths) or doubles (quarters).
+            let factor = if unit == 8 { 0.5 } else { 2.0 };
+            segment.beat_unit = unit;
+            segment.bpm = (segment.bpm * factor * 100.0).round() / 100.0;
+            segment.end_bpm = segment.end_bpm.map(|bpm| (bpm * factor * 100.0).round() / 100.0);
+        }
+    }
+    analysis
+}
+
 /// Beats (with their downbeats) to the analysis: bars, constant-tempo
 /// segments that start on downbeats, and the warnings about them. Shared by
 /// the click and by the tempo estimated from the music. Without known
@@ -390,7 +478,7 @@ pub(crate) fn tempo_map_from_beats(
     );
     let mut segments = segment_bars(&bars, tolerances, &mut warnings);
     match erratic_span(&segments) {
-        Some((from, to)) if misread_between(beats, from, to) => {
+        Some((from, to)) if !tolerances.trusted_beats && misread_between(beats, from, to) => {
             // Dozens of markers that jump around are worse than one tempo
             // that is a little off: keep the dominant one and say so.
             segments = vec![dominant_segment(&segments)];
@@ -1811,5 +1899,37 @@ mod tests {
         assert_eq!(analysis.beat_count, 32);
         assert_eq!(analysis.segments.len(), 1, "{analysis:?}");
         assert_eq!(analysis.segments[0].bpm, 120.0);
+    }
+}
+
+#[cfg(test)]
+mod detected_beats_tests {
+    use super::*;
+
+    #[test]
+    fn detected_beats_follow_a_ritardando_in_six_eight() {
+        // 6/8: eighths at 140 a minute (70 in quarters), then slowing to 100.
+        let mut beats = Vec::new();
+        let mut downbeats = Vec::new();
+        let mut t = 0.5;
+        for bar in 0..24 {
+            let period = if bar < 12 { 60.0 / 140.0 } else { 60.0 / (140.0 - (bar - 11) as f64 * 3.5) };
+            for beat in 0..6 {
+                if beat == 0 {
+                    downbeats.push(t);
+                }
+                beats.push(t + if beat % 2 == 0 { 0.004 } else { -0.004 });
+                t += period;
+            }
+        }
+        let analysis = analyze_detected_beats(&beats, &downbeats, 4, Some(8));
+        assert!(analysis.downbeat_known);
+        let first = &analysis.segments[0];
+        assert_eq!((first.beats_per_bar, first.beat_unit), (6, 8));
+        assert!((first.bpm - 70.0).abs() < 0.6, "{}", first.bpm);
+        assert!(analysis.segments.len() > 1, "the ritardando changes tempo: {:?} {:?}", analysis.segments, analysis.warnings);
+        let last = analysis.segments.last().unwrap();
+        assert_eq!(last.beat_unit, 8, "still 6/8 when it slows down");
+        assert!(last.bpm < 60.0, "{}", last.bpm);
     }
 }

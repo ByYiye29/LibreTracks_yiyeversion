@@ -40,6 +40,8 @@ import {
   type AnalysisSetup,
 } from "./songAnalysisReview";
 import { useBatchSongAnalysisStore } from "./songAnalysisStore";
+import { separatorForAnalysis } from "./songAnalysisSeparator";
+import { releaseSeparator } from "../separator/separatorPower";
 
 type ItemStatus = "pending" | "ready" | "applied" | "failed";
 
@@ -192,6 +194,9 @@ function BatchDialog({
       ),
     );
     let stopped = false;
+    // La IA del separador para todas (como en «Analizar canción»); en Modal, al
+    // terminar el lote se pregunta si apagarlo.
+    const separator = separatorForAnalysis();
     try {
       for (; index < todo.length; index += 1) {
         if (stopRef.current) {
@@ -210,7 +215,9 @@ function BatchDialog({
           stage: "render",
         });
         try {
-          const result = await analyzeSong(analysisRequest(current, item.regionId, item.setup));
+          const result = await analyzeSong(
+            analysisRequest(current, item.regionId, item.setup, separator),
+          );
           if (result.cancelled) {
             stopped = true;
             break;
@@ -227,6 +234,7 @@ function BatchDialog({
       recordProductEvent("feature_song_analysis");
     } finally {
       unlisten();
+      if (separator) releaseSeparator(separator.url, separator.token);
     }
     setStage({ kind: "results", stopped });
   };

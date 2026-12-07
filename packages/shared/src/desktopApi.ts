@@ -1962,7 +1962,16 @@ export type AnalyzeSongRequest = {
   keyTrackIds: string[];
   /** The guide (cue) track. Empty: no section analysis. */
   guideTrackIds: string[];
+  /**
+   * The separator's AI (the same analysis that comes inside a separated song):
+   * the tempo when there is no click, the sections when there is no guide.
+   * `trackIds`: the music it hears. Absent: only LibreTracks' own analysis.
+   */
+  separator?: { url: string; token?: string; trackIds: string[] };
 };
+
+/** A section the separator's AI found (seconds from `renderStartSeconds`). */
+export type AiSection = { startSeconds: number; kind: MarkerKind; variant: number | null };
 
 /** A section announcement on the guide track (seconds from `renderStartSeconds`). */
 export type GuideAnnouncement = {
@@ -2034,6 +2043,12 @@ export type AnalyzeSongResult = {
    * not only matched against the app's voice clips. */
   guide: { analysis: GuideAnalysis; speechRecognition: boolean } | null;
   missingFiles: string[];
+  /** Sections from the separator's AI (no guide track). */
+  aiSections?: AiSection[] | null;
+  /** The tempo comes from the separator's AI. */
+  tempoFromSeparator?: boolean;
+  /** The separator could not be used: LibreTracks' own analysis stands in. */
+  separatorError?: string | null;
 };
 
 export async function analyzeSong(request: AnalyzeSongRequest): Promise<AnalyzeSongResult> {
@@ -2073,7 +2088,9 @@ export async function cancelAnalyzeSong(): Promise<void> {
  * key, or listening to the guide (`done` of `total` announcements). */
 export type SongAnalysisProgress = {
   fraction: number;
-  stage?: "render" | "tempo" | "key" | "guide" | "done";
+  /** `wake`: turning the separator on (Modal); `upload`: sending the song to
+   * it; `server`: its AI analysing. */
+  stage?: "render" | "wake" | "upload" | "server" | "tempo" | "key" | "guide" | "done";
   done?: number | null;
   total?: number | null;
 };

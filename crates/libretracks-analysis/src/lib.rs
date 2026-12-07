@@ -20,7 +20,8 @@ pub mod split;
 mod regression_tests;
 
 pub use click::{
-    analyze_click, analyze_click_as_eighths, analyze_click_with_guide, ClickAnalysis, ClickWarning,
+    analyze_click, analyze_click_as_eighths, analyze_click_with_guide, analyze_detected_beats,
+    ClickAnalysis, ClickWarning,
     ClickWarningKind, TempoSegment,
 };
 pub use guide::{
