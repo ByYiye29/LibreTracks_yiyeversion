@@ -27,14 +27,16 @@ import {
 import { resumeSeparations, useSeparatorJobs } from "./separatorJobs";
 import { useSeparatorStore } from "./separatorStore";
 
-/** Cuaderno de Google Colab que arranca el separador gratis, con GPU. */
-export const SEPARATOR_COLAB_URL =
-  "https://colab.research.google.com/github/ByYiye29/separador_secuencias_xyiye/blob/main/colab/Separador_Colab.ipynb";
+/** Modal (modal.com): el separador en GPU por segundos, sin cola ni pestañas, con un
+ * enlace fijo. Se instala una vez desde la computadora (modal/instalar.sh); estas son
+ * las instrucciones, y el panel de Modal muestra la app y el gasto. */
+export const SEPARATOR_MODAL_GUIDE_URL =
+  "https://github.com/ByYiye29/separador_secuencias_xyiye/blob/main/docs/MODAL.md";
 
-/** El cuaderno en Kaggle (GPU gratis unas 30 h por semana): la versión que usa
- * las dos GPU de Kaggle y comprueba que el enlace responde antes de darlo. */
+/** El cuaderno completo en Kaggle (GPU gratis unas 30 h por semana): separa, analiza
+ * tempo, compás y partes, y crea anuncios de la voz guía. */
 export const SEPARATOR_KAGGLE_URL =
-  "https://www.kaggle.com/kernels/welcome?src=https://github.com/ByYiye29/separador_secuencias_xyiye/blob/main/colab/Separador_Experimental.ipynb";
+  "https://www.kaggle.com/kernels/welcome?src=https://github.com/ByYiye29/separador_secuencias_xyiye/blob/main/colab/Separador_Voz_IA.ipynb";
 
 
 type Phase = { kind: "setup"; notice: string | null };
@@ -256,15 +258,15 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
             <fieldset className="lt-render-section">
               <legend className="lt-settings-field-label">{t("transport.separator.server")}</legend>
               <p className="lt-render-hint">
-                {t("transport.separator.colabHint")}{" "}
+                {t("transport.separator.modalHint")}{" "}
               </p>
               <div className="lt-render-track-tools">
                 <button
                   type="button"
                   className="lt-secondary-button"
-                  onClick={() => void openUrl(SEPARATOR_COLAB_URL).catch(() => undefined)}
+                  onClick={() => void openUrl(SEPARATOR_MODAL_GUIDE_URL).catch(() => undefined)}
                 >
-                  {t("transport.separator.openColab")}
+                  {t("transport.separator.openModal")}
                 </button>
                 <button
                   type="button"

@@ -103,9 +103,9 @@ describe("SeparatorModal", () => {
     expect(useSeparatorStore.getState().pending).toBeNull();
   });
 
-  it("ofrece Colab y Kaggle", () => {
+  it("ofrece Modal y Kaggle", () => {
     render(<SeparatorModal onImportPackage={() => {}} />);
-    expect(screen.getByText("transport.separator.openColab")).toBeTruthy();
+    expect(screen.getByText("transport.separator.openModal")).toBeTruthy();
     expect(screen.getByText("transport.separator.openKaggle")).toBeTruthy();
   });
 });
