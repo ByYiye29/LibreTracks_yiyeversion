@@ -3,6 +3,7 @@ import type { CustomVoiceCue } from "@libretracks/shared/models";
 import { separatorSaveAiVoiceCue } from "../desktopApi";
 import { SeparatorClient, SeparatorError, type SeparatorVoiceCue } from "../separator/separatorClient";
 import { parseSeparatorAddress, readSeparatorPrefs, writeSeparatorPrefs } from "../separator/separatorFlow";
+import { releaseSeparator, wakeSeparator } from "../separator/separatorPower";
 
 /**
  * «Crear anuncio personalizado IA»: el separador (cuaderno «Separador_Voz_IA» en
@@ -33,11 +34,11 @@ export function saveAiCueAddress(raw: string): { url: string; token: string } {
   return { url: next.url, token: next.token };
 }
 
-/** Prueba el enlace guardado. */
-export async function testAiCueConnection(): Promise<AiCueConnection> {
+/** Prueba el enlace guardado (si es Modal y está apagado, espera a que encienda). */
+export async function testAiCueConnection(onWaiting?: (seconds: number) => void): Promise<AiCueConnection> {
   const prefs = readSeparatorPrefs();
   try {
-    const info = await new SeparatorClient(prefs.url.replace(/\/+$/, ""), prefs.token || undefined).info();
+    const info = await wakeSeparator(prefs.url, prefs.token || undefined, onWaiting);
     return info.voice_cues?.enabled
       ? { state: "ok", device: info.device }
       : { state: "noVoice", device: info.device };
@@ -59,7 +60,12 @@ export class AiCueError extends Error {
   }
 }
 
-export type AiCueProgress = { progress: number; stage: string };
+export type AiCueProgress = {
+  progress: number;
+  stage: string;
+  /** Segundos esperando a que encienda el separador (Modal apagado). */
+  waking?: number;
+};
 
 const POLL_MS = 1500;
 
@@ -86,7 +92,9 @@ export async function createAiVoiceCue(
   const prefs = readSeparatorPrefs();
   const client = new SeparatorClient(prefs.url.replace(/\/+$/, ""), prefs.token || undefined);
   try {
-    const info = await client.info();
+    const info = await wakeSeparator(prefs.url, prefs.token || undefined, (seconds) =>
+      onProgress({ progress: 0, stage: "", waking: seconds }),
+    signal);
     if (!info.voice_cues?.enabled) throw new AiCueError("unsupported", "unsupported");
   } catch (error) {
     if (error instanceof AiCueError) throw error;
@@ -108,9 +116,12 @@ export async function createAiVoiceCue(
     if (cue.status === "error") throw new AiCueError(cue.error || "error", "failed");
     await wait(pollMs, signal);
   }
-  return separatorSaveAiVoiceCue(
+  const saved = await separatorSaveAiVoiceCue(
     client.url(cue.audio_url ?? `/voice-cues/${encodeURIComponent(created.id)}/audio.wav`),
     clean,
     prefs.token || undefined,
   );
+  // Ya está guardado: si no queda nada pendiente, se pregunta si apagar el separador (Modal).
+  releaseSeparator(prefs.url, prefs.token || undefined);
+  return saved;
 }

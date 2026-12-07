@@ -7,6 +7,8 @@ import { useYoutubeStore } from "../youtube/YoutubeModal";
 import { chooseStemsFolder, importSeparation } from "./separatorImport";
 import { useSeparatorJobs, type BackgroundSeparation } from "./separatorJobs";
 import { openSeparator } from "./separatorStore";
+import { SeparatorIdlePrompt } from "./SeparatorPower";
+import { useSeparatorPower } from "./separatorPower";
 
 /**
  * Por qué falló una separación, en palabras del usuario. Sin motivo (el
@@ -82,6 +84,8 @@ export function SeparatorDock() {
   const youtubeOpen = useYoutubeStore((state) => state.open);
   const youtubePhase = useYoutubeStore((state) => state.phase);
   const [expanded, setExpanded] = useState<string | null>(null);
+  // Separador de Modal libre: «¿Apagarlo?»
+  const idle = useSeparatorPower((state) => state.idle);
 
   // El aviso de «lista» se va solo a los 12 s (la separación sigue en el panel).
   // El de error se queda hasta cerrarlo, con su tarea abierta para ver el motivo.
@@ -99,7 +103,7 @@ export function SeparatorDock() {
   const visible = items.filter((item) => item.phase !== "imported" && item.phase !== "canceled");
   const showYoutube = !youtubeOpen && (youtubePhase.kind === "working" || youtubePhase.kind === "done");
   const taskCount = visible.length + (showYoutube ? 1 : 0);
-  if (taskCount === 0 && !notice) return null;
+  if (taskCount === 0 && !notice && !idle) return null;
 
   if (minimized) {
     const busy = visible.filter((item) => item.phase === "uploading" || item.phase === "processing");
@@ -123,6 +127,7 @@ export function SeparatorDock() {
           : t("transport.separator.dock.pillCount", { count: taskCount });
     return (
       <div className="lt-separator-dock is-minimized" aria-live="polite">
+        <SeparatorIdlePrompt />
         <button
           type="button"
           className={`lt-separator-dock-pill ${notice || ready ? "is-attention" : ""} ${notice?.kind === "error" ? "is-error" : ""}`}
@@ -154,6 +159,7 @@ export function SeparatorDock() {
           </span>
         </button>
       </div>
+      <SeparatorIdlePrompt />
       {notice ? (
         <div className={`lt-separator-notice is-${notice.kind}`} role="status">
           <span>

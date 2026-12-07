@@ -35,6 +35,7 @@ import {
   type AiCueConnection,
 } from "../voiceGuide/aiCues";
 import { DEFAULT_SEPARATOR_URL, readSeparatorPrefs } from "../separator/separatorFlow";
+import { SeparatorPowerButtons } from "../separator/SeparatorPower";
 
 type RouteOption = { value: string; label: string };
 
@@ -109,6 +110,8 @@ function AiCueConnectionField() {
     return prefs.token ? `${prefs.url}/?token=${prefs.token}` : prefs.url;
   });
   const [status, setStatus] = useState<AiCueConnection | "testing" | null>(null);
+  const [waking, setWaking] = useState<number | null>(null);
+  const [saved, setSaved] = useState(() => readSeparatorPrefs());
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -124,9 +127,16 @@ function AiCueConnectionField() {
   const test = async (raw: string = address) => {
     if (!raw.trim()) return;
     saveAiCueAddress(raw.trim());
+    setSaved(readSeparatorPrefs());
     setStatus("testing");
-    const result = await testAiCueConnection();
-    if (alive.current) setStatus(result);
+    setWaking(null);
+    const result = await testAiCueConnection((seconds) => {
+      if (alive.current) setWaking(seconds);
+    });
+    if (alive.current) {
+      setWaking(null);
+      setStatus(result);
+    }
   };
 
   return (
@@ -172,6 +182,12 @@ function AiCueConnectionField() {
           {t(status === "testing" ? "transport.aiCues.testing" : "transport.aiCues.test")}
         </button>
       </div>
+      {status === "testing" && waking !== null ? (
+        <span className="lt-voice-guide-custom-cues-hint" role="status">
+          {t("transport.separator.power.waking", { seconds: waking })}
+        </span>
+      ) : null}
+      <SeparatorPowerButtons url={saved.url} token={saved.token} />
       {status && status !== "testing" ? (
         <span
           className={`lt-voice-guide-ai-message${status.state === "ok" ? "" : " is-error"}`}
@@ -196,7 +212,7 @@ function AiCueCreator({ language, onClose }: { language: string; onClose: () => 
   const refresh = useCustomCuesStore((state) => state.refresh);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const [stage, setStage] = useState<{ progress: number; stage: string } | null>(null);
+  const [stage, setStage] = useState<{ progress: number; stage: string; waking?: number } | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const abort = useRef<AbortController | null>(null);
   useEffect(() => () => abort.current?.abort(), []);
@@ -257,7 +273,9 @@ function AiCueCreator({ language, onClose }: { language: string; onClose: () => 
       />
       {busy && stage ? (
         <span className="lt-voice-guide-custom-cues-hint" role="status">
-          {t("transport.aiCues.working", { percent: Math.round(stage.progress * 100) })}
+          {stage.waking !== undefined
+            ? t("transport.separator.power.waking", { seconds: stage.waking })
+            : t("transport.aiCues.working", { percent: Math.round(stage.progress * 100) })}
           {stage.stage ? ` · ${stage.stage}` : ""}
         </span>
       ) : null}

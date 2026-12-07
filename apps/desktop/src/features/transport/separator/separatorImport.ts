@@ -17,6 +17,7 @@ import { SeparatorClient } from "./separatorClient";
 import { errorMessage } from "./separatorFlow";
 import { useSeparatorJobs } from "./separatorJobs";
 import { useSeparatorStore } from "./separatorStore";
+import { releaseSeparator } from "./separatorPower";
 
 /** Pregunta la carpeta donde guardar las pistas; null si se cancela. */
 export async function chooseStemsFolder(title: string): Promise<string | null> {
@@ -67,6 +68,8 @@ export async function importSeparation(
     } else {
       useSeparatorJobs.getState().setPhase(localId, previous);
     }
+    // Ya está todo en la computadora: si no queda nada pendiente, se pregunta si apagarlo (Modal).
+    if (importToSetlist) releaseSeparator(item.url, item.token || undefined, localId);
     return savedTo;
   } catch (error) {
     if (importToSetlist) useSeparatorJobs.getState().setPhase(localId, "error", errorMessage(error));

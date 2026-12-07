@@ -15911,6 +15911,34 @@ html.lt-mobile .lt-setlist-mixer.is-short > .lt-setlist-mixer-header > .lt-setli
   gap: 6px;
 }
 
+/* Encender y apagar el separador de Modal (separator/SeparatorPower). */
+.lt-separator-power {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.lt-separator-power-buttons {
+  display: flex;
+  gap: 6px;
+}
+
+.lt-separator-power-buttons .lt-secondary-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.lt-separator-power-buttons .material-symbols-outlined {
+  font-size: 16px;
+}
+
+.lt-separator-idle {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 /* «Crear anuncio personalizado IA» (voiceGuide/aiCues). */
 .lt-voice-guide-ai-create {
   display: inline-flex;

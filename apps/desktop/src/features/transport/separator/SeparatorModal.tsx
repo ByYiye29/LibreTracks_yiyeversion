@@ -26,6 +26,8 @@ import {
 } from "./separatorFlow";
 import { resumeSeparations, useSeparatorJobs } from "./separatorJobs";
 import { useSeparatorStore } from "./separatorStore";
+import { SeparatorPowerButtons } from "./SeparatorPower";
+import { holdSeparator, wakeSeparator } from "./separatorPower";
 
 /** Modal (modal.com): el separador en GPU por segundos, sin cola ni pestañas, con un
  * enlace fijo. Se instala una vez desde la computadora (modal/instalar.sh); estas son
@@ -50,7 +52,7 @@ type Analysis =
 
 type Connection =
   | { state: "idle" }
-  | { state: "testing" }
+  | { state: "testing"; waking?: number }
   | { state: "ok"; info: SeparatorInfo }
   | { state: "fail"; message: string };
 
@@ -151,7 +153,10 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
   async function testConnection(target: { url: string; token: string } = prefs): Promise<boolean> {
     setConnection({ state: "testing" });
     try {
-      const info = await new SeparatorClient(target.url, target.token || undefined).info();
+      // Modal apagado: se enciende con esta misma petición (1–2 min); se avisa mientras.
+      const info = await wakeSeparator(target.url, target.token || undefined, (seconds) => {
+        if (alive.current) setConnection({ state: "testing", waking: seconds });
+      });
       if (alive.current) setConnection({ state: "ok", info });
       return true;
     } catch (error) {
@@ -208,6 +213,14 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
       if (alive.current && !controller.signal.aborted) setAnalysis({ state: "fail", message: describeError(error) });
     }
   }
+
+  // Mientras se eligen las pistas, la canción ya subida vive en el separador: que no
+  // se apague (Modal) por estar unos minutos sin peticiones.
+  const choosing = analysis.state === "done";
+  useEffect(() => {
+    if (!choosing) return;
+    return holdSeparator(prefs.url, prefs.token);
+  }, [choosing, prefs.url, prefs.token]);
 
   const selection = analysis.state === "done" && analysis.data.groups
     ? selectionFromChecks(analysis.data.groups, analysis.checks)
@@ -329,7 +342,13 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
                   </span>
                 ) : null}
               </div>
+              {connection.state === "testing" && connection.waking !== undefined ? (
+                <p className="lt-render-hint" role="status">
+                  {t("transport.separator.power.waking", { seconds: connection.waking })}
+                </p>
+              ) : null}
               {connection.state === "fail" ? <p className="lt-render-warning">{connection.message}</p> : null}
+              <SeparatorPowerButtons url={prefs.url} token={prefs.token} />
             </fieldset>
 
             <fieldset className="lt-render-section">

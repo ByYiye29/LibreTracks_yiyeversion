@@ -57,6 +57,8 @@ export type SeparatorInfo = {
   precision: string;
   auth_required: boolean;
   libretracks?: { package: boolean };
+  /** Se enciende al pedirle algo y LibreTracks la apaga al terminar (Modal). */
+  power?: { on_demand: boolean };
   /** Anuncios IA de la voz guía (cuaderno «Separador_Voz_IA»). */
   voice_cues?: { enabled: boolean; languages: string[]; max_chars: number };
 };
@@ -169,8 +171,13 @@ export class SeparatorClient {
     return (await response.json()) as T;
   }
 
-  info(): Promise<SeparatorInfo> {
-    return this.request("/info");
+  info(signal?: AbortSignal): Promise<SeparatorInfo> {
+    return this.request("/info", { signal });
+  }
+
+  /** Pide apagar la máquina (solo bajo demanda, p. ej. Modal; no se apaga con algo en marcha). */
+  shutdown(): Promise<{ stopping: boolean; reason?: string }> {
+    return this.request("/shutdown", { method: "POST" });
   }
 
   createJob(
