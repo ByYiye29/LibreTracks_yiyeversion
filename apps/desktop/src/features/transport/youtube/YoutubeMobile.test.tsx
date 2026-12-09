@@ -69,7 +69,7 @@ describe("YouTube en el móvil", () => {
     expect(screen.getByText("youtube.mobileHint")).toBeTruthy();
     expect(screen.queryByText("youtube.firstTime")).toBeNull();
     fireEvent.click(screen.getByText("youtube.videoMp4"));
-    fireEvent.change(screen.getByPlaceholderText("https://www.youtube.com/watch?v=…"), {
+    fireEvent.change(screen.getByPlaceholderText("https://… (YouTube, TikTok, Instagram…)"), {
       target: { value: "https://youtu.be/abc" },
     });
     fireEvent.click(screen.getByText("youtube.download"));

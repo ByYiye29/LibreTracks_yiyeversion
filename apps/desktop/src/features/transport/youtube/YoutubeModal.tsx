@@ -81,6 +81,19 @@ export type YoutubePhase =
     }
   | { kind: "error"; message: string };
 
+/** Navegadores de los que se puede tomar la sesión ("" = ninguno). */
+export const COOKIE_BROWSERS = ["", "firefox", "chrome", "edge", "safari", "brave", "opera", "vivaldi"] as const;
+const BROWSER_KEY = "lt-youtube-browser";
+
+function readBrowser(): string {
+  try {
+    const saved = localStorage.getItem(BROWSER_KEY) ?? "";
+    return (COOKIE_BROWSERS as readonly string[]).includes(saved) ? saved : "";
+  } catch {
+    return "";
+  }
+}
+
 /** Alturas de video que se ofrecen (la mejor que haya hasta esa). */
 export const YOUTUBE_VIDEO_HEIGHTS = [2160, 1440, 1080, 720, 480] as const;
 
@@ -93,6 +106,10 @@ type YoutubeState = {
   video: boolean;
   /** Calidad máxima del video. */
   height: number;
+  /** Navegador del que tomar la sesión (Instagram…); "" = ninguno. */
+  browser: string;
+  /** yt-dlp ya se revisó/renovó en esta sesión de la app. */
+  toolsChecked: boolean;
   toolsReady: boolean | null;
   /** ffmpeg (para unir imagen y sonido del video) ya está. */
   videoReady: boolean | null;
@@ -104,6 +121,7 @@ type YoutubeState = {
   setWav: (wav: boolean) => void;
   setVideo: (video: boolean) => void;
   setHeight: (height: number) => void;
+  setBrowser: (browser: string) => void;
   setPhase: (phase: YoutubePhase) => void;
 };
 
@@ -118,6 +136,8 @@ export const useYoutubeStore = create<YoutubeState>()((set) => ({
   wav: true,
   video: false,
   height: 1080,
+  browser: readBrowser(),
+  toolsChecked: false,
   toolsReady: null,
   videoReady: null,
   phase: { kind: "idle" },
@@ -127,6 +147,14 @@ export const useYoutubeStore = create<YoutubeState>()((set) => ({
   setWav: (wav) => set({ wav }),
   setVideo: (video) => set({ video }),
   setHeight: (height) => set({ height }),
+  setBrowser: (browser) => {
+    try {
+      localStorage.setItem(BROWSER_KEY, browser);
+    } catch {
+      // Sin almacenamiento: vale solo hasta cerrar la app.
+    }
+    set({ browser });
+  },
   setPhase: (phase) => set({ phase }),
 }));
 
@@ -138,6 +166,28 @@ export function looksLikeYoutubeUrl(raw: string): boolean {
     const url = new URL(raw.trim());
     const host = url.hostname.toLowerCase().replace(/^www\./, "");
     return ["youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"].includes(host);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Un enlace público de cualquier red (YouTube, TikTok, Instagram, Facebook, X,
+ * SoundCloud, Vimeo…): http(s), con dominio y sin direcciones locales. Qué redes
+ * se pueden leer lo decide yt-dlp al descargar.
+ */
+export function looksLikeMediaUrl(raw: string): boolean {
+  const text = raw.trim();
+  if (!text || text.length > 2048) return false;
+  try {
+    const url = new URL(text);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+    const host = url.hostname.toLowerCase().replace(/\.$/, "");
+    if (!host.includes(".") || host.startsWith("[")) return false;
+    if (/\.(local|localhost|internal|lan)$/.test(host)) return false;
+    if (/^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(host)) return false;
+    if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return false;
+    return true;
   } catch {
     return false;
   }
@@ -173,7 +223,7 @@ async function promptSave(result: YoutubeDownloadResult) {
 /** La descarga entera, fuera de React: sigue aunque se minimice la ventana. */
 export async function startYoutubeDownload(): Promise<void> {
   const store = useYoutubeStore.getState();
-  if (!looksLikeYoutubeUrl(store.url) || store.phase.kind === "working") return;
+  if (!looksLikeMediaUrl(store.url) || store.phase.kind === "working") return;
   store.setPhase({ kind: "working", progress: null });
   void listenProgressOnce();
   try {
@@ -182,14 +232,17 @@ export async function startYoutubeDownload(): Promise<void> {
       useYoutubeStore.getState().setPhase({ kind: "done", result, added: false, savedTo: null, asked: true });
       return;
     }
-    const { toolsReady, videoReady } = useYoutubeStore.getState();
-    if (!toolsReady || (store.video && !videoReady)) {
+    const { toolsReady, videoReady, toolsChecked } = useYoutubeStore.getState();
+    // Una vez por sesión aunque ya estén: así yt-dlp se renueva (las redes
+    // cambian seguido y una versión vieja deja de bajar de TikTok o Instagram).
+    if (!toolsReady || !toolsChecked || (store.video && !videoReady)) {
       const status = await youtubePrepareTools(store.video);
-      useYoutubeStore.setState({ toolsReady: true, videoReady: Boolean(status.ffmpeg) || videoReady });
+      useYoutubeStore.setState({ toolsReady: true, toolsChecked: true, videoReady: Boolean(status.ffmpeg) || videoReady });
     }
+    const browser = store.browser || null;
     const result = store.video
-      ? await youtubeDownloadVideo(store.url.trim(), store.height)
-      : await youtubeDownloadAudio(store.url.trim(), store.wav);
+      ? await youtubeDownloadVideo(store.url.trim(), store.height, browser)
+      : await youtubeDownloadAudio(store.url.trim(), store.wav, browser);
     const open = useYoutubeStore.getState().open;
     useYoutubeStore.getState().setPhase({ kind: "done", result, added: false, savedTo: null, asked: open });
     // Al terminar, si la ventana está a la vista, preguntar dónde guardarla
@@ -207,9 +260,9 @@ type LibraryDeps = {
 };
 
 /**
- * Herramientas › «Descargar audio de YouTube…»: pegar un enlace y bajar el
- * audio a la mejor calidad que da YouTube, como WAV de 24 bits listo para la
- * biblioteca o para separarlo en pistas.
+ * Herramientas › «Descargar de YouTube, TikTok, Instagram…»: pegar un enlace de
+ * cualquier red y bajar el audio a la mejor calidad que dé, como WAV de 24 bits
+ * listo para la biblioteca o para separarlo en pistas (o el video en MP4).
  */
 export function YoutubeModal({ library }: { library: LibraryDeps }) {
   const open = useYoutubeStore((state) => state.open);
@@ -219,8 +272,23 @@ export function YoutubeModal({ library }: { library: LibraryDeps }) {
 
 function YoutubeDialog({ library }: { library: LibraryDeps }) {
   const { t } = useTranslation();
-  const { url, wav, video, height, toolsReady, videoReady, phase, close, setUrl, setWav, setVideo, setHeight, setPhase } =
-    useYoutubeStore();
+  const {
+    url,
+    wav,
+    video,
+    height,
+    browser,
+    toolsReady,
+    videoReady,
+    phase,
+    close,
+    setUrl,
+    setWav,
+    setVideo,
+    setHeight,
+    setBrowser,
+    setPhase,
+  } = useYoutubeStore();
 
   useEffect(() => {
     if (isMobileApp || useYoutubeStore.getState().toolsReady !== null) return;
@@ -238,7 +306,7 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
     void promptSave(current.result);
   }, []);
 
-  const valid = looksLikeYoutubeUrl(url);
+  const valid = looksLikeMediaUrl(url);
   const working = phase.kind === "working";
 
   /** El video a la biblioteca de videos de LibreTracks (para ponerlo en la línea de tiempo). */
@@ -339,7 +407,7 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
               type="url"
               value={url}
               spellCheck={false}
-              placeholder="https://www.youtube.com/watch?v=…"
+              placeholder="https://… (YouTube, TikTok, Instagram…)"
               disabled={working}
               onChange={(event) => setUrl(event.target.value)}
               onKeyDown={(event) => {
@@ -398,6 +466,20 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
             </label>
           </fieldset>
 
+          {!isMobileApp ? (
+            <label className="lt-settings-field">
+              <span className="lt-settings-field-label">{t("youtube.browser")}</span>
+              <select value={browser} disabled={working} onChange={(event) => setBrowser(event.target.value)}>
+                {COOKIE_BROWSERS.map((name) => (
+                  <option key={name || "none"} value={name}>
+                    {t(`youtube.browsers.${name || "none"}`)}
+                  </option>
+                ))}
+              </select>
+              <small className="lt-render-hint">{t("youtube.browserHint")}</small>
+            </label>
+          ) : null}
+
           {isMobileApp && phase.kind === "idle" ? <p className="lt-render-hint">{t("youtube.mobileHint")}</p> : null}
           {!isMobileApp && toolsReady === false && phase.kind === "idle" ? (
             <p className="lt-render-hint">{t("youtube.firstTime")}</p>
@@ -445,7 +527,9 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
                 ? t("transport.separator.needKey")
                 : phase.message === "noYoutube"
                   ? t("youtube.noYoutube")
-                  : t("youtube.error", { error: phase.message })}
+                  : phase.message.startsWith("login required")
+                    ? t(isMobileApp ? "youtube.loginRequiredMobile" : "youtube.loginRequired")
+                    : t("youtube.error", { error: phase.message })}
             </p>
           ) : null}
 

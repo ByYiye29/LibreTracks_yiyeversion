@@ -31,7 +31,7 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-import { looksLikeYoutubeUrl, openYoutubeDownload, useYoutubeStore, YoutubeModal } from "./YoutubeModal";
+import { looksLikeMediaUrl, looksLikeYoutubeUrl, openYoutubeDownload, useYoutubeStore, YoutubeModal } from "./YoutubeModal";
 import { useSeparatorJobs } from "../separator/separatorJobs";
 import { useSeparatorStore } from "../separator/separatorStore";
 
@@ -44,6 +44,8 @@ afterEach(() => {
       wav: true,
       video: false,
       height: 1080,
+      browser: "",
+      toolsChecked: false,
       toolsReady: null,
       videoReady: null,
       phase: { kind: "idle" },
@@ -58,6 +60,14 @@ describe("descargar audio de YouTube", () => {
     expect(looksLikeYoutubeUrl("https://youtu.be/abc")).toBe(true);
     expect(looksLikeYoutubeUrl("https://vimeo.com/123")).toBe(false);
     expect(looksLikeYoutubeUrl("no es un enlace")).toBe(false);
+    expect(looksLikeMediaUrl("https://www.tiktok.com/@iglesia/video/7300000000000000000")).toBe(true);
+    expect(looksLikeMediaUrl("https://www.instagram.com/reel/Cabc123/")).toBe(true);
+    expect(looksLikeMediaUrl("https://vimeo.com/123")).toBe(true);
+    expect(looksLikeMediaUrl("https://youtu.be/abc")).toBe(true);
+    expect(looksLikeMediaUrl("http://localhost:3000/a")).toBe(false);
+    expect(looksLikeMediaUrl("http://192.168.1.5/a")).toBe(false);
+    expect(looksLikeMediaUrl("file:///etc/passwd")).toBe(false);
+    expect(looksLikeMediaUrl("no es un enlace")).toBe(false);
   });
 
   it("la primera vez prepara las herramientas, descarga en WAV y la añade a la biblioteca", async () => {
@@ -66,13 +76,13 @@ describe("descargar audio de YouTube", () => {
     act(() => openYoutubeDownload());
     await waitFor(() => expect(api.youtubeToolsStatus).toHaveBeenCalled());
 
-    fireEvent.change(screen.getByPlaceholderText("https://www.youtube.com/watch?v=…"), {
+    fireEvent.change(screen.getByPlaceholderText("https://… (YouTube, TikTok, Instagram…)"), {
       target: { value: "https://youtu.be/abc" },
     });
     fireEvent.click(screen.getByText("youtube.download"));
     await screen.findByText("youtube.done");
     expect(api.youtubePrepareTools).toHaveBeenCalled();
-    expect(api.youtubeDownloadAudio).toHaveBeenCalledWith("https://youtu.be/abc", true);
+    expect(api.youtubeDownloadAudio).toHaveBeenCalledWith("https://youtu.be/abc", true, null);
 
     fireEvent.click(screen.getByText("youtube.addToLibrary"));
     await screen.findByText("youtube.added");
@@ -87,7 +97,7 @@ describe("descargar audio de YouTube", () => {
     useSeparatorJobs.setState({ start } as never);
     render(<YoutubeModal library={{ mergeLibraryAssets: vi.fn(), refreshLibraryState: vi.fn() }} />);
     act(() => openYoutubeDownload());
-    fireEvent.change(screen.getByPlaceholderText("https://www.youtube.com/watch?v=…"), {
+    fireEvent.change(screen.getByPlaceholderText("https://… (YouTube, TikTok, Instagram…)"), {
       target: { value: "https://www.youtube.com/watch?v=abc" },
     });
     fireEvent.click(screen.getByText("youtube.download"));
@@ -105,7 +115,7 @@ describe("descargar audio de YouTube", () => {
     dialog.open.mockResolvedValueOnce("/Users/yo/Música");
     render(<YoutubeModal library={{ mergeLibraryAssets: vi.fn(), refreshLibraryState: vi.fn() }} />);
     act(() => openYoutubeDownload());
-    fireEvent.change(screen.getByPlaceholderText("https://www.youtube.com/watch?v=…"), {
+    fireEvent.change(screen.getByPlaceholderText("https://… (YouTube, TikTok, Instagram…)"), {
       target: { value: "https://youtu.be/abc" },
     });
     fireEvent.click(screen.getByText("youtube.download"));
@@ -115,6 +125,19 @@ describe("descargar audio de YouTube", () => {
       "/cache/youtube/Grande es tu fidelidad [abc].wav",
       "/Users/yo/Música",
     );
+  });
+
+  it("baja de Instagram con la sesión del navegador elegido; si pide sesión, lo explica", async () => {
+    api.youtubeDownloadAudio.mockRejectedValueOnce(new Error("login required: ERROR: [Instagram] x: login required"));
+    render(<YoutubeModal library={{ mergeLibraryAssets: vi.fn(), refreshLibraryState: vi.fn() }} />);
+    act(() => openYoutubeDownload());
+    fireEvent.change(screen.getByPlaceholderText("https://… (YouTube, TikTok, Instagram…)"), {
+      target: { value: "https://www.instagram.com/reel/Cabc123/" },
+    });
+    fireEvent.change(screen.getByDisplayValue("youtube.browsers.none"), { target: { value: "firefox" } });
+    fireEvent.click(screen.getByText("youtube.download"));
+    await screen.findByText("youtube.loginRequired");
+    expect(api.youtubeDownloadAudio).toHaveBeenCalledWith("https://www.instagram.com/reel/Cabc123/", true, "firefox");
   });
 
   it("se puede minimizar: la descarga sigue y queda lista sin la ventana", async () => {
@@ -133,7 +156,7 @@ describe("descargar audio de YouTube", () => {
     );
     render(<YoutubeModal library={{ mergeLibraryAssets: vi.fn(), refreshLibraryState: vi.fn() }} />);
     act(() => openYoutubeDownload());
-    fireEvent.change(screen.getByPlaceholderText("https://www.youtube.com/watch?v=…"), {
+    fireEvent.change(screen.getByPlaceholderText("https://… (YouTube, TikTok, Instagram…)"), {
       target: { value: "https://youtu.be/abc" },
     });
     fireEvent.click(screen.getByText("youtube.download"));
@@ -164,14 +187,14 @@ describe("descargar video de YouTube", () => {
     await waitFor(() => expect(api.youtubeToolsStatus).toHaveBeenCalled());
     fireEvent.click(screen.getByText("youtube.videoMp4"));
     await screen.findByText("youtube.firstTimeVideo");
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "720" } });
-    fireEvent.change(screen.getByPlaceholderText("https://www.youtube.com/watch?v=…"), {
+    fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "720" } });
+    fireEvent.change(screen.getByPlaceholderText("https://… (YouTube, TikTok, Instagram…)"), {
       target: { value: "https://youtu.be/abc" },
     });
     fireEvent.click(screen.getByText("youtube.download"));
     await screen.findByText("youtube.doneVideo");
     expect(api.youtubePrepareTools).toHaveBeenCalledWith(true);
-    expect(api.youtubeDownloadVideo).toHaveBeenCalledWith("https://youtu.be/abc", 720);
+    expect(api.youtubeDownloadVideo).toHaveBeenCalledWith("https://youtu.be/abc", 720, null);
     expect(api.youtubeDownloadAudio).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("youtube.addToVideos"));
     await screen.findByText("youtube.addedVideo");

@@ -1,5 +1,6 @@
-//! «Descargar audio de YouTube»: baja el audio de un vídeo a la mejor calidad
-//! que da YouTube y lo deja como WAV listo para la biblioteca o el separador.
+//! «Descargar de YouTube, TikTok, Instagram…»: baja el audio (o el video) de un
+//! enlace de cualquier red que yt-dlp sepa leer, a la mejor calidad que dé, y
+//! lo deja como WAV listo para la biblioteca o el separador.
 //!
 //! Lo hace `yt-dlp` (el programa libre de siempre para esto) con `Deno` como
 //! motor de JavaScript, que YouTube exige desde finales de 2025 para dar todos
@@ -187,6 +188,15 @@ async fn download_to(app: &AppHandle, url: &str, dest: &Path, label: &str) -> Re
     fs::rename(&part, dest).map_err(|e| format!("could not finish {label}: {e}"))
 }
 
+/// yt-dlp con más de 3 días: toca renovarlo.
+fn is_stale(path: &Path) -> bool {
+    fs::metadata(path)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|modified| modified.elapsed().ok())
+        .is_some_and(|age| age > std::time::Duration::from_secs(3 * 24 * 60 * 60))
+}
+
 #[cfg(unix)]
 fn make_executable(path: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
@@ -209,10 +219,22 @@ pub async fn youtube_prepare_tools(app: AppHandle, video: Option<bool>) -> Resul
         .ok_or_else(|| "this system is not supported".to_string())?;
 
     let yt = yt_dlp_path(&dir);
+    let yt_url = format!("https://github.com/yt-dlp/yt-dlp/releases/latest/download/{yt_asset}");
     if !yt.is_file() {
-        let url = format!("https://github.com/yt-dlp/yt-dlp/releases/latest/download/{yt_asset}");
-        download_to(&app, &url, &yt, "yt-dlp").await?;
+        download_to(&app, &yt_url, &yt, "yt-dlp").await?;
         make_executable(&yt)?;
+    } else if is_stale(&yt) {
+        // TikTok, Instagram y compañía cambian seguido y yt-dlp se pone al día
+        // casi cada semana: se renueva cada pocos días. Si no se puede (sin
+        // internet a GitHub…), se sigue con el que hay.
+        let fresh = dir.join(exe("yt-dlp-new"));
+        if download_to(&app, &yt_url, &fresh, "yt-dlp").await.is_ok() && make_executable(&fresh).is_ok() {
+            if fs::rename(&fresh, &yt).is_err() {
+                let _ = fs::remove_file(&fresh);
+            }
+        } else {
+            let _ = fs::remove_file(&fresh);
+        }
     }
 
     let deno = deno_path(&dir);
@@ -255,17 +277,62 @@ pub async fn youtube_prepare_tools(app: AppHandle, video: Option<bool>) -> Resul
     youtube_tools_status(app)
 }
 
-/// Solo enlaces de YouTube (y youtu.be / music.youtube.com).
-pub(crate) fn is_youtube_url(raw: &str) -> bool {
-    let Ok(url) = reqwest::Url::parse(raw.trim()) else {
+/// Un enlace público http(s) de cualquier red que yt-dlp sepa leer (YouTube,
+/// TikTok, Instagram, Facebook, X, SoundCloud, Vimeo…). Nada de direcciones
+/// locales (localhost, 192.168.…, .local) ni cosas que parezcan opciones.
+pub(crate) fn is_media_url(raw: &str) -> bool {
+    let raw = raw.trim();
+    if raw.len() > 2048 || raw.starts_with('-') {
+        return false;
+    }
+    let Ok(url) = reqwest::Url::parse(raw) else {
         return false;
     };
     if !matches!(url.scheme(), "http" | "https") {
         return false;
     }
     let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
-    let host = host.strip_prefix("www.").unwrap_or(&host);
-    matches!(host, "youtube.com" | "m.youtube.com" | "music.youtube.com" | "youtu.be")
+    let host = host.trim_start_matches('[').trim_end_matches(']').trim_end_matches('.');
+    match host.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(ip)) => {
+            !(ip.is_private() || ip.is_loopback() || ip.is_link_local() || ip.is_unspecified() || ip.is_broadcast())
+        }
+        Ok(std::net::IpAddr::V6(ip)) => {
+            let first = ip.segments()[0];
+            !(ip.is_loopback() || ip.is_unspecified() || (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80)
+        }
+        Err(_) => {
+            host.contains('.')
+                && !host.ends_with(".localhost")
+                && !host.ends_with(".local")
+                && !host.ends_with(".internal")
+                && !host.ends_with(".lan")
+        }
+    }
+}
+
+/// Navegador del que yt-dlp toma la sesión (`--cookies-from-browser`), para
+/// redes que piden haber iniciado sesión (Instagram, cuentas privadas…).
+pub(crate) fn cookies_browser(raw: Option<&str>) -> Option<&'static str> {
+    match raw?.trim().to_ascii_lowercase().as_str() {
+        "chrome" => Some("chrome"),
+        "chromium" => Some("chromium"),
+        "edge" => Some("edge"),
+        "firefox" => Some("firefox"),
+        "safari" => Some("safari"),
+        "brave" => Some("brave"),
+        "opera" => Some("opera"),
+        "vivaldi" => Some("vivaldi"),
+        _ => None,
+    }
+}
+
+/// La red pidió iniciar sesión (o frenó las descargas sin sesión).
+pub(crate) fn needs_login(stderr: &str) -> bool {
+    let text = stderr.to_ascii_lowercase();
+    ["login required", "log in", "--cookies", "cookies-from-browser", "rate-limit reached", "requested content is not available", "private", "sign in to confirm"]
+        .iter()
+        .any(|needle| text.contains(needle))
 }
 
 /// Porcentaje de una línea de progreso de yt-dlp (`LTPROG  42.3%`).
@@ -276,7 +343,19 @@ pub(crate) fn parse_progress(line: &str) -> Option<f64> {
 
 /// Ejecuta yt-dlp con el formato pedido (`format_args`) y devuelve el archivo que
 /// dejó (con el título por nombre) y el título. El progreso va por `youtube:progress`.
-async fn run_yt_dlp(app: &AppHandle, url: &str, format_args: Vec<String>) -> Result<(PathBuf, String), String> {
+async fn run_yt_dlp(
+    app: &AppHandle,
+    url: &str,
+    mut format_args: Vec<String>,
+    browser: Option<&str>,
+) -> Result<(PathBuf, String), String> {
+    if !is_media_url(url) {
+        return Err("not a supported link".to_string());
+    }
+    if let Some(browser) = cookies_browser(browser) {
+        format_args.push("--cookies-from-browser".into());
+        format_args.push(browser.into());
+    }
     let tools = tools_dir(app)?;
     let yt = yt_dlp_path(&tools);
     let deno = deno_path(&tools);
@@ -303,6 +382,10 @@ async fn run_yt_dlp(app: &AppHandle, url: &str, format_args: Vec<String>) -> Res
             .args(&format_args)
             .args([
                 "--no-playlist",
+                // Publicaciones con varias piezas (carrusel de Instagram, álbum
+                // de X…): solo la primera, como un enlace de un solo video.
+                "--playlist-items",
+                "1",
                 "--no-warnings",
                 "--newline",
                 "--js-runtimes",
@@ -351,6 +434,9 @@ async fn run_yt_dlp(app: &AppHandle, url: &str, format_args: Vec<String>) -> Res
         let status = child.wait().map_err(|e| e.to_string())?;
         if !status.success() {
             let last = stderr.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or("");
+            if needs_login(&stderr) {
+                return Err(format!("login required: {last}"));
+            }
             return Err(format!("yt-dlp failed: {last}"));
         }
         let file = find_download(&out_dir, file, &video_id)
@@ -428,9 +514,10 @@ pub async fn youtube_download_video(
     app: AppHandle,
     url: String,
     max_height: Option<u32>,
+    browser: Option<String>,
 ) -> Result<YoutubeDownloadResult, String> {
-    if !is_youtube_url(&url) {
-        return Err("not a YouTube link".to_string());
+    if !is_media_url(&url) {
+        return Err("not a supported link".to_string());
     }
     let ffmpeg = ffmpeg_path(&tools_dir(&app)?);
     if !ffmpeg.is_file() {
@@ -451,6 +538,7 @@ pub async fn youtube_download_video(
             "--ffmpeg-location".into(),
             ffmpeg.to_string_lossy().into_owned(),
         ],
+        browser.as_deref(),
     )
     .await?;
     let file_name = file
@@ -472,14 +560,21 @@ pub async fn youtube_download_audio(
     app: AppHandle,
     url: String,
     wav: bool,
+    browser: Option<String>,
 ) -> Result<YoutubeDownloadResult, String> {
-    if !is_youtube_url(&url) {
-        return Err("not a YouTube link".to_string());
+    if !is_media_url(&url) {
+        return Err("not a supported link".to_string());
     }
+    // El mejor audio suelto; si la red solo da video con sonido (TikTok,
+    // algunos de Facebook/X), ese archivo: de él se saca el audio al pasar a WAV.
     let downloaded = run_yt_dlp(
         &app,
         &url,
-        vec!["-f".into(), "bestaudio[ext=m4a]/bestaudio".into()],
+        vec![
+            "-f".into(),
+            "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio/best[ext=mp4]/best".into(),
+        ],
+        browser.as_deref(),
     )
     .await?;
 
@@ -719,17 +814,37 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    use super::{decode_to_wav24, find_download, is_youtube_url, named_download, parse_progress, platform_assets};
+    use super::{cookies_browser, decode_to_wav24, find_download, is_media_url, named_download, needs_login, parse_progress, platform_assets};
     use std::fs;
 
     #[test]
-    fn only_youtube_links_are_accepted() {
-        assert!(is_youtube_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ"));
-        assert!(is_youtube_url("https://youtu.be/dQw4w9WgXcQ"));
-        assert!(is_youtube_url("https://music.youtube.com/watch?v=abc"));
-        assert!(!is_youtube_url("https://example.com/watch?v=abc"));
-        assert!(!is_youtube_url("file:///etc/passwd"));
-        assert!(!is_youtube_url("--exec rm"));
+    fn public_links_of_any_network_are_accepted() {
+        assert!(is_media_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ"));
+        assert!(is_media_url("https://youtu.be/dQw4w9WgXcQ"));
+        assert!(is_media_url("https://music.youtube.com/watch?v=abc"));
+        assert!(is_media_url("https://www.tiktok.com/@user/video/7300000000000000000"));
+        assert!(is_media_url("https://vm.tiktok.com/ZMabc/"));
+        assert!(is_media_url("https://www.instagram.com/reel/Cabc123/"));
+        assert!(is_media_url("https://x.com/user/status/1"));
+        assert!(is_media_url("https://soundcloud.com/artist/song"));
+        assert!(!is_media_url("file:///etc/passwd"));
+        assert!(!is_media_url("--exec rm"));
+        assert!(!is_media_url("http://localhost:8080/a"));
+        assert!(!is_media_url("http://192.168.1.10/a"));
+        assert!(!is_media_url("http://127.0.0.1/a"));
+        assert!(!is_media_url("http://printer.local/a"));
+        assert!(!is_media_url("ftp://example.com/a"));
+    }
+
+    #[test]
+    fn only_known_browsers_lend_their_session() {
+        assert_eq!(cookies_browser(Some("Firefox")), Some("firefox"));
+        assert_eq!(cookies_browser(Some("chrome")), Some("chrome"));
+        assert_eq!(cookies_browser(Some("firefox:/tmp/x")), None);
+        assert_eq!(cookies_browser(Some("")), None);
+        assert_eq!(cookies_browser(None), None);
+        assert!(needs_login("ERROR: [Instagram] abc: Requested content is not available, rate-limit reached or login required. Use --cookies-from-browser"));
+        assert!(!needs_login("ERROR: Unable to download webpage: HTTP Error 404"));
     }
 
     #[test]

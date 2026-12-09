@@ -4192,9 +4192,13 @@ export async function youtubePrepareTools(video = false): Promise<YoutubeToolsSt
   return invokeCommand<YoutubeToolsStatus>("youtube_prepare_tools", { video });
 }
 
-/** Descarga el audio a la mejor calidad que da YouTube; `wav` lo convierte a WAV de 24 bits. */
-export async function youtubeDownloadAudio(url: string, wav: boolean): Promise<YoutubeDownloadResult> {
-  return invokeCommand<YoutubeDownloadResult>("youtube_download_audio", { url, wav });
+/**
+ * Descarga el audio de un enlace de YouTube, TikTok, Instagram, Facebook, X, SoundCloud…
+ * a la mejor calidad que haya; `wav` lo convierte a WAV de 24 bits. `browser`: navegador
+ * del que tomar la sesión iniciada (Instagram y cuentas privadas la piden).
+ */
+export async function youtubeDownloadAudio(url: string, wav: boolean, browser?: string | null): Promise<YoutubeDownloadResult> {
+  return invokeCommand<YoutubeDownloadResult>("youtube_download_audio", { url, wav, browser: browser || null });
 }
 
 /** Los bytes de un audio descargado (para mandarlo al separador). */
@@ -4205,8 +4209,12 @@ export async function youtubeDownloadFromSeparator(url: string, fileName: string
 }
 
 /** El video como MP4 (H.264 hasta `maxHeight`, 1080 por defecto, con su audio). */
-export async function youtubeDownloadVideo(url: string, maxHeight = 1080): Promise<YoutubeDownloadResult> {
-  return invokeCommand<YoutubeDownloadResult>("youtube_download_video", { url, maxHeight });
+export async function youtubeDownloadVideo(
+  url: string,
+  maxHeight = 1080,
+  browser?: string | null,
+): Promise<YoutubeDownloadResult> {
+  return invokeCommand<YoutubeDownloadResult>("youtube_download_video", { url, maxHeight, browser: browser || null });
 }
 
 /**
