@@ -651,7 +651,9 @@ pub async fn youtube_download_audio(
         let target = file.with_extension("wav");
         let source = file.clone();
         let destination = target.clone();
-        let result = tauri::async_runtime::spawn_blocking(move || decode_to_wav24(&source, &destination))
+        let ffmpeg = ffmpeg_tool(&app).ok();
+        let result =
+            tauri::async_runtime::spawn_blocking(move || convert_to_wav24(ffmpeg.as_deref(), &source, &destination))
             .await
             .map_err(|e| e.to_string())?;
         if result.is_ok() {
@@ -805,26 +807,14 @@ pub(crate) fn decode_to_wav24(src: &Path, dst: &Path) -> Result<(), String> {
         .find(|t| t.codec_params.codec != CODEC_TYPE_NULL)
         .ok_or_else(|| format!("no audio track in {src:?}"))?;
     let track_id = track.id;
-    let sample_rate = track.codec_params.sample_rate.unwrap_or(48_000);
-    let channels = track
-        .codec_params
-        .channels
-        .map(|c| c.count() as u16)
-        .unwrap_or(2)
-        .clamp(1, 2);
     let mut decoder = symphonia::default::get_codecs()
         .make(&track.codec_params.clone(), &DecoderOptions::default())
         .map_err(|_| "this audio format cannot be converted to WAV; download it as original".to_string())?;
-    let mut writer = hound::WavWriter::create(
-        dst,
-        hound::WavSpec {
-            channels,
-            sample_rate,
-            bits_per_sample: 24,
-            sample_format: hound::SampleFormat::Int,
-        },
-    )
-    .map_err(|e| format!("create wav {dst:?}: {e}"))?;
+    // La frecuencia y los canales del WAV salen del audio YA decodificado, no
+    // de lo que dice el contenedor: en HE-AAC (TikTok, Instagram…) el MP4 dice
+    // 44,1 kHz pero el decodificador da 22,05 kHz, y escribir 44,1 hacía que
+    // sonara al doble de velocidad y con el tono alto.
+    let mut writer: Option<(hound::WavWriter<std::io::BufWriter<fs::File>>, usize)> = None;
     const MAX_24: f32 = 8_388_607.0;
     loop {
         let packet = match format.next_packet() {
@@ -846,10 +836,28 @@ pub(crate) fn decode_to_wav24(src: &Path, dst: &Path) -> Result<(), String> {
         };
         let spec = *decoded.spec();
         let source_channels = spec.channels.count().max(1);
+        if writer.is_none() {
+            let channels = source_channels.clamp(1, 2);
+            let created = hound::WavWriter::create(
+                dst,
+                hound::WavSpec {
+                    channels: channels as u16,
+                    sample_rate: spec.rate,
+                    bits_per_sample: 24,
+                    sample_format: hound::SampleFormat::Int,
+                },
+            )
+            .map_err(|e| format!("create wav {dst:?}: {e}"))?;
+            writer = Some((created, channels));
+        }
+        let Some((writer, channels)) = writer.as_mut() else {
+            continue;
+        };
+        let channels = *channels;
         let mut buffer = SampleBuffer::<f32>::new(decoded.capacity() as u64, spec);
         buffer.copy_interleaved_ref(decoded);
         for frame in buffer.samples().chunks(source_channels) {
-            for channel in 0..channels as usize {
+            for channel in 0..channels {
                 let sample = frame[channel.min(source_channels - 1)];
                 writer
                     .write_sample((sample.clamp(-1.0, 1.0) * MAX_24).round() as i32)
@@ -857,7 +865,36 @@ pub(crate) fn decode_to_wav24(src: &Path, dst: &Path) -> Result<(), String> {
             }
         }
     }
+    let (writer, _) = writer.ok_or_else(|| format!("no audio could be decoded from {src:?}"))?;
     writer.finalize().map_err(|e| format!("finish wav: {e}"))
+}
+
+/// A WAV de 24 bits con ffmpeg si ya está (decodifica bien el HE-AAC de
+/// TikTok/Instagram, a su calidad completa); si no, con el decodificador de
+/// la app.
+pub(crate) fn convert_to_wav24(ffmpeg: Option<&Path>, src: &Path, dst: &Path) -> Result<(), String> {
+    if let Some(ffmpeg) = ffmpeg.filter(|path| path.is_file()) {
+        let mut command = Command::new(ffmpeg);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            command.creation_flags(CREATE_NO_WINDOW);
+        }
+        let status = command
+            .args(["-nostdin", "-y", "-loglevel", "error", "-i"])
+            .arg(src)
+            .args(["-map", "0:a:0", "-vn", "-c:a", "pcm_s24le"])
+            .arg(dst)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        if matches!(status, Ok(status) if status.success()) && dst.is_file() {
+            return Ok(());
+        }
+        let _ = fs::remove_file(dst);
+    }
+    decode_to_wav24(src, dst)
 }
 
 #[cfg(test)]
@@ -973,6 +1010,34 @@ mod tests {
         assert_eq!(reader.spec().bits_per_sample, 24);
         assert_eq!(reader.spec().sample_rate, 44_100);
         assert_eq!(reader.duration(), 4410);
+    }
+
+    #[test]
+    fn an_aac_in_mp4_keeps_its_speed_when_converted() {
+        // Con el ffmpeg del sistema (si lo hay): AAC en MP4, como TikTok.
+        let Some(ffmpeg) = ["/usr/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/opt/homebrew/bin/ffmpeg"]
+            .iter()
+            .map(std::path::Path::new)
+            .find(|path| path.is_file())
+        else {
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("in.mp4");
+        let made = std::process::Command::new(ffmpeg)
+            .args(["-nostdin", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=2", "-c:a", "aac"])
+            .arg(&src)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        for use_ffmpeg in [true, false] {
+            let dst = dir.path().join(format!("out-{use_ffmpeg}.wav"));
+            super::convert_to_wav24(use_ffmpeg.then_some(ffmpeg), &src, &dst).unwrap();
+            let reader = hound::WavReader::open(&dst).unwrap();
+            assert_eq!(reader.spec().bits_per_sample, 24);
+            let seconds = reader.duration() as f64 / reader.spec().sample_rate as f64;
+            assert!((seconds - 2.0).abs() < 0.1, "{seconds} s");
+        }
     }
 
     #[test]

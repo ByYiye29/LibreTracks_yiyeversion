@@ -262,8 +262,11 @@ export async function startYoutubeDownload(options: { inWindow?: boolean } = {})
     const { toolsReady, videoReady, toolsChecked } = useYoutubeStore.getState();
     // Una vez por sesión aunque ya estén: así yt-dlp se renueva (las redes
     // cambian seguido y una versión vieja deja de bajar de TikTok o Instagram).
-    if (!toolsReady || !toolsChecked || (store.video && !videoReady)) {
-      const status = await youtubePrepareTools(store.video);
+    // ffmpeg también para «Abrir en ventana»: TikTok da el audio en HE-AAC y
+    // ffmpeg lo pasa a WAV a su calidad completa.
+    const needFfmpeg = store.video || Boolean(options.inWindow);
+    if (!toolsReady || !toolsChecked || (needFfmpeg && !videoReady)) {
+      const status = await youtubePrepareTools(needFfmpeg);
       useYoutubeStore.setState({ toolsReady: true, toolsChecked: true, videoReady: Boolean(status.ffmpeg) || videoReady });
     }
     const browser = store.browser || null;

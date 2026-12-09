@@ -177,7 +177,7 @@ mod desktop {
     use tokio::sync::mpsc;
 
     use super::super::youtube::{
-        decode_to_wav24, emit, ffmpeg_tool, is_media_url, named_download, run_yt_dlp_once, staging_dir,
+        convert_to_wav24, emit, ffmpeg_tool, is_media_url, named_download, run_yt_dlp_once, staging_dir,
         YoutubeDownloadResult,
     };
     use super::{is_tiktok, netscape_cookies, parse_callback, PageMedia, TIKTOK_SCRIPT};
@@ -446,7 +446,9 @@ mod desktop {
             emit(app, "convert", -1.0, "");
             let target = file.with_extension("wav");
             let (source, destination) = (file.clone(), target.clone());
-            let result = tauri::async_runtime::spawn_blocking(move || decode_to_wav24(&source, &destination))
+            let ffmpeg = ffmpeg_tool(app).ok();
+            let result =
+                tauri::async_runtime::spawn_blocking(move || convert_to_wav24(ffmpeg.as_deref(), &source, &destination))
                 .await
                 .map_err(|e| e.to_string())?;
             if result.is_ok() {
