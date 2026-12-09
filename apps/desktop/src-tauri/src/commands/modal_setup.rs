@@ -31,8 +31,19 @@ use tauri::{AppHandle, Emitter, Manager};
 const PROGRESS_EVENT: &str = "modal-setup:progress";
 const SOURCE_ZIP: &str =
     "https://codeload.github.com/ByYiye29/separador_secuencias_xyiye/zip/refs/heads/main";
-/// Versión de los modelos: la misma que `MODELOS_VERSION` de `modal/instalar.sh`.
-const MODELS_VERSION: &str = "v2";
+/// Versión de los modelos si el separador descargado no la dice (`MODELOS_VERSION` de
+/// `modal/instalar.sh`, que se lee de ahí: un modelo nuevo no pide otra versión de la app).
+const DEFAULT_MODELS_VERSION: u32 = 3;
+
+/// `MODELOS_VERSION=3` de `modal/instalar.sh` -> "v3".
+pub(crate) fn models_version(instalar_sh: &str) -> String {
+    let number = instalar_sh
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("MODELOS_VERSION="))
+        .and_then(|value| value.trim().parse::<u32>().ok())
+        .unwrap_or(DEFAULT_MODELS_VERSION);
+    format!("v{number}")
+}
 const KEYS_FILE: &str = ".separador_modal_claves";
 const MODELS_MARKER: &str = ".separador_modal_modelos";
 
@@ -485,11 +496,12 @@ pub async fn modal_setup_run(app: AppHandle) -> Result<ModalSetupResult, String>
         upload_keys(&app, &uv, &repo, &keys)?;
 
         let marker = home()?.join(MODELS_MARKER);
+        let wanted = models_version(&fs::read_to_string(repo.join("modal").join("instalar.sh")).unwrap_or_default());
         let have = fs::read_to_string(&marker).ok().and_then(|t| t.lines().next().map(str::to_owned));
-        if have.as_deref() != Some(MODELS_VERSION) {
+        if have.as_deref() != Some(wanted.as_str()) {
             emit(&app, "models", -1.0, None);
             run_modal(&app, &uv, &repo, &["run", "modal_app.py::descargar"], "models")?;
-            let _ = fs::write(&marker, format!("{MODELS_VERSION}\n"));
+            let _ = fs::write(&marker, format!("{wanted}\n"));
         }
 
         emit(&app, "deploy", -1.0, None);
@@ -572,6 +584,12 @@ mod tests {
         assert_eq!(my_key(&keys).as_deref(), Some("cedro-gozo-luz-41"));
         let key = new_key();
         assert_eq!(key.split('-').count(), 4, "{key}");
+    }
+
+    #[test]
+    fn reads_the_models_version_from_instalar_sh() {
+        assert_eq!(models_version("set -e\nMODELOS_VERSION=3\necho"), "v3");
+        assert_eq!(models_version(""), "v3");
     }
 
     #[test]
