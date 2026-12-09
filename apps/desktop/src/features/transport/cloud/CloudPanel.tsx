@@ -96,6 +96,8 @@ function AccountRow({
               {t("transport.cloud.disconnect", { defaultValue: "Desconectar" })}
             </button>
           </>
+        ) : status.provider === "synology" ? (
+          <SynologyConnect />
         ) : !status.configured ? (
           <span className="lt-cloud-account-state">
             {t("transport.cloud.setUpBelow", { defaultValue: "Configúralo abajo ↓" })}
@@ -445,5 +447,71 @@ export function CloudPanel() {
         </div>
       </section>
     </div>
+  );
+}
+
+/** Synology (versión personal): la dirección del NAS, un usuario y su contraseña. */
+function SynologyConnect() {
+  const { t } = useTranslation();
+  const connectSynology = useCloudStore((state) => state.connectSynology);
+  const connecting = useCloudStore((state) => state.connecting);
+  const [open, setOpen] = useState(false);
+  const [url, setUrl] = useState("");
+  const [user, setUser] = useState("");
+  const [password, setPassword] = useState("");
+  if (!open) {
+    return (
+      <button type="button" className="lt-ghost-button" onClick={() => setOpen(true)}>
+        {t("transport.cloud.synology.connect", { defaultValue: "Conectar el NAS" })}
+      </button>
+    );
+  }
+  const busy = connecting === "synology";
+  return (
+    <form
+      className="lt-cloud-synology-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void connectSynology(url, user, password)
+          .then(() => setPassword(""))
+          .catch(() => undefined);
+      }}
+    >
+      <input
+        type="url"
+        required
+        placeholder="https://mi-nas.synology.me:5006/musica"
+        aria-label={t("transport.cloud.synology.url", { defaultValue: "Dirección del NAS" })}
+        value={url}
+        onChange={(event) => setUrl(event.target.value)}
+      />
+      <input
+        type="text"
+        required
+        autoComplete="username"
+        placeholder={t("transport.cloud.synology.user", { defaultValue: "Usuario" })}
+        value={user}
+        onChange={(event) => setUser(event.target.value)}
+      />
+      <input
+        type="password"
+        required
+        autoComplete="current-password"
+        placeholder={t("transport.cloud.synology.password", { defaultValue: "Contraseña" })}
+        value={password}
+        onChange={(event) => setPassword(event.target.value)}
+      />
+      <button type="submit" className="lt-ghost-button" disabled={busy}>
+        {busy
+          ? t("transport.cloud.synology.checking", { defaultValue: "Comprobando…" })
+          : t("transport.cloud.synology.save", { defaultValue: "Conectar" })}
+      </button>
+      <small className="lt-cloud-account-state">
+        {t("transport.cloud.synology.hint", {
+          defaultValue:
+            "WebDAV por HTTPS (en el NAS: paquete «WebDAV Server», puerto 5006). La dirección incluye la carpeta compartida.",
+        })}
+      </small>
+    </form>
   );
 }

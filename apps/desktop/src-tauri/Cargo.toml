@@ -131,6 +131,8 @@ audio-engine-v2 = []
 # engine crate's `no-link` feature, which swaps the FFI extern block for
 # stubs so `cargo test` compiles without the prebuilt shared library.
 no-link = ["lt-audio-engine-v2/no-link"]
+# Versión personal (xYiye): Synology en la nube. La que se comparte no la lleva.
+personal = []
 
 [dev-dependencies]
 hound = "3"

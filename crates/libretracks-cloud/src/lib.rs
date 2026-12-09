@@ -34,6 +34,7 @@ pub mod pkce;
 pub mod provider;
 pub mod redirect;
 pub mod token;
+pub mod webdav;
 #[cfg(test)]
 use libretracks_test_http as test_server;
 pub(crate) mod transfer;

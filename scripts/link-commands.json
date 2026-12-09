@@ -15,6 +15,7 @@
     "cloud_cancel_sign_in",
     "cloud_cancel_transfer",
     "cloud_connect",
+    "cloud_webdav_connect",
     "cloud_delete",
     "cloud_discard_staged",
     "cloud_disconnect",

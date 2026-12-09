@@ -3842,7 +3842,7 @@ export async function deleteTracks(
 // never a conflict to resolve.
 
 /** Stable provider key, as the backend sends and expects it. */
-export type CloudProviderId = "google-drive" | "onedrive" | "dropbox";
+export type CloudProviderId = "google-drive" | "onedrive" | "dropbox" | "synology";
 
 /** Which of the cloud folders a listing refers to. */
 export type CloudFolder = "songs" | "sessions" | "templates";
@@ -3938,6 +3938,14 @@ export async function getCloudStatus(): Promise<CloudStatus[]> {
  */
 export async function connectCloud(provider: CloudProviderId): Promise<void> {
   return invokeCommand<void>("cloud_connect", { provider });
+}
+
+/**
+ * Synology (o cualquier WebDAV), solo en la versión personal: dirección https del
+ * NAS (con su carpeta compartida), usuario y contraseña. Se prueban antes de guardar.
+ */
+export async function connectWebdav(url: string, user: string, password: string): Promise<void> {
+  return invokeCommand<void>("cloud_webdav_connect", { url, user, password });
 }
 
 /**

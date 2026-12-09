@@ -414,6 +414,7 @@ pub fn run() {
             commands::settings::set_voice_guide_config_realtime,
             commands::cloud::cloud_staging_dir,
             commands::cloud::cloud_discard_staged,
+            commands::cloud::cloud_webdav_connect,
             commands::cloud::cloud_status,
             commands::cloud::cloud_google_client_get,
             commands::cloud::cloud_google_client_set,

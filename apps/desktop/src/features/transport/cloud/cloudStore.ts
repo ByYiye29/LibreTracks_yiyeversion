@@ -4,6 +4,7 @@ import { recordProductEvent } from "../../telemetry/telemetry";
 import {
   cancelCloudTransfer,
   connectCloud,
+  connectWebdav,
   deleteCloudFile,
   disconnectCloud,
   getCloudQuota,
@@ -162,6 +163,8 @@ type CloudState = {
   setProvider: (provider: CloudProviderId) => void;
   refreshStatus: () => Promise<void>;
   connect: (provider: CloudProviderId) => Promise<void>;
+  /** Synology (versión personal): dirección, usuario y contraseña del NAS. */
+  connectSynology: (url: string, user: string, password: string) => Promise<void>;
   disconnect: (provider: CloudProviderId) => Promise<void>;
   refreshQuota: () => Promise<void>;
   refreshFiles: (folder: CloudFolder) => Promise<void>;
@@ -267,6 +270,21 @@ export const useCloudStore = create<CloudState>((set, get) => ({
       await get().refreshQuota();
     } catch (error) {
       set({ error: messageOf(error) });
+    } finally {
+      set({ connecting: null });
+    }
+  },
+
+  connectSynology: async (url, user, password) => {
+    set({ connecting: "synology", error: null });
+    try {
+      await connectWebdav(url, user, password);
+      get().setProvider("synology");
+      await get().refreshStatus();
+      await get().refreshQuota();
+    } catch (error) {
+      set({ error: messageOf(error) });
+      throw error;
     } finally {
       set({ connecting: null });
     }

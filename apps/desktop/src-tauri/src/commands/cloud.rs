@@ -187,7 +187,26 @@ fn token_manager(app: &AppHandle, provider: CloudProvider) -> Result<TokenManage
     TokenManager::new(provider.oauth(), token_store(app, provider)?).map_err(describe)
 }
 
+/// Synology (WebDAV): solo en la versión personal (feature `personal` al compilar;
+/// la que se comparte no la lleva). Dirección, usuario y contraseña del NAS en el
+/// llavero del sistema.
+pub(crate) const SYNOLOGY_KEY: &str = "synology";
+
+pub(crate) fn personal_build() -> bool {
+    cfg!(all(feature = "personal", not(any(target_os = "android", target_os = "ios"))))
+}
+
+/// La cuenta del NAS guardada (va en el campo del token largo del llavero, como JSON).
+fn synology_account(app: &AppHandle) -> Result<Option<libretracks_cloud::webdav::WebdavAccount>, String> {
+    let stored = token_store_for_key(app, SYNOLOGY_KEY)?.load().map_err(describe)?;
+    Ok(stored.and_then(|token| serde_json::from_str(&token.refresh_token).ok()))
+}
+
 fn storage(app: &AppHandle, provider: &str) -> Result<Box<dyn CloudStorage>, String> {
+    if provider == SYNOLOGY_KEY && personal_build() {
+        let account = synology_account(app)?.ok_or_else(|| describe(CloudError::NotConnected))?;
+        return Ok(Box::new(libretracks_cloud::webdav::WebdavClient::new(account).map_err(describe)?));
+    }
     let provider = provider_from(provider)?;
     let manager = token_manager(app, provider)?;
     provider.storage(Box::new(manager)).map_err(describe)
@@ -478,7 +497,7 @@ pub async fn cloud_cancel_sign_in() -> Result<(), String> {
 /// decide how to present them; it hides them today.
 #[tauri::command]
 pub async fn cloud_status(app: AppHandle) -> Result<Vec<CloudStatus>, String> {
-    Ok(CloudProvider::ALL
+    let mut list: Vec<CloudStatus> = CloudProvider::ALL
         .into_iter()
         .map(|provider| {
             let configured = provider.is_configured();
@@ -493,7 +512,46 @@ pub async fn cloud_status(app: AppHandle) -> Result<Vec<CloudStatus>, String> {
                 connected,
             }
         })
-        .collect())
+        .collect();
+    if personal_build() {
+        list.push(CloudStatus {
+            provider: SYNOLOGY_KEY.to_string(),
+            name: "Synology".to_string(),
+            configured: true,
+            connected: synology_account(&app).ok().flatten().is_some(),
+        });
+    }
+    Ok(list)
+}
+
+/// Conectar el NAS (Synology u otro WebDAV): se prueba la dirección, el usuario y
+/// la contraseña antes de guardarlos. Solo en la versión personal.
+#[tauri::command]
+pub async fn cloud_webdav_connect(
+    app: AppHandle,
+    url: String,
+    user: String,
+    password: String,
+) -> Result<(), String> {
+    if !personal_build() {
+        return Err("Synology no está disponible en esta versión".to_string());
+    }
+    let account = libretracks_cloud::webdav::WebdavAccount { url, user, password }
+        .normalized()
+        .map_err(describe)?;
+    let client = libretracks_cloud::webdav::WebdavClient::new(account.clone()).map_err(describe)?;
+    client.verify().await.map_err(|error| match error {
+        CloudError::NotConnected => "el NAS no aceptó el usuario o la contraseña".to_string(),
+        other => describe(other),
+    })?;
+    let json = serde_json::to_string(&account).map_err(|e| e.to_string())?;
+    token_store_for_key(&app, SYNOLOGY_KEY)?
+        .save(&libretracks_cloud::token::StoredToken {
+            refresh_token: json,
+            access_token: String::new(),
+            expires_at_unix: u64::MAX,
+        })
+        .map_err(describe)
 }
 
 /// Run the sign-in: open the system browser, catch the redirect, store the
@@ -659,6 +717,9 @@ pub async fn cloud_connect(app: AppHandle, provider: String) -> Result<(), Strin
 /// Forget one provider's account. The others stay connected.
 #[tauri::command]
 pub async fn cloud_disconnect(app: AppHandle, provider: String) -> Result<(), String> {
+    if provider == SYNOLOGY_KEY {
+        return token_store_for_key(&app, SYNOLOGY_KEY)?.clear().map_err(describe);
+    }
     let provider = provider_from(&provider)?;
     // Drive's folder ids belong to the account they came from. Keeping them
     // across a sign-out would have the next account writing into ids that are

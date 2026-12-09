@@ -45,7 +45,7 @@ export function ProviderMark({ provider }: { provider: CloudProviderId }) {
   }
   return (
     <span className="material-symbols-outlined lt-provider-glyph" aria-hidden="true">
-      {provider === "dropbox" ? "inventory_2" : "cloud"}
+      {provider === "dropbox" ? "inventory_2" : provider === "synology" ? "dns" : "cloud"}
     </span>
   );
 }

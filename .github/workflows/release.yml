@@ -18,6 +18,10 @@ on:
         description: "Build on the Intel macOS runner (x86_64 only, never published) instead of the universal macOS job"
         type: boolean
         default: false
+      personal:
+        description: "Versión personal (xYiye): con Synology en la nube. El DMG que se comparte no la lleva."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -49,6 +53,9 @@ env:
   # empty value, as on fork pull requests, falls back to them.
   LIBRETRACKS_ONEDRIVE_CLIENT_ID: ${{ secrets.ONEDRIVE_CLIENT_ID }}
   LIBRETRACKS_DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
+  # xYiye: la versión personal (lanzada a mano con «personal») se compila con la
+  # feature `personal` (Synology en la nube). Vacío en todo lo demás.
+  LT_FEATURES: ${{ inputs.personal && ' --features personal' || '' }}
 
 jobs:
   test:
@@ -804,7 +811,7 @@ jobs:
           LT_ENGINE_V2_LIB_DIR: ${{ env.LT_ENGINE_V2_LIB_DIR }}
         with:
           projectPath: 'apps/desktop'
-          args: ${{ matrix.os == 'macos-latest' && '--verbose --target universal-apple-darwin' || matrix.os == 'macos-15-intel' && '--verbose --target x86_64-apple-darwin' || matrix.platform == 'linux' && '--verbose --bundles deb,rpm,appimage' || '--verbose' }}
+          args: ${{ format('{0}{1}', matrix.os == 'macos-latest' && '--verbose --target universal-apple-darwin' || matrix.os == 'macos-15-intel' && '--verbose --target x86_64-apple-darwin' || matrix.platform == 'linux' && '--verbose --bundles deb,rpm,appimage' || '--verbose', env.LT_FEATURES) }}
 
       - name: Retry the DMG after a busy hdiutil (xYiye)
         if: github.ref == 'refs/heads/xYiye' && matrix.platform == 'macos' && steps.tauri-bundles.outcome == 'failure'
@@ -817,7 +824,7 @@ jobs:
           for attempt in 1 2 3; do
             hdiutil info >/dev/null 2>&1 || true
             sleep 20
-            if npm run tauri build -- --verbose --target x86_64-apple-darwin; then
+            if npm run tauri build -- --verbose --target x86_64-apple-darwin $LT_FEATURES; then
               exit 0
             fi
             echo "::warning::intento $attempt del DMG fallido; se reintenta"
@@ -1284,7 +1291,7 @@ jobs:
         if: matrix.publish || github.ref == 'refs/heads/xYiye'
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ startsWith(github.ref, 'refs/tags/v') && format('libretracks-{0}-assets', matrix.platform) || format('libretracks-{0}-test-{1}', matrix.platform, github.sha) }}
+          name: ${{ startsWith(github.ref, 'refs/tags/v') && format('libretracks-{0}-assets', matrix.platform) || format('libretracks-{0}-{1}-{2}', matrix.platform, inputs.personal && 'personal' || 'test', github.sha) }}
           path: target-desktop-native/**/bundle/**/*
           if-no-files-found: error
 
