@@ -3393,6 +3393,7 @@ const es = {
       opera: "Opera",
       vivaldi: "Vivaldi",
     },
+    blocked: "La red bloqueó la descarga (aun haciéndose pasar por un navegador). Prueba elegir otro navegador en «Usar la sesión de mi navegador» (Firefox suele ir mejor), o «Ninguno», y vuelve a intentar en unos minutos. Detalle: {{error}}",
     loginRequired: "Esa red pide iniciar sesión para bajar este contenido (Instagram lo hace casi siempre). Abre la red en tu navegador, inicia sesión, elige ese navegador en «Usar la sesión de mi navegador» y vuelve a intentar.",
     loginRequiredMobile: "Esa red pide iniciar sesión para bajar este contenido (Instagram lo hace casi siempre). Desde el teléfono no se puede usar tu sesión: descárgalo desde la computadora.",
     quality: "Calidad",

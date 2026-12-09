@@ -3363,6 +3363,7 @@ const en = {
       opera: "Opera",
       vivaldi: "Vivaldi",
     },
+    blocked: "The network blocked the download (even posing as a browser). Try another browser under «Use my browser's session» (Firefox usually works best), or «None», and try again in a few minutes. Details: {{error}}",
     loginRequired: "That network requires signing in to download this (Instagram almost always does). Open it in your browser, sign in, pick that browser under «Use my browser's session» and try again.",
     loginRequiredMobile: "That network requires signing in to download this (Instagram almost always does). Your session can't be used from the phone: download it from the computer.",
     quality: "Quality",

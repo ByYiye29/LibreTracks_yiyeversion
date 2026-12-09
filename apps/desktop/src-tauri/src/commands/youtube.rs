@@ -346,16 +346,80 @@ pub(crate) fn parse_progress(line: &str) -> Option<f64> {
 async fn run_yt_dlp(
     app: &AppHandle,
     url: &str,
-    mut format_args: Vec<String>,
+    format_args: Vec<String>,
     browser: Option<&str>,
 ) -> Result<(PathBuf, String), String> {
     if !is_media_url(url) {
         return Err("not a supported link".to_string());
     }
-    if let Some(browser) = cookies_browser(browser) {
-        format_args.push("--cookies-from-browser".into());
-        format_args.push(browser.into());
+    let browser = cookies_browser(browser);
+    let mut first_error: Option<String> = None;
+    for attempt in download_attempts(browser) {
+        let mut args = format_args.clone();
+        if let Some(browser) = attempt.browser {
+            args.push("--cookies-from-browser".into());
+            args.push(browser.into());
+        }
+        if attempt.impersonate {
+            args.push("--impersonate".into());
+            args.push("chrome".into());
+        }
+        match run_yt_dlp_once(app, url, args).await {
+            Ok(done) => return Ok(done),
+            Err(error) => {
+                let retry = is_retryable(&error);
+                // «Este yt-dlp no sabe hacerse pasar por Chrome»: no es el
+                // error que hay que enseñar.
+                let unhelpful = error.to_ascii_lowercase().contains("impersonat");
+                match &first_error {
+                    None if !unhelpful => first_error = Some(error.clone()),
+                    // Si algún intento dice que hace falta sesión, eso es lo útil.
+                    Some(previous) if error.starts_with("login required") && !previous.starts_with("login required") => {
+                        first_error = Some(error.clone())
+                    }
+                    _ => {}
+                }
+                if !retry {
+                    break;
+                }
+            }
+        }
     }
+    Err(first_error.unwrap_or_else(|| "yt-dlp failed".to_string()))
+}
+
+/// Un intento de descarga: con la sesión del navegador o sin ella, y haciéndose
+/// pasar por Chrome o no.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Attempt {
+    pub browser: Option<&'static str>,
+    pub impersonate: bool,
+}
+
+/// Primero normal; si la red lo bloquea (TikTok devuelve 403 a lo que no
+/// parece un navegador), otra vez haciéndose pasar por Chrome; y si se usó la
+/// sesión de un navegador, una última vez sin ella.
+pub(crate) fn download_attempts(browser: Option<&'static str>) -> Vec<Attempt> {
+    let mut attempts = vec![
+        Attempt { browser, impersonate: false },
+        Attempt { browser, impersonate: true },
+    ];
+    if browser.is_some() {
+        attempts.push(Attempt { browser: None, impersonate: true });
+    }
+    attempts
+}
+
+/// Vale la pena reintentar (bloqueo de la red, no un fallo de la app).
+pub(crate) fn is_retryable(error: &str) -> bool {
+    error.starts_with("yt-dlp failed") || error.starts_with("login required")
+}
+
+async fn run_yt_dlp_once(
+    app: &AppHandle,
+    url: &str,
+    format_args: Vec<String>,
+) -> Result<(PathBuf, String), String> {
     let tools = tools_dir(app)?;
     let yt = yt_dlp_path(&tools);
     let deno = deno_path(&tools);
@@ -814,7 +878,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    use super::{cookies_browser, decode_to_wav24, find_download, is_media_url, named_download, needs_login, parse_progress, platform_assets};
+    use super::{cookies_browser, decode_to_wav24, download_attempts, is_retryable, Attempt, find_download, is_media_url, named_download, needs_login, parse_progress, platform_assets};
     use std::fs;
 
     #[test]
@@ -834,6 +898,27 @@ mod tests {
         assert!(!is_media_url("http://127.0.0.1/a"));
         assert!(!is_media_url("http://printer.local/a"));
         assert!(!is_media_url("ftp://example.com/a"));
+    }
+
+    #[test]
+    fn a_blocked_download_retries_as_chrome_and_then_without_the_session() {
+        assert_eq!(
+            download_attempts(None),
+            vec![
+                Attempt { browser: None, impersonate: false },
+                Attempt { browser: None, impersonate: true },
+            ]
+        );
+        assert_eq!(
+            download_attempts(Some("chrome")),
+            vec![
+                Attempt { browser: Some("chrome"), impersonate: false },
+                Attempt { browser: Some("chrome"), impersonate: true },
+                Attempt { browser: None, impersonate: true },
+            ]
+        );
+        assert!(is_retryable("yt-dlp failed: ERROR: [TikTok] 1: Unable to download webpage: HTTP Error 403: Forbidden"));
+        assert!(!is_retryable("tools not ready"));
     }
 
     #[test]

@@ -140,6 +140,19 @@ describe("descargar audio de YouTube", () => {
     expect(api.youtubeDownloadAudio).toHaveBeenCalledWith("https://www.instagram.com/reel/Cabc123/", true, "firefox");
   });
 
+  it("si la red bloquea la descarga (403), lo explica", async () => {
+    api.youtubeDownloadAudio.mockRejectedValueOnce(
+      new Error("yt-dlp failed: ERROR: [TikTok] 1: Unable to download webpage: HTTP Error 403: Forbidden"),
+    );
+    render(<YoutubeModal library={{ mergeLibraryAssets: vi.fn(), refreshLibraryState: vi.fn() }} />);
+    act(() => openYoutubeDownload());
+    fireEvent.change(screen.getByPlaceholderText("https://… (YouTube, TikTok, Instagram…)"), {
+      target: { value: "https://www.tiktok.com/@x/video/1" },
+    });
+    fireEvent.click(screen.getByText("youtube.download"));
+    await screen.findByText("youtube.blocked");
+  });
+
   it("se puede minimizar: la descarga sigue y queda lista sin la ventana", async () => {
     let finish: () => void = () => undefined;
     api.youtubeDownloadAudio.mockImplementationOnce(

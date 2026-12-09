@@ -534,6 +534,8 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
                     ? t("youtube.onlyYoutube")
                   : phase.message.startsWith("login required")
                     ? t(isMobileApp ? "youtube.loginRequiredMobile" : "youtube.loginRequired")
+                    : /HTTP Error 403|Forbidden/i.test(phase.message)
+                      ? t("youtube.blocked", { error: phase.message })
                     : t("youtube.error", { error: phase.message })}
             </p>
           ) : null}
