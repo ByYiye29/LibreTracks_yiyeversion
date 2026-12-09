@@ -214,10 +214,18 @@ export function shouldNotify({
 }
 
 /**
- * The update check now runs on every app launch (a session only starts once),
- * so the popup reappears each time you open the app unless you skipped the
- * version. Kept as a function so callers and tests have a single seam.
+ * Esta versión no busca actualizaciones: las publica otro repositorio (el
+ * LibreTracks original) y no se pueden instalar encima de esta. Apaga el aviso
+ * al abrir la app y el botón de Ajustes › Sistema.
+ */
+export const UPDATE_CHECKS_ENABLED = false;
+
+/**
+ * When enabled, the update check runs on every app launch (a session only
+ * starts once), so the popup reappears each time you open the app unless you
+ * skipped the version. Kept as a function so callers and tests have a single
+ * seam.
  */
 export function shouldRunAutoCheck(): boolean {
-  return true;
+  return UPDATE_CHECKS_ENABLED;
 }

@@ -2,7 +2,11 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { isMobileApp } from "@libretracks/shared/desktopApi";
-import { isNewerVersion, normalizeVersion } from "../../../shared/updateCheck";
+import {
+  isNewerVersion,
+  normalizeVersion,
+  UPDATE_CHECKS_ENABLED,
+} from "../../../shared/updateCheck";
 import {
   openUpdateModal,
   runUpdateCheck,
@@ -14,7 +18,7 @@ import { formatUserFacingError } from "../errors/formatTransportError";
 export function UpdateCheckField() {
   const { t } = useTranslation();
   const { release, error, isChecking, hasCheckedOnce } = useUpdateCheckStore();
-  if (isMobileApp) return null;
+  if (isMobileApp || !UPDATE_CHECKS_ENABLED) return null;
 
   const current = normalizeVersion(
     typeof window !== "undefined"
