@@ -505,7 +505,7 @@ pub async fn modal_setup_run(app: AppHandle) -> Result<ModalSetupResult, String>
 }
 
 /// Detiene la instalación (el paso en marcha se corta).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn modal_setup_cancel() {
     CANCEL.store(true, Ordering::Release);
     if let Some(child) = CHILD.lock().unwrap().as_mut() {
