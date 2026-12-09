@@ -4177,7 +4177,7 @@ export async function discardStagedPackage(path: string): Promise<void> {
 /** `ready`: lo del audio (yt-dlp y Deno); `ffmpeg`: además, lo del video. */
 export type YoutubeToolsStatus = { ready: boolean; ytDlp: boolean; deno: boolean; ffmpeg?: boolean };
 export type YoutubeProgress = {
-  stage: "tools" | "download" | "convert" | "receive";
+  stage: "tools" | "download" | "convert" | "receive" | "verify";
   percent: number;
   detail: string;
 };
@@ -4215,6 +4215,19 @@ export async function youtubeDownloadVideo(
   browser?: string | null,
 ): Promise<YoutubeDownloadResult> {
   return invokeCommand<YoutubeDownloadResult>("youtube_download_video", { url, maxHeight, browser: browser || null });
+}
+
+/**
+ * Abre el enlace en una ventana de la app para que la persona pase ella misma
+ * la verificación de la red (TikTok…) y descarga con esa sesión. Solo escritorio.
+ */
+export async function youtubeDownloadVerified(
+  url: string,
+  video: boolean,
+  wav: boolean,
+  maxHeight = 1080,
+): Promise<YoutubeDownloadResult> {
+  return invokeCommand<YoutubeDownloadResult>("youtube_download_verified", { url, video, wav, maxHeight });
 }
 
 /**

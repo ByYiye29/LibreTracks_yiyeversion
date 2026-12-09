@@ -58,7 +58,7 @@ pub struct YoutubeDownloadResult {
     pub converted: bool,
 }
 
-fn emit(app: &AppHandle, stage: &str, percent: f64, detail: impl Into<String>) {
+pub(crate) fn emit(app: &AppHandle, stage: &str, percent: f64, detail: impl Into<String>) {
     let _ = app.emit(
         PROGRESS_EVENT,
         YoutubeProgress {
@@ -79,7 +79,7 @@ fn tools_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-fn staging_dir(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn staging_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app
         .path()
         .app_cache_dir()
@@ -415,7 +415,7 @@ pub(crate) fn is_retryable(error: &str) -> bool {
     error.starts_with("yt-dlp failed") || error.starts_with("login required")
 }
 
-async fn run_yt_dlp_once(
+pub(crate) async fn run_yt_dlp_once(
     app: &AppHandle,
     url: &str,
     format_args: Vec<String>,

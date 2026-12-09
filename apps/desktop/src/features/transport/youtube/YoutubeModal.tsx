@@ -11,6 +11,7 @@ import {
   youtubeDownloadFromSeparator,
   listenToYoutubeProgress,
   youtubeDownloadAudio,
+  youtubeDownloadVerified,
   youtubeDownloadVideo,
   youtubePrepareTools,
   youtubeReadFile,
@@ -196,6 +197,25 @@ export function looksLikeMediaUrl(raw: string): boolean {
   }
 }
 
+/** Un enlace de TikTok (también los cortos de la app, vm./vt.). */
+export function looksLikeTiktokUrl(raw: string): boolean {
+  try {
+    const host = new URL(raw.trim()).hostname.toLowerCase();
+    return host === "tiktok.com" || host.endsWith(".tiktok.com");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * La red bloqueó la descarga o pide sesión: en la computadora se puede abrir
+ * en una ventana para que la persona pase la verificación ella misma.
+ */
+export function canVerifyInWindow(message: string): boolean {
+  if (isMobileApp) return false;
+  return message.startsWith("login required") || /HTTP Error 403|Forbidden/i.test(message);
+}
+
 let progressListening = false;
 async function listenProgressOnce() {
   if (progressListening) return;
@@ -223,8 +243,12 @@ async function promptSave(result: YoutubeDownloadResult) {
   if (savedTo && phase.kind === "done") useYoutubeStore.getState().setPhase({ ...phase, savedTo });
 }
 
-/** La descarga entera, fuera de React: sigue aunque se minimice la ventana. */
-export async function startYoutubeDownload(): Promise<void> {
+/**
+ * La descarga entera, fuera de React: sigue aunque se minimice la ventana.
+ * `inWindow`: abrir la página en una ventana para pasar uno mismo la
+ * verificación de la red (TikTok…) y bajar con esa sesión.
+ */
+export async function startYoutubeDownload(options: { inWindow?: boolean } = {}): Promise<void> {
   const store = useYoutubeStore.getState();
   if (!looksLikeMediaUrl(store.url) || store.phase.kind === "working") return;
   store.setPhase({ kind: "working", progress: null });
@@ -243,9 +267,12 @@ export async function startYoutubeDownload(): Promise<void> {
       useYoutubeStore.setState({ toolsReady: true, toolsChecked: true, videoReady: Boolean(status.ffmpeg) || videoReady });
     }
     const browser = store.browser || null;
-    const result = store.video
-      ? await youtubeDownloadVideo(store.url.trim(), store.height, browser)
-      : await youtubeDownloadAudio(store.url.trim(), store.wav, browser);
+    const result =
+      options.inWindow && !isMobileApp
+        ? await youtubeDownloadVerified(store.url.trim(), store.video, store.wav, store.height)
+        : store.video
+          ? await youtubeDownloadVideo(store.url.trim(), store.height, browser)
+          : await youtubeDownloadAudio(store.url.trim(), store.wav, browser);
     const open = useYoutubeStore.getState().open;
     useYoutubeStore.getState().setPhase({ kind: "done", result, added: false, savedTo: null, asked: open });
     // Al terminar, si la ventana está a la vista, preguntar dónde guardarla
@@ -369,6 +396,8 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
         : t("youtube.downloadingTools", { name: progress.detail })
       : progress.stage === "receive"
         ? t("youtube.receiving")
+      : progress.stage === "verify"
+        ? t("youtube.verifying")
       : progress.stage === "convert"
         ? t("youtube.converting")
         : progress.detail
@@ -532,12 +561,17 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
                   ? t("youtube.noYoutube")
                   : phase.message === "onlyYoutube"
                     ? t("youtube.onlyYoutube")
+                  : phase.message === "verification cancelled"
+                    ? t("youtube.verifyCancelled")
                   : phase.message.startsWith("login required")
                     ? t(isMobileApp ? "youtube.loginRequiredMobile" : "youtube.loginRequired")
                     : /HTTP Error 403|Forbidden/i.test(phase.message)
                       ? t("youtube.blocked", { error: phase.message })
                     : t("youtube.error", { error: phase.message })}
             </p>
+          ) : null}
+          {phase.kind === "error" && canVerifyInWindow(phase.message) ? (
+            <p className="lt-render-hint">{t("youtube.verifyHint")}</p>
           ) : null}
 
           <p className="lt-render-hint lt-youtube-legal">{t("youtube.legal")}</p>
@@ -572,6 +606,19 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
               <button type="button" className="lt-secondary-button" onClick={close}>
                 {t(working ? "youtube.minimize" : "youtube.close")}
               </button>
+              {!isMobileApp &&
+              valid &&
+              !working &&
+              (looksLikeTiktokUrl(url) || (phase.kind === "error" && canVerifyInWindow(phase.message))) ? (
+                <button
+                  type="button"
+                  className="lt-secondary-button"
+                  title={t("youtube.verifyTitle")}
+                  onClick={() => void startYoutubeDownload({ inWindow: true })}
+                >
+                  {t("youtube.verifyButton")}
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="is-primary"

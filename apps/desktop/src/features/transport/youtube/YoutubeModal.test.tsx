@@ -23,6 +23,12 @@ const api = vi.hoisted(() => ({
     converted: false,
   })),
   importVideoFiles: vi.fn(async () => ({ assets: [] })),
+  youtubeDownloadVerified: vi.fn(async () => ({
+    path: "/cache/youtube/Alabanza [7300].wav",
+    fileName: "Alabanza [7300].wav",
+    title: "Alabanza",
+    converted: true,
+  })),
 }));
 vi.mock("../desktopApi", () => api);
 const dialog = vi.hoisted(() => ({ open: vi.fn(async (_options?: unknown): Promise<string | null> => null) }));
@@ -151,6 +157,31 @@ describe("descargar audio de YouTube", () => {
     });
     fireEvent.click(screen.getByText("youtube.download"));
     await screen.findByText("youtube.blocked");
+    expect(screen.getByText("youtube.verifyHint")).toBeTruthy();
+  });
+
+  it("TikTok: «Abrir en ventana y verificar» descarga con la sesión de esa ventana", async () => {
+    render(<YoutubeModal library={{ mergeLibraryAssets: vi.fn(), refreshLibraryState: vi.fn() }} />);
+    act(() => openYoutubeDownload());
+    expect(screen.queryByText("youtube.verifyButton")).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText("https://… (YouTube, TikTok, Instagram…)"), {
+      target: { value: "https://www.tiktok.com/@iglesia/video/7300" },
+    });
+    fireEvent.click(screen.getByText("youtube.verifyButton"));
+    await screen.findByText("youtube.separate");
+    expect(api.youtubeDownloadVerified).toHaveBeenCalledWith("https://www.tiktok.com/@iglesia/video/7300", false, true, 1080);
+    expect(api.youtubeDownloadAudio).not.toHaveBeenCalled();
+  });
+
+  it("si se cierra la ventana sin verificar, lo dice", async () => {
+    api.youtubeDownloadVerified.mockRejectedValueOnce(new Error("verification cancelled"));
+    render(<YoutubeModal library={{ mergeLibraryAssets: vi.fn(), refreshLibraryState: vi.fn() }} />);
+    act(() => openYoutubeDownload());
+    fireEvent.change(screen.getByPlaceholderText("https://… (YouTube, TikTok, Instagram…)"), {
+      target: { value: "https://vm.tiktok.com/ZMabc/" },
+    });
+    fireEvent.click(screen.getByText("youtube.verifyButton"));
+    await screen.findByText("youtube.verifyCancelled");
   });
 
   it("se puede minimizar: la descarga sigue y queda lista sin la ventana", async () => {

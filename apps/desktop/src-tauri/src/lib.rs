@@ -435,6 +435,7 @@ pub fn run() {
             commands::youtube::youtube_prepare_tools,
             commands::youtube::youtube_download_audio,
             commands::youtube::youtube_download_video,
+            commands::verify_window::youtube_download_verified,
             commands::youtube::youtube_download_from_separator,
             commands::media_merge::media_merge_video_audio,
             commands::youtube::youtube_read_file,
