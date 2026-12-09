@@ -16705,3 +16705,54 @@ html.lt-mobile .lt-setlist-mixer.is-short > .lt-setlist-mixer-header > .lt-setli
   text-align: center;
   user-select: all;
 }
+
+/* «Mi separador en Modal»: pasos, lo que dice Modal y el enlace para el celular. */
+.lt-modal-setup-notes {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.lt-modal-setup-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.lt-modal-setup-steps li.is-pending {
+  opacity: 0.55;
+}
+
+.lt-modal-setup-steps li.is-error {
+  color: rgb(var(--lt-c-ff8f8f, 255 143 143));
+}
+
+.lt-modal-setup-log {
+  max-height: 9.5rem;
+  overflow: auto;
+  margin: 0;
+  padding: 0.5rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid var(--lt-border, rgb(var(--lt-c-ffffff, 255 255 255) / 0.12));
+  font-size: 0.75rem;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  word-break: break-word;
+  opacity: 0.85;
+}
+
+.lt-modal-setup-link {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+}
+
+.lt-separator-file-question {
+  display: grid;
+  gap: 0.35rem;
+  margin-bottom: 0.75rem;
+}

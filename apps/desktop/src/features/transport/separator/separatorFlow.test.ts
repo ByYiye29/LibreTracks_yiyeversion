@@ -13,7 +13,9 @@ import {
   stageSecondsLeft,
   titleFromFileName,
   withKaggleAddress,
+  separatorShareLink,
   withModalKey,
+  withModalUrl,
   withServer,
   writeSeparatorPrefs,
 } from "./separatorFlow";
@@ -53,6 +55,7 @@ describe("separator prefs", () => {
       url: "https://x.trycloudflare.com",
       token: "t",
       modalToken: "cedro-gozo-luz-41",
+      modalUrl: "",
       kaggleUrl: "https://x.trycloudflare.com",
       kaggleToken: "t",
       mode: "fast",
@@ -89,6 +92,19 @@ describe("separator prefs", () => {
       kaggleUrl: "https://y.trycloudflare.com",
       kaggleToken: "z",
     });
+  });
+});
+
+describe("separador de Modal propio", () => {
+  it("pegar el enlace del instalador pone su dirección y su clave", () => {
+    const own = withModalKey(DEFAULT_SEPARATOR_PREFS, "https://ana--separador-web.us-east.modal.run/?token=arpa-sol-vid-07");
+    expect(own).toMatchObject({ url: "https://ana--separador-web.us-east.modal.run", token: "arpa-sol-vid-07" });
+    // Una clave suelta no cambia la dirección; el de la app sigue disponible.
+    expect(withModalKey(own, "otra-clave")).toMatchObject({ url: "https://ana--separador-web.us-east.modal.run", token: "otra-clave" });
+    expect(withModalUrl(own, "")).toMatchObject({ url: DEFAULT_SEPARATOR_URL });
+    expect(separatorShareLink("https://ana--separador-web.us-east.modal.run", "a b")).toBe(
+      "https://ana--separador-web.us-east.modal.run/?token=a%20b",
+    );
   });
 });
 

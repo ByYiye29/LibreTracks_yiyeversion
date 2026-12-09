@@ -20,6 +20,7 @@ pub mod render;
 pub mod render_automation;
 pub mod separator;
 pub mod media_merge;
+pub mod modal_setup;
 pub mod youtube;
 pub mod settings;
 pub mod song_analysis;

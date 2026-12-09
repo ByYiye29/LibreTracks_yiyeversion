@@ -1080,6 +1080,44 @@ export async function createSongFromTemplateFile(): Promise<TransportSnapshot | 
   return runProjectLoadCommand("start_create_song_from_template_file");
 }
 
+/** «Instalar mi separador en Modal»: en qué va (ver commands/modal_setup.rs). */
+export type ModalSetupProgress = {
+  stage: "tools" | "source" | "login" | "keys" | "models" | "deploy" | "done";
+  percent: number;
+  line: string | null;
+  /** Dirección para iniciar sesión en Modal si el navegador no se abrió solo. */
+  loginUrl: string | null;
+};
+
+export type ModalSetupResult = { url: string; key: string };
+export type ModalKey = { name: string; key: string };
+
+/** Instala o actualiza el separador en la cuenta de Modal de este equipo (Mac/Windows). */
+export async function modalSetupRun(): Promise<ModalSetupResult> {
+  return invokeCommand<ModalSetupResult>("modal_setup_run");
+}
+
+export async function modalSetupCancel(): Promise<void> {
+  return invokeCommand<void>("modal_setup_cancel");
+}
+
+/** Las claves del separador (una por persona). */
+export async function modalSetupKeys(): Promise<ModalKey[]> {
+  return invokeCommand<ModalKey[]>("modal_setup_keys");
+}
+
+/** Crea (o quita) la clave de una persona y la sube a Modal. */
+export async function modalSetupKey(name: string, remove = false): Promise<ModalKey[]> {
+  return invokeCommand<ModalKey[]>("modal_setup_key", { name, remove });
+}
+
+export async function listenToModalSetupProgress(
+  handler: (event: ModalSetupProgress) => void,
+): Promise<() => void> {
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<ModalSetupProgress>("modal-setup:progress", (event) => handler(event.payload));
+}
+
 /**
  * Guarda la sesión. `manual`: lo pidió el usuario (Guardar, «Guardar» al cerrar):
  * queda como el punto al que vuelve «No guardar» al cerrar. El autoguardado no lo pasa.

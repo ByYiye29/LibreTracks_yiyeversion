@@ -8,6 +8,8 @@ import {
   type SeparatorInfo,
 } from "./separatorClient";
 import { SeparatorChoice } from "./SeparatorChoice";
+import { ModalSetupDialog } from "./ModalSetupDialog";
+import { isMobileApp } from "../desktopApi";
 import {
   SEPARATOR_MODES,
   SEPARATOR_PRESETS,
@@ -21,6 +23,8 @@ import {
   suggestedChecks,
   titleFromFileName,
   withKaggleAddress,
+  withModalKey,
+  withModalUrl,
   withServer,
   writeSeparatorPrefs,
   type SeparatorChoicePref,
@@ -108,6 +112,7 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
   const [connection, setConnection] = useState<Connection>({ state: "idle" });
   const [analysis, setAnalysis] = useState<Analysis>({ state: "idle" });
   // «Separar» con FLAC o mono en «preguntar»: dos preguntas (independientes) antes de empezar.
+  const [setupOpen, setSetupOpen] = useState(false);
   const [askFiles, setAskFiles] = useState<(SeparatorFileChoice & { remember: boolean }) | null>(null);
   const analysisAbort = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -402,6 +407,7 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
               </div>
 
               {prefs.server === "modal" ? (
+                <>
                 <label className="lt-settings-field">
                   <span className="lt-settings-field-label">{t("transport.separator.token")}</span>
                   <input
@@ -409,13 +415,46 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
                     value={prefs.modalToken}
                     spellCheck={false}
                     placeholder={t("transport.separator.tokenPlaceholder")}
-                    onChange={(event) => update({ modalToken: event.target.value.trim() })}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      // Un enlace completo (el de un separador propio) pone dirección y clave.
+                      if (/^https?:\/\//i.test(value.trim())) {
+                        save(withModalKey(prefs, value));
+                        setConnection({ state: "idle" });
+                      } else {
+                        update({ modalToken: value.trim() });
+                      }
+                    }}
                     onBlur={() => void testConnection()}
                     onKeyDown={(event) => {
                       if (event.key === "Enter") void testConnection();
                     }}
                   />
                 </label>
+              {prefs.server === "modal" && prefs.modalUrl ? (
+                <p className="lt-render-hint">
+                  {t("transport.separator.setup.ownInUse", { host: prefs.modalUrl.replace(/^https:\/\//, "") })}{" "}
+                  <button
+                    type="button"
+                    className="lt-secondary-button"
+                    onClick={() => {
+                      save(withModalUrl(prefs, ""));
+                      setConnection({ state: "idle" });
+                    }}
+                  >
+                    {t("transport.separator.setup.useAppOne")}
+                  </button>
+                </p>
+              ) : null}
+              {prefs.server === "modal" && !isMobileApp ? (
+                <div className="lt-render-track-tools">
+                  <button type="button" className="lt-secondary-button" onClick={() => setSetupOpen(true)}>
+                    {t("transport.separator.setup.button")}
+                  </button>
+                  <span className="lt-render-hint">{t("transport.separator.setup.buttonHint")}</span>
+                </div>
+              ) : null}
+                </>
               ) : (
                 <>
                   <div className="lt-render-track-tools">
@@ -607,6 +646,17 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
               </fieldset>
             ) : null}
           </div>
+        ) : null}
+
+        {setupOpen ? (
+          <ModalSetupDialog
+            onClose={() => setSetupOpen(false)}
+            onInstalled={(result) => {
+              const next = withModalKey(withServer(prefs, "modal"), `${result.url}/?token=${encodeURIComponent(result.key)}`);
+              save(withModalUrl(next, result.url));
+              setConnection({ state: "idle" });
+            }}
+          />
         ) : null}
 
         <p className="lt-render-hint lt-separator-background-hint">{t("transport.separator.backgroundHint")}</p>

@@ -27,8 +27,11 @@ export type SeparatorPrefs = {
   url: string;
   token: string;
   server: SeparatorServer;
-  /** Clave del separador de Modal (la dirección va fija en la app). */
+  /** Clave del separador de Modal. */
   modalToken: string;
+  /** Un separador de Modal propio (el de un amigo, instalado en su cuenta): su dirección.
+   * "" = el que viene en la app. */
+  modalUrl: string;
   /** Enlace del cuaderno de Kaggle y su clave (vienen juntos al pegar el enlace). */
   kaggleUrl: string;
   kaggleToken: string;
@@ -53,12 +56,13 @@ export type SeparatorFileChoice = { flac: boolean; mono: boolean };
 export function resolveSeparatorPrefs(prefs: Omit<SeparatorPrefs, "url" | "token">): SeparatorPrefs {
   return prefs.server === "kaggle"
     ? { ...prefs, url: prefs.kaggleUrl, token: prefs.kaggleToken }
-    : { ...prefs, url: DEFAULT_SEPARATOR_URL, token: prefs.modalToken };
+    : { ...prefs, url: prefs.modalUrl || DEFAULT_SEPARATOR_URL, token: prefs.modalToken };
 }
 
 export const DEFAULT_SEPARATOR_PREFS: SeparatorPrefs = resolveSeparatorPrefs({
   server: "modal",
   modalToken: "",
+  modalUrl: "",
   kaggleUrl: "",
   kaggleToken: "",
   mode: "max",
@@ -80,6 +84,7 @@ export function readSeparatorPrefs(storage: Pick<Storage, "getItem"> | null = sa
     if (!raw) return { ...DEFAULT_SEPARATOR_PREFS };
     const parsed = JSON.parse(raw) as Partial<SeparatorPrefs>;
     let modalToken = str(parsed.modalToken);
+    const modalUrl = isOwnModalUrl(str(parsed.modalUrl)) ? str(parsed.modalUrl) : "";
     let kaggleUrl = str(parsed.kaggleUrl);
     let kaggleToken = str(parsed.kaggleToken);
     let server: SeparatorServer = parsed.server === "kaggle" ? "kaggle" : "modal";
@@ -100,6 +105,7 @@ export function readSeparatorPrefs(storage: Pick<Storage, "getItem"> | null = sa
       // Modal por defecto (los enlaces de Kaggle caducan en cada sesión).
       server,
       modalToken,
+      modalUrl,
       kaggleUrl,
       kaggleToken,
       mode: SEPARATOR_MODES.includes(parsed.mode as SeparatorMode) ? (parsed.mode as SeparatorMode) : "max",
@@ -134,8 +140,35 @@ export function withServer(prefs: SeparatorPrefs, server: SeparatorServer): Sepa
   return resolveSeparatorPrefs({ ...prefs, server });
 }
 
+/** La clave de Modal. Si lo que se pega es un enlace completo de un separador de Modal
+ * (`https://<cuenta>--separador-web….modal.run/?token=<clave>`, el que da el instalador),
+ * se usan su dirección y su clave: así se conecta el separador propio de cada uno. */
 export function withModalKey(prefs: SeparatorPrefs, key: string): SeparatorPrefs {
-  return resolveSeparatorPrefs({ ...prefs, modalToken: key.trim() });
+  const value = key.trim();
+  if (/^https?:\/\//i.test(value) && /\.modal\.run(?:[:/?]|$)/i.test(value)) {
+    const parsed = parseSeparatorAddress(value);
+    return resolveSeparatorPrefs({
+      ...prefs,
+      modalUrl: parsed.url === DEFAULT_SEPARATOR_URL || !isOwnModalUrl(parsed.url) ? "" : parsed.url,
+      modalToken: parsed.token ?? prefs.modalToken,
+    });
+  }
+  return resolveSeparatorPrefs({ ...prefs, modalToken: value });
+}
+
+/** Volver al separador de Modal que viene en la app (o usar uno propio). */
+export function withModalUrl(prefs: SeparatorPrefs, url: string): SeparatorPrefs {
+  const clean = url.trim().replace(/\/+$/, "");
+  return resolveSeparatorPrefs({ ...prefs, modalUrl: isOwnModalUrl(clean) && clean !== DEFAULT_SEPARATOR_URL ? clean : "" });
+}
+
+function isOwnModalUrl(url: string): boolean {
+  return /^https:\/\/[a-z0-9-]+--separador-web[a-z0-9.-]*\.modal\.run$/i.test(url);
+}
+
+/** El enlace para conectar otro dispositivo (el celular) al mismo separador. */
+export function separatorShareLink(url: string, token: string): string {
+  return token ? `${url.replace(/\/+$/, "")}/?token=${encodeURIComponent(token)}` : url;
 }
 
 /** El enlace de Kaggle pegado (con su `?token=`), guardado aparte del de Modal. */
