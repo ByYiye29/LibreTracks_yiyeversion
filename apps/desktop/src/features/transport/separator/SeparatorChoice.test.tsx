@@ -98,8 +98,14 @@ describe("elegir pistas antes de separar", () => {
     );
 
     fireEvent.click(screen.getByText(/transport\.separator\.startSelected/));
+    // Antes de separar, dos preguntas por separado: FLAC sí (marcado), y aquí también mono.
+    await waitFor(() => expect(screen.getByText("transport.separator.files.flacQuestion")).toBeTruthy());
+    expect(start).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("transport.separator.files.monoYes"));
+    fireEvent.click(screen.getByText("transport.separator.start"));
     await waitFor(() => expect(start).toHaveBeenCalled());
-    const [, fileName, title, , chosen] = start.mock.calls[0] as unknown as [Blob, string, string, unknown, { analysisId: string; selection: unknown }];
+    const [, fileName, title, , chosen, files] = start.mock.calls[0] as unknown as [Blob, string, string, unknown, { analysisId: string; selection: unknown }, unknown];
+    expect(files).toEqual({ flac: true, mono: true });
     expect(fileName).toBe("Justicia.mp3");
     expect(title).toBe("Justicia");
     expect(chosen).toEqual({

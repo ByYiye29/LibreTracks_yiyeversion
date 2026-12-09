@@ -23,6 +23,8 @@ import {
   withKaggleAddress,
   withServer,
   writeSeparatorPrefs,
+  type SeparatorChoicePref,
+  type SeparatorFileChoice,
   type SeparatorPrefs,
 } from "./separatorFlow";
 import { resumeSeparations, useSeparatorJobs } from "./separatorJobs";
@@ -105,6 +107,8 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
   const [phase] = useState<Phase>({ kind: "setup", notice: null });
   const [connection, setConnection] = useState<Connection>({ state: "idle" });
   const [analysis, setAnalysis] = useState<Analysis>({ state: "idle" });
+  // «Separar» con FLAC o mono en «preguntar»: dos preguntas (independientes) antes de empezar.
+  const [askFiles, setAskFiles] = useState<(SeparatorFileChoice & { remember: boolean }) | null>(null);
   const analysisAbort = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
@@ -260,17 +264,51 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
   async function start() {
     if (!file) return;
     if (connection.state !== "ok" && !(await testConnection())) return;
+    if (prefs.choose && (analysis.state !== "done" || !selection || chosenCount === 0)) return;
+    if (prefs.flac === "ask" || prefs.mono === "ask") {
+      // Lo de la vez anterior ya marcado, para responder con un clic.
+      setAskFiles({ flac: lastFileChoice().flac, mono: lastFileChoice().mono, remember: false });
+      return;
+    }
+    launch({ flac: prefs.flac === "yes", mono: prefs.mono === "yes" });
+  }
+
+  function launch(files: SeparatorFileChoice) {
+    if (!file) return;
     const songTitle = title.trim() || titleFromFileName(file.name);
     if (prefs.choose) {
       if (analysis.state !== "done" || !selection || chosenCount === 0) return;
-      useSeparatorJobs.getState().start(file.blob, file.name, songTitle, prefs, {
-        analysisId: analysis.data.id,
-        selection,
-      });
+      useSeparatorJobs.getState().start(
+        file.blob,
+        file.name,
+        songTitle,
+        prefs,
+        { analysisId: analysis.data.id, selection },
+        files,
+      );
     } else {
-      useSeparatorJobs.getState().start(file.blob, file.name, songTitle, prefs);
+      useSeparatorJobs.getState().start(file.blob, file.name, songTitle, prefs, undefined, files);
     }
     onClose();
+  }
+
+  function confirmFiles() {
+    if (!askFiles) return;
+    const files = { flac: prefs.flac === "ask" ? askFiles.flac : prefs.flac === "yes",
+      mono: prefs.mono === "ask" ? askFiles.mono : prefs.mono === "yes" };
+    rememberFileChoice(files);
+    if (askFiles.remember) {
+      // Se guarda ya (la ventana se cierra enseguida al empezar).
+      save(
+        resolveSeparatorPrefs({
+          ...prefs,
+          ...(prefs.flac === "ask" ? { flac: files.flac ? "yes" : "no" } : {}),
+          ...(prefs.mono === "ask" ? { mono: files.mono ? "yes" : "no" } : {}),
+        }),
+      );
+    }
+    setAskFiles(null);
+    launch(files);
   }
 
 
@@ -291,7 +329,45 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
           </div>
         </header>
 
-        {phase.kind === "setup" ? (
+        {phase.kind === "setup" && askFiles ? (
+          <div className="lt-settings-modal-body lt-render-modal-body">
+            <fieldset className="lt-render-section" aria-label={t("transport.separator.files.title")}>
+              <legend className="lt-settings-field-label">{t("transport.separator.files.title")}</legend>
+              {prefs.flac === "ask" ? (
+                <FileQuestion
+                  name="lt-separator-flac"
+                  question={t("transport.separator.files.flacQuestion")}
+                  hint={t("transport.separator.files.flacHint")}
+                  yes={t("transport.separator.files.flacYes")}
+                  no={t("transport.separator.files.flacNo")}
+                  value={askFiles.flac}
+                  onChange={(flac) => setAskFiles({ ...askFiles, flac })}
+                />
+              ) : null}
+              {prefs.mono === "ask" ? (
+                <FileQuestion
+                  name="lt-separator-mono"
+                  question={t("transport.separator.files.monoQuestion")}
+                  hint={t("transport.separator.files.monoHint")}
+                  yes={t("transport.separator.files.monoYes")}
+                  no={t("transport.separator.files.monoNo")}
+                  value={askFiles.mono}
+                  onChange={(mono) => setAskFiles({ ...askFiles, mono })}
+                />
+              ) : null}
+              <label className="lt-separator-choose-toggle">
+                <input
+                  type="checkbox"
+                  checked={askFiles.remember}
+                  onChange={(event) => setAskFiles({ ...askFiles, remember: event.target.checked })}
+                />
+                <span>{t("transport.separator.files.remember")}</span>
+              </label>
+            </fieldset>
+          </div>
+        ) : null}
+
+        {phase.kind === "setup" && !askFiles ? (
           <div className="lt-settings-modal-body lt-render-modal-body">
             {phase.notice ? <p className="lt-render-notice">{phase.notice}</p> : null}
 
@@ -467,6 +543,28 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
                 </label>
                 )}
                 <label className="lt-settings-field">
+                  <span className="lt-settings-field-label">{t("transport.separator.files.flacOption")}</span>
+                  <select
+                    value={prefs.flac}
+                    onChange={(event) => update({ flac: event.target.value as SeparatorChoicePref })}
+                  >
+                    <option value="ask">{t("transport.separator.files.ask")}</option>
+                    <option value="yes">{t("transport.separator.files.flacYes")}</option>
+                    <option value="no">{t("transport.separator.files.flacNo")}</option>
+                  </select>
+                </label>
+                <label className="lt-settings-field">
+                  <span className="lt-settings-field-label">{t("transport.separator.files.monoOption")}</span>
+                  <select
+                    value={prefs.mono}
+                    onChange={(event) => update({ mono: event.target.value as SeparatorChoicePref })}
+                  >
+                    <option value="ask">{t("transport.separator.files.ask")}</option>
+                    <option value="yes">{t("transport.separator.files.monoYes")}</option>
+                    <option value="no">{t("transport.separator.files.monoNo")}</option>
+                  </select>
+                </label>
+                <label className="lt-settings-field">
                   <span className="lt-settings-field-label">{t("transport.separator.names")}</span>
                   <select
                     value={prefs.names}
@@ -514,7 +612,17 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
         <p className="lt-render-hint lt-separator-background-hint">{t("transport.separator.backgroundHint")}</p>
 
         <div className="lt-inline-actions lt-export-modal-actions">
-          {phase.kind === "setup" ? (
+          {phase.kind === "setup" && askFiles ? (
+            <>
+              <button type="button" className="lt-secondary-button" onClick={() => setAskFiles(null)}>
+                {t("transport.separator.files.back")}
+              </button>
+              <button type="button" className="is-primary" onClick={confirmFiles}>
+                {t("transport.separator.start")}
+              </button>
+            </>
+          ) : null}
+          {phase.kind === "setup" && !askFiles ? (
             <>
               <button type="button" className="lt-secondary-button" onClick={onClose}>
                 {t("transport.separator.cancel")}
@@ -546,4 +654,62 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
       </section>
     </div>
   );
+}
+
+/** Una de las dos preguntas antes de separar: Sí / No, cada una por su lado. */
+function FileQuestion({
+  name,
+  question,
+  hint,
+  yes,
+  no,
+  value,
+  onChange,
+}: {
+  name: string;
+  question: string;
+  hint: string;
+  yes: string;
+  no: string;
+  value: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  return (
+    <div className="lt-separator-file-question" role="radiogroup" aria-label={question}>
+      <p className="lt-settings-field-label">{question}</p>
+      <p className="lt-render-hint">{hint}</p>
+      <label className="lt-youtube-option">
+        <input type="radio" name={name} checked={value} onChange={() => onChange(true)} />
+        <span>
+          <strong>{yes}</strong>
+        </span>
+      </label>
+      <label className="lt-youtube-option">
+        <input type="radio" name={name} checked={!value} onChange={() => onChange(false)} />
+        <span>
+          <strong>{no}</strong>
+        </span>
+      </label>
+    </div>
+  );
+}
+
+const LAST_FILE_CHOICE_KEY = "libretracks.separator.lastFiles";
+
+/** La respuesta de la vez anterior (para dejarla marcada); FLAC sí y mono no si no hay. */
+function lastFileChoice(): SeparatorFileChoice {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LAST_FILE_CHOICE_KEY) ?? "null") as Partial<SeparatorFileChoice> | null;
+    return { flac: raw?.flac !== false, mono: raw?.mono === true };
+  } catch {
+    return { flac: true, mono: false };
+  }
+}
+
+function rememberFileChoice(choice: SeparatorFileChoice) {
+  try {
+    localStorage.setItem(LAST_FILE_CHOICE_KEY, JSON.stringify(choice));
+  } catch {
+    // sin almacenamiento: la próxima vez parte de FLAC sí, mono no
+  }
 }

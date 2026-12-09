@@ -124,8 +124,36 @@ describe("SeparatorModal", () => {
       }),
     );
     fireEvent.click(screen.getByText("transport.separator.start"));
+    // Conecta: antes de mandar, las dos preguntas (FLAC sí y mono no, marcados de entrada).
+    await waitFor(() => expect(screen.getByText("transport.separator.files.monoQuestion")).toBeTruthy());
+    expect(start).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("transport.separator.files.remember"));
+    fireEvent.click(screen.getByText("transport.separator.start"));
     await waitFor(() => expect(start).toHaveBeenCalled());
+    expect((start.mock.calls[0] as unknown[])[5]).toEqual({ flac: true, mono: false });
     expect(useSeparatorStore.getState().pending).toBeNull();
+    // «Recordar»: la próxima vez ya no pregunta.
+    expect(readSeparatorPrefs()).toMatchObject({ flac: "yes", mono: "no" });
+  });
+
+  it("FLAC y mono se preguntan por separado: sin preguntar lo que ya está decidido", async () => {
+    const { useSeparatorJobs } = await import("./separatorJobs");
+    const start = vi.fn(() => "sep-2");
+    useSeparatorJobs.setState({ start } as never);
+    localStorage.setItem(
+      "libretracks.separator",
+      JSON.stringify({ server: "kaggle", kaggleUrl: "https://x.trycloudflare.com", kaggleToken: "t", choose: false, flac: "yes", mono: "ask" }),
+    );
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ version: "2.1", device: "cuda" }), { status: 200 }));
+    useSeparatorStore.getState().showWith({ file: new Blob(["abc"]), fileName: "a.wav", title: "A" });
+    render(<SeparatorModal onImportPackage={() => {}} />);
+    await waitFor(() => expect(screen.getByText(/transport\.separator\.connected/)).toBeTruthy());
+    fireEvent.click(screen.getByText("transport.separator.start"));
+    await waitFor(() => expect(screen.getByText("transport.separator.files.monoQuestion")).toBeTruthy());
+    expect(screen.queryByText("transport.separator.files.flacQuestion")).toBeNull();
+    fireEvent.click(screen.getByText("transport.separator.start"));
+    await waitFor(() => expect(start).toHaveBeenCalled());
+    expect((start.mock.calls[0] as unknown[])[5]).toEqual({ flac: true, mono: false });
   });
 
   it("ofrece Modal y Kaggle como conexiones aparte", () => {

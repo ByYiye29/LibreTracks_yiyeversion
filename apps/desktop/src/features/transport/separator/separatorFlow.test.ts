@@ -59,6 +59,8 @@ describe("separator prefs", () => {
       preset: "karaoke",
       names: "en",
       choose: false,
+      flac: "ask",
+      mono: "ask",
     });
     // Las dos conexiones son independientes: volver a Modal no pierde el enlace de Kaggle.
     expect(withServer(prefs, "modal")).toMatchObject({
