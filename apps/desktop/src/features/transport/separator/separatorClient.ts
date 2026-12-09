@@ -96,6 +96,10 @@ export type SeparatorJobOptions = {
   mode?: SeparatorMode;
   names?: "es" | "en";
   title?: string;
+  /** "flac": misma calidad, ~la mitad de peso. Sin él, el del preset (WAV 24 bits). */
+  format?: "flac";
+  /** Guardar en mono las pistas que ya son mono (suenan igual, pesan la mitad en WAV). */
+  auto_mono?: boolean;
 } & Partial<SeparatorSelection>;
 
 /** Pistas elegidas tras el análisis (claves del separador). */

@@ -14,6 +14,7 @@ import {
   errorMessage,
   separatorErrorKind,
   titleFromFileName,
+  type SeparatorFileChoice,
   type SeparatorPrefs,
 } from "./separatorFlow";
 
@@ -62,6 +63,8 @@ type SeparatorJobsState = {
     title: string,
     prefs: SeparatorPrefs,
     chosen?: { analysisId: string; selection: SeparatorSelection },
+    /** FLAC y mono automático, como se respondió al separar (sin él: WAV, estéreo). */
+    files?: SeparatorFileChoice,
   ) => string;
   cancel: (localId: string) => Promise<void>;
   dismiss: (localId: string) => void;
@@ -155,7 +158,7 @@ export const useSeparatorJobs = create<SeparatorJobsState>((set, get) => {
     minimized: false,
     setMinimized: (minimized) => set({ minimized }),
 
-    start: (file, fileName, title, prefs, chosen) => {
+    start: (file, fileName, title, prefs, chosen, files) => {
       const localId = newLocalId();
       const item: BackgroundSeparation = {
         localId,
@@ -171,7 +174,7 @@ export const useSeparatorJobs = create<SeparatorJobsState>((set, get) => {
       };
       set((state) => ({ items: [...state.items, item] }));
       requestNotificationPermission();
-      void upload(localId, file, fileName, prefs, patch, get, chosen);
+      void upload(localId, file, fileName, prefs, patch, get, chosen, files);
       return localId;
     },
 
@@ -218,6 +221,7 @@ async function upload(
   patch: Patch,
   get: Get,
   chosen?: { analysisId: string; selection: SeparatorSelection },
+  files?: SeparatorFileChoice,
 ) {
   const item = get().items.find((candidate) => candidate.localId === localId);
   if (!item) return;
@@ -225,7 +229,13 @@ async function upload(
   const controller = new AbortController();
   controllers.set(localId, controller);
   try {
-    const options = { mode: prefs.mode, names: prefs.names, title: item.title };
+    const options = {
+      mode: prefs.mode,
+      names: prefs.names,
+      title: item.title,
+      ...(files?.flac ? { format: "flac" as const } : {}),
+      ...(files?.mono ? { auto_mono: true } : {}),
+    };
     // Con pistas elegidas, el preset LibreTracks solo pone el formato y los nombres.
     const created = chosen
       ? await client.createJobFromAnalysis(

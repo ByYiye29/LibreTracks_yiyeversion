@@ -37,7 +37,17 @@ export type SeparatorPrefs = {
   names: "es" | "en";
   /** Analizar la canción y elegir las pistas antes de separar. */
   choose: boolean;
+  /** Pistas en FLAC (misma calidad, ~la mitad de peso) en vez de WAV. "ask": se pregunta al separar. */
+  flac: SeparatorChoicePref;
+  /** Guardar en mono las pistas que ya son mono (bajo, bombo, voz…). "ask": se pregunta al separar. */
+  mono: SeparatorChoicePref;
 };
+
+export type SeparatorChoicePref = "ask" | "yes" | "no";
+const CHOICE_PREFS: SeparatorChoicePref[] = ["ask", "yes", "no"];
+
+/** Lo que se respondió al separar (FLAC y mono), para el trabajo. */
+export type SeparatorFileChoice = { flac: boolean; mono: boolean };
 
 /** Dirección y clave en uso según el servidor elegido. */
 export function resolveSeparatorPrefs(prefs: Omit<SeparatorPrefs, "url" | "token">): SeparatorPrefs {
@@ -55,6 +65,8 @@ export const DEFAULT_SEPARATOR_PREFS: SeparatorPrefs = resolveSeparatorPrefs({
   preset: "libretracks",
   names: "es",
   choose: true,
+  flac: "ask",
+  mono: "ask",
 });
 
 export const SEPARATOR_PRESETS: SeparatorPreset[] = ["libretracks", "secuencias", "karaoke", "todo"];
@@ -96,6 +108,8 @@ export function readSeparatorPrefs(storage: Pick<Storage, "getItem"> | null = sa
         : "libretracks",
       names: parsed.names === "en" ? "en" : "es",
       choose: parsed.choose !== false,
+      flac: CHOICE_PREFS.includes(parsed.flac as SeparatorChoicePref) ? (parsed.flac as SeparatorChoicePref) : "ask",
+      mono: CHOICE_PREFS.includes(parsed.mono as SeparatorChoicePref) ? (parsed.mono as SeparatorChoicePref) : "ask",
     });
   } catch {
     return { ...DEFAULT_SEPARATOR_PREFS };
