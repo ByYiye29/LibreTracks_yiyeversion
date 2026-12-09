@@ -3346,6 +3346,7 @@ const en = {
     mobileHint: "On the phone, your separator on Modal does the download (with your separator key) and the phone receives the file.",
     wakingSeparator: "Starting the separator… {{detail}}",
     receiving: "Receiving the file on the phone…",
+    onlyYoutube: "Your separator still only downloads from YouTube. Update it (bash modal/instalar.sh or the Modal installer on the computer) to download from TikTok, Instagram and other networks.",
     noYoutube: "The connected separator does not download from the internet: use the Modal one (update it with bash modal/instalar.sh).",
     addedVideo: "Added to LibreTracks' videos.",
     link: "Video or song link",

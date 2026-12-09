@@ -87,4 +87,15 @@ describe("YouTube en el móvil", () => {
     await screen.findByText("youtube.addedVideo");
     expect(api.importVideoFiles).toHaveBeenCalledWith(["/data/youtube/Grande es tu fidelidad.mp4"]);
   });
+
+  it("con un separador viejo (solo YouTube) un enlace de TikTok pide actualizarlo", async () => {
+    render(<YoutubeModal library={{ mergeLibraryAssets: vi.fn(), refreshLibraryState: vi.fn() }} />);
+    act(() => openYoutubeDownload());
+    fireEvent.change(screen.getByPlaceholderText("https://… (YouTube, TikTok, Instagram…)"), {
+      target: { value: "https://www.tiktok.com/@iglesia/video/7300000000000000000" },
+    });
+    fireEvent.click(screen.getByText("youtube.download"));
+    await screen.findByText("youtube.onlyYoutube");
+    expect(fetchMock.mock.calls.some(([input]) => String(input).endsWith("/api/v1/youtube"))).toBe(false);
+  });
 });

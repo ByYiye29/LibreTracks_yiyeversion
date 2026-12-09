@@ -44,6 +44,9 @@ async function downloadThroughSeparator(
     setProgress({ stage: "tools", percent: -1, detail: `${seconds} s` }),
   );
   if (!info.youtube?.enabled) throw new Error("noYoutube");
+  // Separadores de antes solo bajaban de YouTube: pedir que lo actualicen.
+  const anySite = Boolean((info.youtube as { any_site?: boolean }).any_site);
+  if (!anySite && !looksLikeYoutubeUrl(url)) throw new Error("onlyYoutube");
   const client = new SeparatorClient(prefs.url.replace(/\/+$/, ""), prefs.token || undefined);
   const { id } = await client.createYoutube(url, video ? "video" : "audio", height, wav);
   for (;;) {
@@ -527,6 +530,8 @@ function YoutubeDialog({ library }: { library: LibraryDeps }) {
                 ? t("transport.separator.needKey")
                 : phase.message === "noYoutube"
                   ? t("youtube.noYoutube")
+                  : phase.message === "onlyYoutube"
+                    ? t("youtube.onlyYoutube")
                   : phase.message.startsWith("login required")
                     ? t(isMobileApp ? "youtube.loginRequiredMobile" : "youtube.loginRequired")
                     : t("youtube.error", { error: phase.message })}
