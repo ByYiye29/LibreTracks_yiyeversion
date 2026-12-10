@@ -1609,3 +1609,48 @@ fn an_arrangement_that_starts_in_the_chorus_starts_in_its_pitch() {
     assert_eq!(transpose, 2);
     assert_eq!(changes.first().map(|change| change.1), Some(0));
 }
+
+/// Un arreglo conserva la velocidad de las pistas de cada sección: una
+/// canción con warp grabada a 120 en el verso y a 140 en el coro, con un
+/// punto verde (+10 %) en el coro. `Coro Verso` no acelera el verso ni frena
+/// el coro.
+#[test]
+fn an_arrangement_keeps_the_speed_of_every_section() {
+    let mut song = two_section_song(true);
+    song.regions[0].warp_enabled = true;
+    song.regions[0].warp_source_bpm = Some(120.0);
+    song.tempo_markers.push(TempoMarker {
+        id: "verde".into(),
+        start_seconds: ORIGIN + 20.0,
+        bpm: 154.0,
+        ramp: false,
+        source_bpm: Some(140.0),
+        track_ratio: None,
+    });
+    let ratio_in = |song: &Song, position: f64| {
+        let map = crate::warp_map::WarpMap::build(song);
+        map.ratio_at_view(map.view_at_source(ORIGIN + position))
+    };
+    // El original: el verso y el principio del coro a velocidad normal.
+    for (position, expected) in [(8.0, 1.0), (18.0, 1.0), (24.0, 1.1)] {
+        close(ratio_in(&song, position), expected, &format!("original en {position}"));
+    }
+
+    let fixture = capture(&song, &[]);
+    let built = build(&fixture, &["coro", "verso"]);
+    let mut arranged = song.clone();
+    arranged.tempo_markers = built.tempo_markers.clone();
+    arranged.regions[0].end_seconds = ORIGIN + built.duration_seconds;
+    if let Some(recorded) = built.warp_source_bpm {
+        arranged.regions[0].warp_source_bpm = Some(recorded);
+    }
+    // El coro (0–12) y luego el verso (12–28), cada uno a su velocidad.
+    for (position, expected) in [(2.0, 1.0), (8.0, 1.1), (14.0, 1.0), (24.0, 1.0)] {
+        close(ratio_in(&arranged, position), expected, &format!("arreglo en {position}"));
+    }
+
+    // El orden original sigue siendo la identidad.
+    let identity = build(&fixture, &["verso", "coro"]);
+    assert_eq!(identity.tempo_markers, song.tempo_markers);
+    assert_eq!(identity.warp_source_bpm, Some(120.0));
+}

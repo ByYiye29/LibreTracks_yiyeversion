@@ -97,6 +97,10 @@ pub struct BuiltRegion {
     /// El tono audible de la región arreglada (transposición de arranque y
     /// cambios, relativos a su inicio). `None` si el original no lo capturó.
     pub pitch: Option<PitchMap>,
+    /// Tempo grabado con el que arranca el arreglo (el `warp_source_bpm` de
+    /// la región): el del original en el inicio del primer tramo, para que
+    /// suene a la velocidad que tenía ahí. `None` sin warp.
+    pub warp_source_bpm: Option<f64>,
 }
 
 impl BuiltRegion {
@@ -287,6 +291,9 @@ pub fn capture_original(
         automation_cues: filtered(cues, |c| mine(c.at_seconds)),
         keys: Some(region.key_map()),
         pitch: Some(region.pitch_map()),
+        warp_source_bpm: region
+            .warp_source_bpm
+            .filter(|bpm| region.warp_enabled && bpm.is_finite() && *bpm > 0.0),
     };
     check_snapshot_finite(&snapshot)?;
 
@@ -733,6 +740,17 @@ pub fn build_arrangement(
     let mut generated_tempo: Vec<bool> = Vec::new();
     let mut generated_signature: Vec<bool> = Vec::new();
     let mut tempo_before = snapshot.base_bpm;
+    // La velocidad de las pistas en el original: cada tramo arranca con la
+    // que tenía ahí (tempo que suena / tempo grabado), venga de donde venga.
+    let speed = OriginalSpeed::of(snapshot);
+    if let (Some(speed), Some(first)) = (&speed, spans.first()) {
+        built.warp_source_bpm = if first.start.abs() <= start_tolerance(first) {
+            snapshot.warp_source_bpm
+        } else {
+            Some(speed.tempos_at(first.start).1)
+        };
+    }
+    let mut speed_before: Option<f64> = None;
     let mut signature_before = snapshot.base_time_signature.clone();
     let mut base_inserts = 0u32;
     let base_id = sections
@@ -795,7 +813,17 @@ pub fn build_arrangement(
             span.contains(relative(m.start_seconds))
                 && (relative(m.start_seconds) - span.start).abs() <= start_tolerance(span)
         });
-        if !has_own && !same_bpm(wanted, tempo_before) {
+        // Velocidad con la que arranca el tramo en el original, si la que
+        // trae el anterior es otra (el primero la fija con la región).
+        let speed_needed = speed.as_ref().and_then(|speed| {
+            let (target, recorded) = speed.tempos_at(span.start);
+            let ratio = target / recorded;
+            let arriving = speed_before?;
+            (ratio.is_finite() && ratio > 0.0 && (ratio - arriving).abs() > 1e-9 * ratio)
+                .then_some(ratio)
+        });
+        let first_tempo_of_span = built.tempo_markers.len();
+        if !has_own && (!same_bpm(wanted, tempo_before) || speed_needed.is_some()) {
             let id = match governing_tempo_marker(snapshot, span.start) {
                 Some(marker) => tempo_ids.next(&marker.id),
                 None => {
@@ -811,21 +839,42 @@ pub fn build_arrangement(
                 source_bpm: None,
                 track_ratio: None,
             });
-            generated_tempo.push(true);
+            // Con una velocidad que restaurar no es redundante.
+            generated_tempo.push(speed_needed.is_none());
         }
         for marker in &snapshot.tempo_markers {
             if span.contains(relative(marker.start_seconds)) {
                 let id = tempo_ids.next(&marker.id);
                 generated_tempo.push(id != marker.id);
+                // Los puntos de velocidad siguen siéndolo (y la diferencia
+                // entre las pistas y el clic se conserva).
                 built.tempo_markers.push(TempoMarker {
                     id,
                     start_seconds: marker.start_seconds + span.shift(),
                     bpm: marker.bpm,
                     ramp: marker.ramp,
-                    source_bpm: None,
-                    track_ratio: None,
+                    source_bpm: marker.source_bpm,
+                    track_ratio: marker.track_ratio,
                 });
             }
+        }
+        if let Some(ratio) = speed_needed {
+            // La marca del arranque del tramo pasa a ser un punto de
+            // velocidad con el ritmo del original ahí (si no lo era ya).
+            let start = origin + span.destination;
+            if let Some(marker) = built.tempo_markers[first_tempo_of_span..]
+                .iter_mut()
+                .find(|marker| (marker.start_seconds - start).abs() <= start_tolerance(span) + 1e-9)
+            {
+                if marker.source_bpm.is_none() {
+                    marker.source_bpm = Some(marker.bpm / ratio);
+                }
+            }
+        }
+        if let Some(speed) = &speed {
+            let probe = span_end_probe(span).min(snapshot.duration_seconds - EDGE_EPS).max(span.start);
+            let (target, recorded) = speed.tempos_at(probe);
+            speed_before = Some(target / recorded);
         }
         tempo_before = governing_bpm_at(snapshot, span_end_probe(span));
 
@@ -1271,6 +1320,51 @@ fn start_tolerance(span: &Span) -> f64 {
         OWNER_TOLERANCE_SECONDS
     } else {
         EDGE_EPS
+    }
+}
+
+/// La velocidad de las pistas del original (con warp): su mapa de warp, para
+/// leer en cada punto el tempo que suena y el grabado.
+struct OriginalSpeed {
+    song: Song,
+    map: crate::warp_map::WarpMap,
+    origin: f64,
+}
+
+impl OriginalSpeed {
+    fn of(snapshot: &OriginalSnapshot) -> Option<Self> {
+        let warp = snapshot.warp_source_bpm?;
+        let origin = snapshot.origin_seconds;
+        let end = origin + snapshot.duration_seconds;
+        let mut region: crate::model::SongRegion = serde_json::from_value(serde_json::json!({
+            "id": "original",
+            "name": "original",
+            "startSeconds": origin,
+            "endSeconds": end,
+            "transposeSemitones": 0,
+            "warpEnabled": true,
+        }))
+        .ok()?;
+        region.warp_source_bpm = Some(warp);
+        let mut song: Song = serde_json::from_value(serde_json::json!({
+            "id": "original",
+            "title": "",
+            "durationSeconds": end,
+            "tracks": [],
+            "clips": [],
+            "sectionMarkers": [],
+        }))
+        .ok()?;
+        song.bpm = snapshot.base_bpm;
+        song.tempo_markers = snapshot.tempo_markers.clone();
+        song.regions = vec![region];
+        let map = crate::warp_map::WarpMap::build(&song);
+        Some(Self { song, map, origin })
+    }
+
+    /// Tempo que suena y tempo grabado en `position` (relativa al inicio).
+    fn tempos_at(&self, position: f64) -> (f64, f64) {
+        self.map.tempos_at_source(&self.song, self.origin + position)
     }
 }
 

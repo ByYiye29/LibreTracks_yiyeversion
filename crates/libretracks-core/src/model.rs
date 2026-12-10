@@ -800,6 +800,12 @@ pub struct OriginalSnapshot {
     /// o de fuera (la canción anterior, o el tempo base del proyecto). Con él
     /// se decide si un tramo necesita una marca de tempo de arranque.
     pub base_bpm: f64,
+    /// Tempo GRABADO al arrancar la región (su `warp_source_bpm`) si tenía
+    /// warp. Con él cada tramo de un arreglo arranca a la velocidad que tenía
+    /// en el original. Las instantáneas de antes no lo tienen: se toma el de
+    /// la región al aplicar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warp_source_bpm: Option<f64>,
     /// Compás que regía en el inicio de la región, igual que `base_bpm`.
     pub base_time_signature: String,
     #[serde(default)]

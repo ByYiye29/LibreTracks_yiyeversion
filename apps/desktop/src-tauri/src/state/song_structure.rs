@@ -284,6 +284,12 @@ pub(super) fn apply_structure(
             )));
         }
     }
+    // Instantáneas de antes sin el tempo grabado del arranque: el de la
+    // región, que hasta ahora ningún arreglo cambiaba.
+    if structure.original.warp_source_bpm.is_none() && region.warp_enabled {
+        structure.original.warp_source_bpm =
+            region.warp_source_bpm.filter(|bpm| bpm.is_finite() && *bpm > 0.0);
+    }
     let old_blocks = placed_blocks(applied_sections(&structure), &sounding_section_ids(&structure));
     structure.applied_arrangement_id = arrangement_id.map(str::to_string);
     let new_blocks = placed_blocks(applied_sections(&structure), &sounding_section_ids(&structure));
@@ -330,6 +336,7 @@ pub(super) fn apply_structure(
         automation_cues,
         keys,
         pitch,
+        warp_source_bpm,
     } = built;
     let outside_before = governing_in_song(&previous, region.start_seconds, |p| !mine(p));
     let arranged_end_tempo = tempo_markers
@@ -417,6 +424,14 @@ pub(super) fn apply_structure(
             target.end_seconds = target.start_seconds + new_length;
         }
         target.structure = Some(structure);
+        // Arranca a la velocidad que tenía en el original el primer tramo.
+        if let Some(recorded) = warp_source_bpm {
+            if target.warp_enabled
+                && target.warp_source_bpm.is_none_or(|current| (current - recorded).abs() > 1e-9)
+            {
+                target.warp_source_bpm = Some(recorded);
+            }
+        }
         // Cada sección suena en la nota que tenía en el original.
         if let Some(keys) = keys {
             target.set_key_map(keys);

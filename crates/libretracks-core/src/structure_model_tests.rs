@@ -102,6 +102,7 @@ fn full_structure() -> SongStructure {
                 }],
             }],
             pitch: None,
+            warp_source_bpm: None,
         },
         sections: vec![
             OriginalSection {
