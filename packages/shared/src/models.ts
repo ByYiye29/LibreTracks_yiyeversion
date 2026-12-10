@@ -615,6 +615,9 @@ export type TempoMarkerSummary = {
    * audio se estira (`bpm / sourceBpm`). Ausente: la marca solo describe la
    * grabación y no cambia la velocidad del audio. */
   sourceBpm?: number;
+  /** Tempo de las pistas / tempo del clic desde aquí (línea verde frente a la
+   * azul del carril). Ausente: 1, las dos coinciden. */
+  trackRatio?: number;
 };
 
 export type TimeSignatureMarkerSummary = {

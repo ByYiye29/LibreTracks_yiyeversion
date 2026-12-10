@@ -84,6 +84,13 @@ pub struct TempoMarker {
     /// original también se desliza hasta el `source_bpm` de la marca siguiente.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_bpm: Option<f64>,
+    /// Tempo de las PISTAS / tempo del clic desde esta marca (la línea verde y
+    /// la azul del carril de tempo). Sin él, 1: las pistas suenan al tempo del
+    /// clic, como tras analizar una canción. Lo fija «ajustar el clic»
+    /// (punto azul): el clic cambia y las pistas no, así que el tempo verde se
+    /// conserva. No cambia el audio: solo dice qué tempo llevan las pistas.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track_ratio: Option<f64>,
 }
 
 /// El tono audible de una canción: la transposición con la que arranca y sus

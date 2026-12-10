@@ -4,6 +4,7 @@ import type { SongView } from "@libretracks/shared/models";
 import {
   bpmToLaneY,
   formatTempoBpm,
+  hitTempoEnvelopeHandle,
   hitTempoEnvelopePoint,
   laneYToBpm,
   tempoEnvelopeBpmAt,
@@ -116,5 +117,56 @@ describe("coger y mover puntos", () => {
     expect(formatTempoBpm(120)).toBe("120");
     expect(formatTempoBpm(92.5)).toBe("92.5");
     expect(formatTempoBpm(92.456)).toBe("92.46");
+  });
+});
+
+describe("la línea verde (pistas) y la azul (clic)", () => {
+  const analysed = song({
+    regions: [{ id: "a", name: "A", startSeconds: 0, endSeconds: 60 }] as SongView["regions"],
+    tempoMarkers: [
+      { id: "m20", startSeconds: 20, bpm: 130, ramp: false },
+      { id: "m40", startSeconds: 40, bpm: 125, ramp: false },
+    ],
+  });
+
+  it("tras analizar coinciden, con un punto verde en cada cambio", () => {
+    const points = tempoEnvelopePoints(analysed);
+    expect(points.map((point) => [point.bpm, point.trackBpm, point.greenVisible])).toEqual([
+      [120, 120, true],
+      [130, 130, true],
+      [125, 125, true],
+    ]);
+    expect(tempoEnvelopeSegments(points, "green")).toEqual(tempoEnvelopeSegments(points));
+  });
+
+  it("al corregir el clic la azul se separa y la verde se queda", () => {
+    // El clic del punto de 20 pasa a 140; las pistas siguen a 130.
+    const corrected = song({
+      ...analysed,
+      tempoMarkers: [
+        { id: "m20", startSeconds: 20, bpm: 140, ramp: false, trackRatio: 130 / 140 },
+        { id: "m40", startSeconds: 40, bpm: 125, ramp: false },
+        // Un punto azul nuevo con las pistas rectas: sin punto verde.
+        { id: "m50", startSeconds: 50, bpm: 118, ramp: false, trackRatio: 125 / 118 },
+      ],
+    });
+    const points = tempoEnvelopePoints(corrected);
+    expect(points.map((point) => [point.bpm, Math.round(point.trackBpm * 100) / 100, point.greenVisible])).toEqual([
+      [120, 120, true],
+      [140, 130, true],
+      [125, 125, true],
+      [118, 125, false],
+    ]);
+    expect(tempoEnvelopeBpmAt(points, 30, "green")).toBeCloseTo(130);
+    expect(tempoEnvelopeBpmAt(points, 30)).toBe(140);
+  });
+
+  it("si coinciden se coge el verde; con Alt, el azul", () => {
+    const points = tempoEnvelopePoints(analysed);
+    const range = tempoEnvelopeRange(points);
+    const x = (seconds: number) => seconds * 10;
+    const y = bpmToLaneY(130, 100, range);
+    expect(hitTempoEnvelopeHandle(points, 200, y, x, 100, range)?.layer).toBe("green");
+    expect(hitTempoEnvelopeHandle(points, 200, y, x, 100, range, true)?.layer).toBe("blue");
   });
 });

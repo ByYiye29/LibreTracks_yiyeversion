@@ -328,6 +328,7 @@ fn musical_position_summary_uses_tempo_markers_beyond_song_duration() {
         bpm: 60.0,
         ramp: false,
         source_bpm: None,
+        track_ratio: None,
     }];
 
     let summary = musical_position_summary(&song, 13.0);
@@ -360,6 +361,7 @@ fn musical_position_summary_restarts_the_bar_at_a_time_signature_marker_off_the_
         bpm: 60.0,
         ramp: false,
         source_bpm: None,
+        track_ratio: None,
     }];
     assert_eq!(musical_position_summary(&song, 5.0).display, "3.3.00");
 }
@@ -4502,6 +4504,7 @@ fn changing_warped_region_tempo_keeps_following_song_on_downbeat() {
             bpm: 130.0,
             ramp: false,
             source_bpm: None,
+            track_ratio: None,
         },
         TempoMarker {
             id: "tempo_following".into(),
@@ -4509,6 +4512,7 @@ fn changing_warped_region_tempo_keeps_following_song_on_downbeat() {
             bpm: 140.0,
             ramp: false,
             source_bpm: None,
+            track_ratio: None,
         },
     ];
     song.regions = vec![
@@ -6606,6 +6610,7 @@ fn setting_song_tempo_turns_warp_on_and_scales_every_marker_inside() {
         bpm: 130.0,
         ramp: false,
         source_bpm: None,
+        track_ratio: None,
     }];
     let mut session = session_with_song_dir("region-tempo-scales-markers", song);
     let audio = crate::audio::engine::AudioController::default();
@@ -6636,6 +6641,7 @@ fn changing_a_tempo_marker_of_a_slowed_song_at_its_view_position_edits_it() {
         bpm: 130.0,
         ramp: false,
         source_bpm: None,
+        track_ratio: None,
     }];
     let mut session = session_with_song_dir("tempo-marker-edit-slowed-song", song);
     let audio = crate::audio::engine::AudioController::default();
@@ -6708,6 +6714,7 @@ fn setting_song_tempo_out_of_range_changes_nothing() {
         bpm: 250.0,
         ramp: false,
         source_bpm: None,
+        track_ratio: None,
     }];
     let mut session = session_with_song_dir("region-tempo-out-of-range", song);
     let audio = crate::audio::engine::AudioController::default();

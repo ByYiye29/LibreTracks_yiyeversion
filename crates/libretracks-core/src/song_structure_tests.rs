@@ -141,6 +141,7 @@ fn base_song() -> Song {
             bpm: 120.0,
             ramp: false,
             source_bpm: None,
+            track_ratio: None,
         }],
         time_signature_markers: vec![TimeSignatureMarker {
             id: "ts0".into(),
@@ -500,6 +501,7 @@ fn two_section_song(tempo_marker_on_verse: bool) -> Song {
         bpm: 140.0,
         ramp: false,
         source_bpm: None,
+        track_ratio: None,
     }];
     if tempo_marker_on_verse {
         song.tempo_markers.insert(
@@ -510,6 +512,7 @@ fn two_section_song(tempo_marker_on_verse: bool) -> Song {
                 bpm: 120.0,
                 ramp: false,
                 source_bpm: None,
+                track_ratio: None,
             },
         );
     }
@@ -1140,6 +1143,7 @@ fn the_base_tempo_comes_from_a_marker_of_the_previous_song() {
             bpm: 90.0,
             ramp: false,
             source_bpm: None,
+            track_ratio: None,
         },
     );
     song.time_signature_markers.insert(

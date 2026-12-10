@@ -215,6 +215,7 @@ pub(super) fn scale_region_tempo(
             bpm: effective_bpm_at(song, next_start),
             ramp: false,
             source_bpm: None,
+            track_ratio: None,
         });
     }
 
@@ -236,6 +237,7 @@ pub(super) fn scale_region_tempo(
             bpm: target_bpm,
             ramp: false,
             source_bpm: None,
+            track_ratio: None,
         });
     }
     song.tempo_markers.sort_by(|left, right| {
@@ -641,6 +643,7 @@ pub(super) fn add_varispeed_tempo_boundaries(source_song: &Song, runtime: &mut S
             bpm: effective_bpm_at(source_song, region.start_seconds) * scale,
             ramp: in_ramp(region.start_seconds),
             source_bpm: None,
+            track_ratio: None,
         });
         synthetic_markers.push(TempoMarker {
             id: format!("{}_varispeed_end", region.id),
@@ -648,6 +651,7 @@ pub(super) fn add_varispeed_tempo_boundaries(source_song: &Song, runtime: &mut S
             bpm: effective_bpm_at(source_song, region.end_seconds),
             ramp: in_ramp(region.end_seconds),
             source_bpm: None,
+            track_ratio: None,
         });
     }
     runtime.tempo_markers.extend(synthetic_markers);

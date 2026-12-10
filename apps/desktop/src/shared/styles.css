@@ -16075,6 +16075,16 @@ html.lt-mobile .lt-setlist-mixer.is-short > .lt-setlist-mixer-header > .lt-setli
   background: rgb(178 140 255);
 }
 
+/* El punto verde (velocidad de las pistas) del carril de tempo. */
+.lt-tempo-drag-ghost-green .lt-tempo-drag-ghost-dot,
+.lt-tempo-drag-ghost-green .lt-tempo-drag-ghost-label {
+  background: rgb(72 199 116);
+}
+
+.lt-tempo-drag-ghost-green .lt-tempo-drag-ghost-dot {
+  box-shadow: 0 0 0 3px rgb(72 199 116 / 0.3);
+}
+
 /* Asistente de medley */
 .lt-medley-modal {
   width: min(640px, calc(100vw - 32px));

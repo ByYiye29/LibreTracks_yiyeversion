@@ -39,6 +39,8 @@ const point = (kind: TempoEnvelopePoint["kind"], marker: TempoEnvelopePoint["mar
     kind,
     seconds: 20,
     bpm: 120,
+    trackBpm: 120 * (marker?.trackRatio ?? 1),
+    greenVisible: true,
     ramp: false,
     regionId: "r",
     regionStartSeconds: 0,
@@ -48,7 +50,7 @@ const point = (kind: TempoEnvelopePoint["kind"], marker: TempoEnvelopePoint["mar
 
 describe("carril de tempo: verde = velocidad de las pistas, azul = solo clic", () => {
   it("mover un punto azul cambia solo el clic", async () => {
-    await menus().tempoLaneSetBpm(point("describe", { id: "m", startSeconds: 20, bpm: 120 } as never), 130);
+    await menus().tempoLaneSetBpm(point("describe", { id: "m", startSeconds: 20, bpm: 120 } as never), 130, "blue");
     expect(api.setSongClickTempoAt).toHaveBeenCalledWith(20, 130);
     expect(api.setSongSpeedBpm).not.toHaveBeenCalled();
     expect(api.insertSongSpeedPoint).not.toHaveBeenCalled();
@@ -60,6 +62,26 @@ describe("carril de tempo: verde = velocidad de las pistas, azul = solo clic", (
       130,
     );
     expect(api.setSongSpeedBpm).toHaveBeenCalledWith({ markerId: "v" }, 130);
+    expect(api.setSongClickTempoAt).not.toHaveBeenCalled();
+  });
+
+  it("el azul de un punto verde también cambia solo el clic", async () => {
+    await menus().tempoLaneSetBpm(
+      point("speed", { id: "v", startSeconds: 20, bpm: 120, sourceBpm: 120 } as never),
+      110,
+      "blue",
+    );
+    expect(api.setSongClickTempoAt).toHaveBeenCalledWith(20, 110);
+    expect(api.setSongSpeedBpm).not.toHaveBeenCalled();
+  });
+
+  it("mover el verde de un punto azul lo vuelve de velocidad y conserva la diferencia con el clic", async () => {
+    // Clic a 120, pistas a 96 (se corrigió el clic): pistas a 108 → clic a 135.
+    await menus().tempoLaneSetBpm(
+      point("describe", { id: "m", startSeconds: 20, bpm: 120, trackRatio: 0.8 } as never),
+      108,
+    );
+    expect(api.insertSongSpeedPoint).toHaveBeenCalledWith(20, 135);
     expect(api.setSongClickTempoAt).not.toHaveBeenCalled();
   });
 

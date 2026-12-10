@@ -2735,9 +2735,9 @@ const es = {
     tempoLane: {
       trackName: "Tempo",
       trackHeaderAria: "Carril de automatización de tempo",
-      trackMeta: "Verde: velocidad · Azul: clic",
+      trackMeta: "Verde: pistas · Azul: clic (Alt + arrastrar)",
       laneAria:
-        "Carril de tempo: los puntos verdes cambian la velocidad de las pistas, los azules solo el clic; doble clic para añadir un punto verde",
+        "Carril de tempo: la línea verde es el tempo de las pistas (al moverla, el clic la sigue) y la azul solo el clic; si coinciden, Alt + arrastrar mueve el azul; doble clic para añadir un punto verde",
       show: "Mostrar carril de tempo",
       hide: "Ocultar carril de tempo",
       addPoint: "Añadir punto de tempo aquí",
@@ -2755,7 +2755,10 @@ const es = {
       greenPoint: "Punto verde: velocidad de las pistas (el clic la sigue)",
       bluePoint: "Punto azul: solo el clic (las pistas no cambian)",
       makeGreen: "Convertir en punto verde (cambia la velocidad de las pistas)",
-      makeBlue: "Convertir en punto azul (solo clic; las pistas vuelven a su velocidad)",
+      makeBlue: "Quitar el cambio de velocidad (queda solo el clic)",
+      pointInfo: "Verde (pistas): {{green}} BPM · Azul (clic): {{blue}} BPM",
+      setGreenBpm: "Tempo de las pistas (verde; el clic lo sigue)…",
+      setBlueBpm: "Tempo del clic (azul; las pistas no cambian)…",
       addGreenPoint: "Añadir punto verde aquí (velocidad de las pistas)",
       addBluePoint: "Añadir punto azul aquí (solo clic)…",
       createMeter: "Cambio de compás aquí…",

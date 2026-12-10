@@ -1,9 +1,10 @@
 /**
- * Dibuja el carril de automatización de tempo: la curva del tempo que suena,
- * un punto por cambio y los cambios de compás abajo. Los puntos de velocidad
- * (los que cambian la velocidad de las pistas, y con ella el clic) van
- * VERDES y rellenos; los que solo mueven el clic, AZULES (el color del
- * carril) y huecos; el arranque de cada canción, cuadrado y verde.
+ * Dibuja el carril de automatización de tempo: dos líneas, un punto por
+ * cambio y los cambios de compás abajo. La AZUL (el color del carril, con su
+ * relleno) es el tempo del clic, con puntos huecos; la VERDE, el tempo al que
+ * suenan las pistas, con puntos rellenos (el arranque de cada canción,
+ * cuadrado). Tras analizar una canción las dos coinciden: el punto verde
+ * queda dentro del aro azul.
  * La geometría sale de `tempo/tempoEnvelope`, la misma que usa la capa de
  * interacción para coger los puntos.
  */
@@ -107,8 +108,32 @@ export function drawTempoLane(
     previous = segment;
   }
 
+  // La línea verde (las pistas), encima, sin relleno.
+  context.strokeStyle = SPEED_POINT_COLOR;
+  context.lineWidth = 1.4;
+  let previousGreen: (typeof segments)[number] | null = null;
+  for (const segment of tempoEnvelopeSegments(points, "green")) {
+    const x0 = x(segment.fromSeconds);
+    const x1 = x(segment.toSeconds);
+    if (x1 < -2 || x0 > view.width + 2) {
+      previousGreen = segment;
+      continue;
+    }
+    context.beginPath();
+    const continues = previousGreen && Math.abs(previousGreen.toSeconds - segment.fromSeconds) < 1e-6;
+    if (continues && previousGreen) {
+      context.moveTo(x0, y(previousGreen.toBpm));
+      context.lineTo(x0, y(segment.fromBpm));
+    } else {
+      context.moveTo(x0, y(segment.fromBpm));
+    }
+    context.lineTo(x1, y(segment.toBpm));
+    context.stroke();
+    previousGreen = segment;
+  }
+
   for (const point of points) {
-    drawTempoPoint(context, point, x(point.seconds), y(point.bpm), view.width);
+    drawTempoPoint(context, point, x(point.seconds), y(point.bpm), y(point.trackBpm), view.width);
   }
 
   // Cambios de tono audibles: una etiqueta lila arriba, con los semitonos.
@@ -151,30 +176,43 @@ function drawTempoPoint(
   context: CanvasRenderingContext2D,
   point: TempoEnvelopePoint,
   pointX: number,
-  pointY: number,
+  blueY: number,
+  greenY: number,
   width: number,
 ) {
   if (pointX < -40 || pointX > width + 40) return;
   const r = TEMPO_POINT_RADIUS;
-  // Verde: cambia la velocidad de las pistas (y con ella el clic). Azul (el
-  // color del carril): solo el clic.
-  const speed = point.kind !== "describe";
-  context.lineWidth = 1.5;
-  context.strokeStyle = speed ? SPEED_POINT_COLOR : accentRgba(1);
-  context.fillStyle = speed ? SPEED_POINT_COLOR : themedRgba(20, 24, 24, 0.95);
-  context.beginPath();
-  if (point.kind === "regionStart") {
-    context.rect(pointX - r, pointY - r, r * 2, r * 2);
-  } else {
-    context.arc(pointX, pointY, r, 0, Math.PI * 2);
-  }
-  context.fill();
-  context.stroke();
-
-  // Etiqueta con el tempo, encima del punto.
-  const label = formatTempoBpm(point.bpm);
+  const together = Math.abs(blueY - greenY) < 0.5;
   context.font = '700 10px "Space Grotesk", sans-serif';
   context.textBaseline = "alphabetic";
-  context.fillStyle = speed ? SPEED_POINT_COLOR : accentRgba(1);
-  context.fillText(label, pointX + r + 3, pointY - r - 1);
+
+  // Azul: aro hueco (más grande, para que el verde quepa dentro).
+  const ring = r + 2.5;
+  context.lineWidth = 1.5;
+  context.strokeStyle = accentRgba(1);
+  context.fillStyle = themedRgba(20, 24, 24, 0.95);
+  context.beginPath();
+  if (point.kind === "regionStart") {
+    context.rect(pointX - ring, blueY - ring, ring * 2, ring * 2);
+  } else {
+    context.arc(pointX, blueY, ring, 0, Math.PI * 2);
+  }
+  if (!(together && point.greenVisible)) context.fill();
+  context.stroke();
+  if (!together || !point.greenVisible) {
+    context.fillStyle = accentRgba(1);
+    context.fillText(formatTempoBpm(point.bpm), pointX + ring + 3, blueY + ring + 9);
+  }
+
+  // Verde: punto relleno con el tempo de las pistas.
+  if (!point.greenVisible) return;
+  context.fillStyle = SPEED_POINT_COLOR;
+  context.beginPath();
+  if (point.kind === "regionStart") {
+    context.rect(pointX - r, greenY - r, r * 2, r * 2);
+  } else {
+    context.arc(pointX, greenY, r, 0, Math.PI * 2);
+  }
+  context.fill();
+  context.fillText(formatTempoBpm(point.trackBpm), pointX + ring + 3, greenY - r - 1);
 }

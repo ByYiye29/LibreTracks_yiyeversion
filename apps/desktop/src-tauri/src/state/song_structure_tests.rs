@@ -111,6 +111,7 @@ pub(crate) fn song_with_sections(a: f64, b: f64, c: f64) -> Song {
             bpm: 120.0,
             ramp: false,
             source_bpm: None,
+            track_ratio: None,
         }],
         time_signature_markers: vec![],
         regions: vec![

@@ -1523,6 +1523,7 @@ pub fn merge_extracted_song_package(
             bpm: injected_bpm,
             ramp: false,
             source_bpm: None,
+            track_ratio: None,
         });
     }
     for marker in &manifest.tempo_markers {
@@ -1786,6 +1787,7 @@ mod tests {
                 bpm: 100.0,
                 ramp: false,
                 source_bpm: None,
+                track_ratio: None,
             },
             TempoMarker {
                 id: "b".into(),
@@ -1793,6 +1795,7 @@ mod tests {
                 bpm: 140.0,
                 ramp: false,
                 source_bpm: None,
+                track_ratio: None,
             },
         ];
         assert_eq!(song_bpm_at(&s, 5.0), 100.0);
@@ -1919,6 +1922,7 @@ mod tests {
             bpm: 90.0,
             ramp: false,
             source_bpm: None,
+            track_ratio: None,
         }];
         source.time_signature_markers = vec![TimeSignatureMarker {
             id: "ts".into(),

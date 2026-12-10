@@ -89,6 +89,7 @@ pub(super) fn apply_tempo_analysis_to_song(
                 bpm: marker.bpm,
                 ramp: marker.ramp,
                 source_bpm: None,
+                track_ratio: None,
             });
         }
     }

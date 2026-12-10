@@ -338,6 +338,7 @@ impl TempoMarkerFixture {
             bpm,
             ramp: false,
             source_bpm: None,
+            track_ratio: None,
         }
     }
 }

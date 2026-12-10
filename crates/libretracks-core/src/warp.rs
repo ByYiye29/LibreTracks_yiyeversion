@@ -400,6 +400,7 @@ mod tests {
                     bpm: 90.0,
                     ramp: false,
                     source_bpm: None,
+                    track_ratio: None,
                 },
                 TempoMarker {
                     id: "m2".into(),
@@ -407,6 +408,7 @@ mod tests {
                     bpm: 140.0,
                     ramp: false,
                     source_bpm: None,
+                    track_ratio: None,
                 },
             ],
         );
@@ -425,6 +427,7 @@ mod tests {
                 bpm: 140.0,
                 ramp: false,
                 source_bpm: None,
+                track_ratio: None,
             }],
         );
         // Region starting at 5.0 inherits 140 BPM from the marker.

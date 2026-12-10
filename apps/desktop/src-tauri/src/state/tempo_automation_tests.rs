@@ -302,7 +302,11 @@ fn moving_a_blue_click_point_keeps_the_green_points_and_the_track_speed() {
             .map(|marker| (marker.start_seconds, marker.bpm, marker.source_bpm, marker.ramp))
             .collect::<Vec<_>>()
     };
-    let (speed_before, greens_before) = (speeds(&session), greens(&session));
+    let tracks = |session: &super::DesktopSession| {
+        let song = song_of(session);
+        [4.0, 12.0, 18.0, 24.0, 28.0, 36.0].map(|source| libretracks_core::tempo_automation::track_bpm_at(&song, source))
+    };
+    let (speed_before, greens_before, tracks_before) = (speeds(&session), greens(&session), tracks(&session));
 
     // Azul en 12 y en 24 (dentro de la rampa): solo el clic.
     for source in [12.0, 24.0] {
@@ -314,4 +318,23 @@ fn moving_a_blue_click_point_keeps_the_green_points_and_the_track_speed() {
         assert!((before - after).abs() < 1e-6, "las pistas no cambian: {speed_before:?} → {speed_after:?}");
     }
     assert_eq!(greens(&session), greens_before, "los verdes se quedan igual");
+    // La línea verde (el tempo de las pistas) tampoco se mueve; la azul sí.
+    let tracks_after = tracks(&session);
+    for (before, after) in tracks_before.iter().zip(tracks_after.iter()) {
+        assert!((before - after).abs() < 1e-6, "verde quieta: {tracks_before:?} → {tracks_after:?}");
+    }
+    let click_at_12 = libretracks_core::effective_bpm_at(&song_of(&session), 12.0);
+    assert!((click_at_12 - (base + 7.0)).abs() < 1e-6, "{click_at_12}");
+
+    // Mover el verde del arranque mueve también el azul de 12 (en proporción)
+    // y la línea verde, sin perder la diferencia entre las dos.
+    let region_id = "r2".to_string();
+    session
+        .set_song_speed_bpm(&SpeedPointRef { marker_id: None, region_id: Some(region_id) }, base * 1.1, &audio)
+        .expect("verde del arranque");
+    let song = song_of(&session);
+    let click = libretracks_core::effective_bpm_at(&song, 12.0);
+    let track = libretracks_core::tempo_automation::track_bpm_at(&song, 12.0);
+    assert!((click - (base + 7.0) * 1.1).abs() < 0.01, "el azul sigue al verde: {click}");
+    assert!((track - base * 1.1).abs() < 0.01, "la verde: {track}");
 }

@@ -12,6 +12,9 @@
 //!   misma proporción, así que la velocidad no se mueve;
 //! - sobre un punto de velocidad, igual: su tempo y su `source_bpm` en la
 //!   misma proporción.
+//!
+//! El tempo de las pistas (la línea verde del carril) tampoco se mueve: la
+//! marca anota la proporción entre él y el clic (`TempoMarker::track_ratio`).
 
 use libretracks_core::{source_seconds_at_view, Song, TempoMarker};
 
@@ -19,7 +22,7 @@ use crate::audio::engine::AudioController;
 use crate::infra::error::DesktopError;
 use crate::models::TransportSnapshot;
 
-use super::{timestamp_suffix, DesktopSession};
+use super::DesktopSession;
 
 const SAME_POINT: f64 = 1e-4;
 
@@ -59,6 +62,42 @@ fn governing_bpm(song: &Song, source: f64) -> f64 {
 }
 
 pub(super) fn apply_click_tempo(song: &mut Song, source: f64, bpm: f64) {
+    // Las pistas siguen a su tempo (la línea verde no se mueve): se anota en
+    // la marca la proporción entre ese tempo y el clic nuevo.
+    let track = libretracks_core::tempo_automation::track_bpm_at(song, source);
+    move_click(song, source, bpm);
+    keep_track_tempo(song, source, bpm, track);
+}
+
+/// Anota en la marca de `source` (creándola si hace falta, también en el 0)
+/// que las pistas siguen a `track` BPM aunque el clic vaya a `bpm`.
+fn keep_track_tempo(song: &mut Song, source: f64, bpm: f64, track: f64) {
+    let ratio = track / bpm;
+    let ratio = (ratio.is_finite() && ratio > 0.0 && (ratio - 1.0).abs() > 1e-6).then_some(ratio);
+    if let Some(marker) = song
+        .tempo_markers
+        .iter_mut()
+        .find(|marker| (marker.start_seconds - source).abs() < SAME_POINT)
+    {
+        marker.track_ratio = ratio;
+        return;
+    }
+    if ratio.is_none() {
+        return;
+    }
+    song.tempo_markers.push(TempoMarker {
+        id: super::tempo_automation::new_marker_id("click"),
+        start_seconds: source.max(0.0),
+        bpm,
+        ramp: false,
+        source_bpm: None,
+        track_ratio: ratio,
+    });
+    song.tempo_markers
+        .sort_by(|left, right| left.start_seconds.total_cmp(&right.start_seconds));
+}
+
+fn move_click(song: &mut Song, source: f64, bpm: f64) {
     // Sobre un punto de velocidad: describir de otra forma sin cambiar la
     // velocidad (tempo y grabado en la misma proporción).
     if let Some(marker) = song
@@ -105,12 +144,16 @@ fn set_describing_marker(song: &mut Song, source: f64, bpm: f64) {
         song.bpm = bpm;
         return;
     }
+    // Dentro de una rampa, la marca la parte en dos y el clic sigue
+    // deslizando desde ella hasta la siguiente.
+    let ramp = libretracks_core::tempo_ramp::tempo_span_at(song, source).is_ramp();
     song.tempo_markers.push(TempoMarker {
-        id: format!("tempo_marker_{}", timestamp_suffix()),
+        id: super::tempo_automation::new_marker_id("click"),
         start_seconds: source,
         bpm,
-        ramp: false,
+        ramp,
         source_bpm: None,
+        track_ratio: None,
     });
     song.tempo_markers
         .sort_by(|left, right| left.start_seconds.total_cmp(&right.start_seconds));

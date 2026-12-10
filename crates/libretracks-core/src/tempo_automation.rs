@@ -60,6 +60,45 @@ pub fn tempos_at(song: &Song, source_seconds: f64) -> (f64, f64) {
     WarpMap::build(song).tempos_at_source(song, source_seconds)
 }
 
+/// Tempo de las PISTAS (la línea verde del carril) en ese segundo de fuente:
+/// el del clic por la proporción que anotó «ajustar el clic»
+/// (`TempoMarker::track_ratio`) en la marca que rige ahí. Sin correcciones del
+/// clic, el mismo tempo del clic. En una rampa, recta entre sus dos puntos.
+pub fn track_bpm_at(song: &Song, source_seconds: f64) -> f64 {
+    let click = effective_bpm_at(song, source_seconds);
+    let Some(index) = region_index_at(song, source_seconds) else {
+        return click;
+    };
+    let region = &song.regions[index];
+    let mut markers: Vec<&TempoMarker> = song
+        .tempo_markers
+        .iter()
+        .filter(|marker| {
+            marker.start_seconds >= region.start_seconds - EPS
+                && marker.start_seconds < region.end_seconds - EPS
+        })
+        .collect();
+    markers.sort_by(|a, b| a.start_seconds.total_cmp(&b.start_seconds));
+    let Some(position) = markers
+        .iter()
+        .rposition(|marker| marker.start_seconds <= source_seconds + EPS)
+    else {
+        return click;
+    };
+    let governing = markers[position];
+    let track = |marker: &TempoMarker| marker.bpm * marker.track_ratio.unwrap_or(1.0);
+    match markers.get(position + 1) {
+        Some(next) if governing.ramp && next.start_seconds > governing.start_seconds + EPS => {
+            let fraction = ((source_seconds - governing.start_seconds)
+                / (next.start_seconds - governing.start_seconds))
+                .clamp(0.0, 1.0);
+            track(governing) + (track(next) - track(governing)) * fraction
+        }
+        _ if governing.ramp => click * governing.track_ratio.unwrap_or(1.0),
+        _ => track(governing),
+    }
+}
+
 /// Activa el warp de la región si no lo tenía, con el tempo de su arranque
 /// como tempo original: no cambia nada de lo que suena, pero a partir de ahí
 /// el audio puede estirarse.
@@ -156,6 +195,7 @@ fn pin_next_region_tempo(song: &mut Song, region: &SongRegion, new_id: &dyn Fn(&
         bpm,
         ramp: false,
         source_bpm: None,
+        track_ratio: None,
     });
     sort_markers(song);
 }
@@ -191,6 +231,10 @@ pub fn insert_speed_marker(
     }
     // Una marca dentro de una rampa la parte en dos y sigue la línea.
     let ramp = crate::tempo_ramp::tempo_span_at(song, source_seconds).is_ramp();
+    // Ni el clic ni el tempo de las pistas cambian aquí: hereda la diferencia
+    // entre las dos líneas que hubiera.
+    let track_ratio = Some(track_bpm_at(song, source_seconds) / target)
+        .filter(|ratio| ratio.is_finite() && *ratio > 0.0 && (ratio - 1.0).abs() > 1e-6);
     let id = new_id("speed");
     song.tempo_markers.push(TempoMarker {
         id: id.clone(),
@@ -198,6 +242,7 @@ pub fn insert_speed_marker(
         bpm: target,
         ramp,
         source_bpm: Some(recorded),
+        track_ratio,
     });
     sort_markers(song);
     Ok(Some(id))
@@ -239,6 +284,7 @@ pub fn set_speed_bpm(
             bpm,
             ramp: false,
             source_bpm: None,
+            track_ratio: None,
         });
     } else {
         return Err(SpeedEditError::MarkerNotFound);
@@ -363,6 +409,7 @@ pub fn set_region_start_ramp(
                 bpm,
                 ramp,
                 source_bpm: None,
+                track_ratio: None,
             });
             sort_markers(song);
         }

@@ -219,6 +219,7 @@ mod tests {
             bpm,
             ramp,
             source_bpm: None,
+            track_ratio: None,
         };
         let markers = vec![
             marker(20.0, 80.0, false),

@@ -12,18 +12,20 @@ import {
   bpmToLaneY,
   clampTempo,
   formatTempoBpm,
-  hitTempoEnvelopePoint,
+  hitTempoEnvelopeHandle,
   laneYToBpm,
   tempoEnvelopeBpmAt,
   tempoEnvelopePoints,
   tempoEnvelopeRange,
   tempoPointMoveBounds,
   type TempoEnvelopePoint,
+  type TempoLaneLayer,
 } from "./tempoEnvelope";
 
 /** Lo que el carril pide al resto de la app (ver `timelineMenus`). */
 export type TempoLaneActions = {
-  setPointBpm: (point: TempoEnvelopePoint, bpm: number) => Promise<void> | void;
+  /** Verde: el tempo de las pistas (y el clic con él). Azul: solo el clic. */
+  setPointBpm: (point: TempoEnvelopePoint, bpm: number, layer: TempoLaneLayer) => Promise<void> | void;
   movePoint: (point: TempoEnvelopePoint, seconds: number, bpm: number | null) => Promise<void> | void;
   insertPoint: (seconds: number, bpm?: number) => Promise<void> | void;
   openPointMenu: (event: ReactMouseEvent, point: TempoEnvelopePoint) => void;
@@ -45,6 +47,7 @@ type TempoLaneOverlayProps = {
 
 type Drag = {
   point: TempoEnvelopePoint;
+  layer: TempoLaneLayer;
   pointerId: number;
   startClientX: number;
   startClientY: number;
@@ -62,8 +65,10 @@ const DRAG_THRESHOLD_PX = 3;
  * curva (Renderer/drawTempoLane); aquí solo se cogen los puntos, se enseña el
  * arrastre en curso y se manda el cambio al soltar.
  *
- * - Arrastrar un punto arriba/abajo cambia el tempo desde ahí (Mayúsculas =
- *   ajuste fino); a los lados lo mueve (solo puntos de velocidad).
+ * - Arrastrar un punto VERDE arriba/abajo cambia el tempo de las pistas desde
+ *   ahí, y el clic con él; uno AZUL, solo el clic (Mayúsculas = ajuste fino).
+ *   Si están juntos se coge el verde; con Alt, el azul. A los lados se mueve
+ *   un punto verde de velocidad.
  * - Doble clic en la curva añade un punto en ese instante y con ese tempo.
  * - Clic derecho: el menú del punto o del carril.
  */
@@ -101,16 +106,23 @@ export function TempoLaneOverlay({
   const xOfSeconds = (seconds: number) =>
     secondsToScreenX(seconds, getCameraX(), getPixelsPerSecond());
 
+  const layerBpm = (point: TempoEnvelopePoint, layer: TempoLaneLayer) =>
+    layer === "green" ? point.trackBpm : point.bpm;
+  const movable = (current: Drag) => current.point.kind === "speed" && current.layer === "green";
+
   const finish = async (current: Drag) => {
     if (!current.moved) return;
-    const { point } = current;
-    const bpmChanged = Math.abs(current.bpm - point.bpm) >= 0.005;
-    const secondsChanged =
-      point.kind === "speed" && Math.abs(current.seconds - point.seconds) >= 1e-3;
+    const { point, layer } = current;
+    const original = layerBpm(point, layer);
+    const bpmChanged = Math.abs(current.bpm - original) >= 0.005;
+    const secondsChanged = movable(current) && Math.abs(current.seconds - point.seconds) >= 1e-3;
     if (secondsChanged) {
-      await actions.movePoint(point, current.seconds, bpmChanged ? current.bpm : null);
+      // El tempo nuevo va al clic del punto; la diferencia con el verde se
+      // conserva (`bpm × trackRatio`).
+      const clickBpm = bpmChanged && original > 0 ? clampTempo((current.bpm * point.bpm) / original) : null;
+      await actions.movePoint(point, current.seconds, clickBpm);
     } else if (bpmChanged) {
-      await actions.setPointBpm(point, current.bpm);
+      await actions.setPointBpm(point, current.bpm, layer);
     }
   };
 
@@ -123,20 +135,22 @@ export function TempoLaneOverlay({
       onPointerDown={(event: ReactPointerEvent<HTMLDivElement>) => {
         if (event.button !== 0) return;
         const { x, y } = localXY(event.currentTarget, event.clientX, event.clientY);
-        const hit = hitTempoEnvelopePoint(points, x, y, xOfSeconds, laneHeight, range);
-        if (!hit) return;
+        const handle = hitTempoEnvelopeHandle(points, x, y, xOfSeconds, laneHeight, range, event.altKey);
+        if (!handle) return;
+        const hit = handle.point;
         event.preventDefault();
         event.stopPropagation();
         event.currentTarget.setPointerCapture?.(event.pointerId);
         const next: Drag = {
           point: hit,
+          layer: handle.layer,
           pointerId: event.pointerId,
           startClientX: event.clientX,
           startClientY: event.clientY,
-          startY: bpmToLaneY(hit.bpm, laneHeight, range),
+          startY: bpmToLaneY(layerBpm(hit, handle.layer), laneHeight, range),
           moved: false,
           seconds: hit.seconds,
-          bpm: hit.bpm,
+          bpm: layerBpm(hit, handle.layer),
         };
         dragRef.current = next;
         setDrag(next);
@@ -152,7 +166,7 @@ export function TempoLaneOverlay({
         const fine = event.shiftKey ? 0.1 : 1;
         const bpm = laneYToBpm(current.startY + dy * fine, laneHeight, range);
         let seconds = current.point.seconds;
-        if (current.point.kind === "speed" && Math.abs(dx) >= DRAG_THRESHOLD_PX) {
+        if (movable(current) && Math.abs(dx) >= DRAG_THRESHOLD_PX) {
           const bounds = tempoPointMoveBounds(points, current.point);
           seconds = Math.min(bounds.max, Math.max(bounds.min, snappedSecondsAtX(x)));
         }
@@ -176,24 +190,30 @@ export function TempoLaneOverlay({
         // Un punto ya lo ha cogido el pointerdown; el resto del carril busca.
         if (event.button !== 0 || dragRef.current) return;
         const { x, y } = localXY(event.currentTarget, event.clientX, event.clientY);
-        if (hitTempoEnvelopePoint(points, x, y, xOfSeconds, laneHeight, range)) return;
+        if (hitTempoEnvelopeHandle(points, x, y, xOfSeconds, laneHeight, range)) return;
         onEmptyMouseDown(event);
       }}
       onDoubleClick={(event) => {
         event.preventDefault();
         event.stopPropagation();
         const { x, y } = localXY(event.currentTarget, event.clientX, event.clientY);
-        if (hitTempoEnvelopePoint(points, x, y, xOfSeconds, laneHeight, range)) return;
+        if (hitTempoEnvelopeHandle(points, x, y, xOfSeconds, laneHeight, range)) return;
         const seconds = snappedSecondsAtX(x);
-        if (tempoEnvelopeBpmAt(points, seconds) === null) return;
-        void actions.insertPoint(seconds, clampTempo(laneYToBpm(y, laneHeight, range)));
+        const click = tempoEnvelopeBpmAt(points, seconds);
+        const track = tempoEnvelopeBpmAt(points, seconds, "green");
+        if (click === null) return;
+        // Un punto verde con el tempo de las pistas de esa altura; el clic
+        // conserva su diferencia con él.
+        const wanted = laneYToBpm(y, laneHeight, range);
+        const factor = track && click > 0 ? track / click : 1;
+        void actions.insertPoint(seconds, clampTempo(wanted / factor));
       }}
       onContextMenu={(event) => {
         event.preventDefault();
         event.stopPropagation();
         const { x, y } = localXY(event.currentTarget, event.clientX, event.clientY);
-        const hit = hitTempoEnvelopePoint(points, x, y, xOfSeconds, laneHeight, range);
-        if (hit) actions.openPointMenu(event, hit);
+        const hit = hitTempoEnvelopeHandle(points, x, y, xOfSeconds, laneHeight, range, event.altKey);
+        if (hit) actions.openPointMenu(event, hit.point);
         else actions.openLaneMenu(event, snappedSecondsAtX(x));
       }}
     >
@@ -202,7 +222,8 @@ export function TempoLaneOverlay({
           x={xOfSeconds(drag.seconds)}
           y={bpmToLaneY(drag.bpm, laneHeight, range)}
           bpm={drag.bpm}
-          originalBpm={drag.point.bpm}
+          originalBpm={layerBpm(drag.point, drag.layer)}
+          layer={drag.layer}
         />
       ) : null}
     </div>
@@ -215,15 +236,20 @@ function TempoDragGhost({
   y,
   bpm,
   originalBpm,
+  layer,
 }: {
   x: number;
   y: number;
   bpm: number;
   originalBpm: number;
+  layer: TempoLaneLayer;
 }) {
   const percent = Math.round((bpm / originalBpm) * 100);
   return (
-    <div className="lt-tempo-drag-ghost" style={{ transform: `translate(${x}px, ${y}px)` }}>
+    <div
+      className={`lt-tempo-drag-ghost lt-tempo-drag-ghost-${layer}`}
+      style={{ transform: `translate(${x}px, ${y}px)` }}
+    >
       <span className="lt-tempo-drag-ghost-dot" />
       <span className="lt-tempo-drag-ghost-label">
         {formatTempoBpm(bpm)} BPM{percent !== 100 ? ` · ${percent}%` : ""}

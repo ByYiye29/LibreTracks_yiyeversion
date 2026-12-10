@@ -145,6 +145,7 @@ fn the_lead_before_a_jump_is_measured_in_the_music_that_plays_before_it() {
         bpm: 120.0,
         ramp: false,
         source_bpm: None,
+        track_ratio: None,
     }];
     let grid = LeadGrid::new(&song);
     let items = Items::standard();

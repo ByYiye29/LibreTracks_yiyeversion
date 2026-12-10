@@ -4119,6 +4119,7 @@ fn add_varispeed_tempo_boundaries(source_song: &Song, runtime: &mut Song) {
             bpm: effective_bpm_at(source_song, region.start_seconds) * scale,
             ramp: in_ramp(region.start_seconds),
             source_bpm: None,
+            track_ratio: None,
         });
         synthetic_markers.push(TempoMarker {
             id: format!("{}_varispeed_end", region.id),
@@ -4126,6 +4127,7 @@ fn add_varispeed_tempo_boundaries(source_song: &Song, runtime: &mut Song) {
             bpm: effective_bpm_at(source_song, region.end_seconds),
             ramp: in_ramp(region.end_seconds),
             source_bpm: None,
+            track_ratio: None,
         });
     }
     runtime.tempo_markers.extend(synthetic_markers);

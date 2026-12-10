@@ -2706,9 +2706,9 @@ const en = {
     tempoLane: {
       trackName: "Tempo",
       trackHeaderAria: "Tempo automation lane",
-      trackMeta: "Green: speed · Blue: click",
+      trackMeta: "Green: tracks · Blue: click (Alt + drag)",
       laneAria:
-        "Tempo lane: green points change the speed of the tracks, blue ones only the click; double-click to add a green point",
+        "Tempo lane: the green line is the tempo of the tracks (move it and the click follows) and the blue one only the click; when they overlap, Alt + drag moves the blue one; double-click to add a green point",
       show: "Show tempo lane",
       hide: "Hide tempo lane",
       addPoint: "Add tempo point here",
@@ -2726,7 +2726,10 @@ const en = {
       greenPoint: "Green point: track speed (the click follows it)",
       bluePoint: "Blue point: click only (the tracks do not change)",
       makeGreen: "Turn into a green point (changes the speed of the tracks)",
-      makeBlue: "Turn into a blue point (click only; the tracks go back to their speed)",
+      makeBlue: "Remove the speed change (click only)",
+      pointInfo: "Green (tracks): {{green}} BPM · Blue (click): {{blue}} BPM",
+      setGreenBpm: "Track tempo (green; the click follows)…",
+      setBlueBpm: "Click tempo (blue; the tracks stay)…",
       addGreenPoint: "Add a green point here (track speed)",
       addBluePoint: "Add a blue point here (click only)…",
       createMeter: "Time signature change here…",

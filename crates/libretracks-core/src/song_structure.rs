@@ -809,6 +809,7 @@ pub fn build_arrangement(
                 bpm: wanted,
                 ramp: false,
                 source_bpm: None,
+                track_ratio: None,
             });
             generated_tempo.push(true);
         }
@@ -822,6 +823,7 @@ pub fn build_arrangement(
                     bpm: marker.bpm,
                     ramp: marker.ramp,
                     source_bpm: None,
+                    track_ratio: None,
                 });
             }
         }

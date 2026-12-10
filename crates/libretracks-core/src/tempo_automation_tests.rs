@@ -55,6 +55,7 @@ fn tempo(at: f64, bpm: f64) -> TempoMarker {
         bpm,
         ramp: false,
         source_bpm: None,
+        track_ratio: None,
     }
 }
 

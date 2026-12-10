@@ -9,6 +9,11 @@
  * editarla en el carril. Fuera de las canciones no hay curva: el audio no se
  * estira entre ellas.
  *
+ * Dos líneas: la AZUL es el tempo del clic (`bpm` de las marcas) y la VERDE
+ * el tempo al que suenan las pistas (`bpm × trackRatio`). Tras analizar una
+ * canción coinciden; «ajustar el clic» mueve solo la azul y un cambio de
+ * velocidad mueve las dos.
+ *
  * Todo en segundos de VISTA, como el resto del timeline. Módulo puro: lo usan
  * el dibujo del canvas y la capa de interacción, que así no se desalinean.
  */
@@ -35,7 +40,13 @@ export type TempoEnvelopePoint = {
   key: string;
   kind: TempoEnvelopePointKind;
   seconds: number;
+  /** Tempo del clic (línea azul). */
   bpm: number;
+  /** Tempo de las pistas (línea verde). */
+  trackBpm: number;
+  /** Lleva punto verde: cambia (o dobla) la línea verde. Un punto que solo
+   * corrige el clic deja la verde recta y no lo enseña. */
+  greenVisible: boolean;
   /** Desliza hasta el punto siguiente (rampa). */
   ramp: boolean;
   regionId: string;
@@ -52,6 +63,11 @@ export type TempoEnvelopeSegment = {
   toBpm: number;
 };
 
+/** Qué línea se coge en un punto: la verde (pistas y clic) o la azul. */
+export type TempoLaneLayer = "green" | "blue";
+
+export type TempoEnvelopeHandle = { point: TempoEnvelopePoint; layer: TempoLaneLayer };
+
 export type TempoEnvelopeRange = { low: number; high: number };
 
 function sortedRegions(song: SongView) {
@@ -64,6 +80,7 @@ function sortedRegions(song: SongView) {
 export function tempoEnvelopePoints(song: SongView): TempoEnvelopePoint[] {
   const points: TempoEnvelopePoint[] = [];
   for (const region of sortedRegions(song)) {
+    let previous: TempoEnvelopePoint | null = null;
     for (const point of songTempoPoints(song, region)) {
       const atStart = Math.abs(point.seconds - region.startSeconds) < 1e-3;
       const kind: TempoEnvelopePointKind =
@@ -72,32 +89,48 @@ export function tempoEnvelopePoints(song: SongView): TempoEnvelopePoint[] {
           : point.marker.sourceBpm != null
             ? "speed"
             : "describe";
-      points.push({
+      const trackBpm = point.bpm * (point.marker?.trackRatio ?? 1);
+      const straightGreen: boolean =
+        kind === "describe" &&
+        previous !== null &&
+        !previous.ramp &&
+        !point.ramp &&
+        Math.abs(trackBpm - previous.trackBpm) < 0.01;
+      const envelopePoint: TempoEnvelopePoint = {
         key: kind === "regionStart" ? `start:${region.id}` : (point.marker as TempoMarkerSummary).id,
         kind,
         seconds: point.seconds,
         bpm: point.bpm,
+        trackBpm,
+        greenVisible: !straightGreen,
         ramp: point.ramp,
         regionId: region.id,
         regionStartSeconds: region.startSeconds,
         regionEndSeconds: region.endSeconds,
         marker: point.marker,
-      });
+      };
+      points.push(envelopePoint);
+      previous = envelopePoint;
     }
   }
   return points;
 }
 
-/** Los tramos de la curva: plano hasta el siguiente punto, o en rampa. */
-export function tempoEnvelopeSegments(points: TempoEnvelopePoint[]): TempoEnvelopeSegment[] {
+/** Los tramos de la curva (la azul, o la verde con `layer`): plano hasta el
+ * siguiente punto, o en rampa. */
+export function tempoEnvelopeSegments(
+  points: TempoEnvelopePoint[],
+  layer: TempoLaneLayer = "blue",
+): TempoEnvelopeSegment[] {
+  const value = (point: TempoEnvelopePoint) => (layer === "green" ? point.trackBpm : point.bpm);
   const segments: TempoEnvelopeSegment[] = [];
   points.forEach((point, index) => {
     const next = points[index + 1];
     const sameRegion = next && next.regionId === point.regionId;
     const toSeconds = sameRegion ? next.seconds : point.regionEndSeconds;
-    const toBpm = sameRegion && point.ramp ? next.bpm : point.bpm;
+    const toBpm = sameRegion && point.ramp ? value(next) : value(point);
     if (toSeconds > point.seconds) {
-      segments.push({ fromSeconds: point.seconds, toSeconds, fromBpm: point.bpm, toBpm });
+      segments.push({ fromSeconds: point.seconds, toSeconds, fromBpm: value(point), toBpm });
     }
   });
   return segments;
@@ -107,7 +140,7 @@ export function tempoEnvelopeSegments(points: TempoEnvelopePoint[]): TempoEnvelo
  * al menos 40 BPM de alto para que mover un punto tenga recorrido. */
 export function tempoEnvelopeRange(points: TempoEnvelopePoint[]): TempoEnvelopeRange {
   if (points.length === 0) return { low: 60, high: 180 };
-  const bpms = points.map((point) => point.bpm);
+  const bpms = points.flatMap((point) => [point.bpm, point.trackBpm]);
   let low = Math.floor((Math.min(...bpms) - 20) / 10) * 10;
   let high = Math.ceil((Math.max(...bpms) + 20) / 10) * 10;
   if (high - low < 40) {
@@ -142,9 +175,14 @@ export function clampTempo(bpm: number): number {
   return Math.min(TEMPO_MAX_BPM, Math.max(TEMPO_MIN_BPM, bpm));
 }
 
-/** El tempo de la curva en ese instante (dentro de una canción), o null. */
-export function tempoEnvelopeBpmAt(points: TempoEnvelopePoint[], seconds: number): number | null {
-  const segments = tempoEnvelopeSegments(points);
+/** El tempo de la curva (azul, o verde con `layer`) en ese instante (dentro
+ * de una canción), o null. */
+export function tempoEnvelopeBpmAt(
+  points: TempoEnvelopePoint[],
+  seconds: number,
+  layer: TempoLaneLayer = "blue",
+): number | null {
+  const segments = tempoEnvelopeSegments(points, layer);
   const segment = segments.find((item) => seconds >= item.fromSeconds && seconds < item.toSeconds);
   if (!segment) return null;
   const length = segment.toSeconds - segment.fromSeconds;
@@ -152,8 +190,38 @@ export function tempoEnvelopeBpmAt(points: TempoEnvelopePoint[], seconds: number
   return segment.fromBpm + (segment.toBpm - segment.fromBpm) * fraction;
 }
 
-/** El punto bajo el puntero (x, y en píxeles del carril), el más cercano
- * dentro de `TEMPO_POINT_HIT_PX`. */
+/** El punto (y su línea) bajo el puntero (x, y en píxeles del carril), el
+ * más cercano dentro de `TEMPO_POINT_HIT_PX`. Si el verde y el azul están
+ * juntos gana el verde (mueve los dos), salvo con `preferBlue` (Alt). */
+export function hitTempoEnvelopeHandle(
+  points: TempoEnvelopePoint[],
+  x: number,
+  y: number,
+  secondsToX: (seconds: number) => number,
+  laneHeight: number,
+  range: TempoEnvelopeRange,
+  preferBlue = false,
+): TempoEnvelopeHandle | null {
+  let best: TempoEnvelopeHandle | null = null;
+  let bestDistance = TEMPO_POINT_HIT_PX;
+  const order: TempoLaneLayer[] = preferBlue ? ["blue", "green"] : ["green", "blue"];
+  for (const point of points) {
+    const dx = secondsToX(point.seconds) - x;
+    for (const layer of order) {
+      if (layer === "green" && !point.greenVisible) continue;
+      const value = layer === "green" ? point.trackBpm : point.bpm;
+      const distance = Math.hypot(dx, bpmToLaneY(value, laneHeight, range) - y);
+      // Empate (puntos juntos): se queda el primero del orden.
+      if (distance < bestDistance - 0.5 || (best === null && distance <= bestDistance)) {
+        best = { point, layer };
+        bestDistance = distance;
+      }
+    }
+  }
+  return best;
+}
+
+/** El punto bajo el puntero, cualquiera de sus dos líneas. */
 export function hitTempoEnvelopePoint(
   points: TempoEnvelopePoint[],
   x: number,
@@ -162,18 +230,7 @@ export function hitTempoEnvelopePoint(
   laneHeight: number,
   range: TempoEnvelopeRange,
 ): TempoEnvelopePoint | null {
-  let best: TempoEnvelopePoint | null = null;
-  let bestDistance = TEMPO_POINT_HIT_PX;
-  for (const point of points) {
-    const dx = secondsToX(point.seconds) - x;
-    const dy = bpmToLaneY(point.bpm, laneHeight, range) - y;
-    const distance = Math.hypot(dx, dy);
-    if (distance <= bestDistance) {
-      best = point;
-      bestDistance = distance;
-    }
-  }
-  return best;
+  return hitTempoEnvelopeHandle(points, x, y, secondsToX, laneHeight, range)?.point ?? null;
 }
 
 /** Hasta dónde puede moverse un punto: dentro de su canción y sin cruzar a

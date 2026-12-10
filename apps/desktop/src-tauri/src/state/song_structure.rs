@@ -393,6 +393,7 @@ pub(super) fn apply_structure(
                 bpm,
                 ramp: false,
                 source_bpm: None,
+                track_ratio: None,
             });
             tempo_flags.push(false);
         }

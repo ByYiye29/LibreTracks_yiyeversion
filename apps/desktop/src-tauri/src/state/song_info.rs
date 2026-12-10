@@ -56,6 +56,7 @@ pub(super) fn apply_song_region_info(
                     bpm,
                     ramp: false,
                     source_bpm: None,
+                    track_ratio: None,
                 });
                 song.tempo_markers
                     .sort_by(|a, b| a.start_seconds.total_cmp(&b.start_seconds));

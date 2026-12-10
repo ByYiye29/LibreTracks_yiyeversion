@@ -340,6 +340,7 @@ fn moving_a_warped_song_keeps_the_cue_on_the_same_visible_beat() {
         bpm: 120.0,
         ramp: false,
         source_bpm: None,
+        track_ratio: None,
     }];
     // r2 suena a 100 BPM y se estira a los 120 de la línea de tiempo.
     song.regions[1].warp_enabled = true;

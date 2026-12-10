@@ -557,6 +557,10 @@ pub struct TempoMarkerSummary {
     /// describen la grabación.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_bpm: Option<f64>,
+    /// Tempo de las pistas / tempo del clic desde aquí (la línea verde frente
+    /// a la azul). Ausente: 1, las dos coinciden.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub track_ratio: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1587,6 +1591,7 @@ fn tempo_marker_to_warped_summary(song: &Song, marker: &TempoMarker) -> TempoMar
         bpm: marker.bpm,
         ramp: marker.ramp,
         source_bpm: marker.source_bpm,
+        track_ratio: marker.track_ratio,
     }
 }
 
@@ -1981,6 +1986,7 @@ mod tests {
             bpm: 120.0,
             ramp: false,
             source_bpm: None,
+            track_ratio: None,
         }];
         song.regions = vec![region("r1", 0.0, 10.0), region("r2", 10.0, 26.0)];
         // r2 grabada a 100 BPM y estirada a los 120 del timeline.
@@ -2018,6 +2024,7 @@ mod tests {
                     bpm: 150.0,
                     ramp: false,
                     source_bpm: None,
+                    track_ratio: None,
                 }],
                 ..OriginalSnapshot::default()
             },
