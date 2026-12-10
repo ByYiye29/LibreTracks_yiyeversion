@@ -4,6 +4,7 @@ import { closeStructureGuard, useStructureStore } from "./structureStore";
 
 type StructureGuardDialogProps = {
   onEditOriginal: (regionId: string) => void;
+  onEditAsIs: (regionId: string) => void;
 };
 
 /**
@@ -11,7 +12,10 @@ type StructureGuardDialogProps = {
  * hits a song with an applied arrangement, before the edit starts or when the
  * backend rejects it.
  */
-export function StructureGuardDialog({ onEditOriginal }: StructureGuardDialogProps) {
+export function StructureGuardDialog({
+  onEditOriginal,
+  onEditAsIs,
+}: StructureGuardDialogProps) {
   const { t } = useTranslation();
   const guard = useStructureStore((state) => state.guard);
   if (!guard) return null;
@@ -37,6 +41,7 @@ export function StructureGuardDialog({ onEditOriginal }: StructureGuardDialogPro
               {t("transport.structure.guard.title", { name: guard.arrangementName })}
             </h2>
             <p>{t("transport.structure.guard.description")}</p>
+            <p>{t("transport.structure.guard.editAsIsHint")}</p>
           </div>
         </header>
         <div className="lt-settings-modal-body">
@@ -44,12 +49,15 @@ export function StructureGuardDialog({ onEditOriginal }: StructureGuardDialogPro
             <button type="button" onClick={closeStructureGuard} autoFocus>
               {t("transport.structure.guard.cancel")}
             </button>
+            <button type="button" onClick={() => onEditOriginal(guard.regionId)}>
+              {t("transport.structure.guard.editOriginal")}
+            </button>
             <button
               type="button"
               className="is-primary"
-              onClick={() => onEditOriginal(guard.regionId)}
+              onClick={() => onEditAsIs(guard.regionId)}
             >
-              {t("transport.structure.guard.editOriginal")}
+              {t("transport.structure.guard.editAsIs")}
             </button>
           </div>
         </div>

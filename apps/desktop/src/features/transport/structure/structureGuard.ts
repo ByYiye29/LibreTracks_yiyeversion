@@ -43,7 +43,14 @@ export function regionAt(
   return owner;
 }
 
+/** Songs in a medley are edited as they sound: the backend drops their
+ * arrangement on a shape edit instead of refusing it. */
+function isMedleySong(region: SongRegionSummary): boolean {
+  return Boolean(region.medley?.trim());
+}
+
 function requestFor(region: SongRegionSummary): StructureGuardRequest | null {
+  if (isMedleySong(region)) return null;
   const arrangementName = appliedArrangementName(region);
   return arrangementName
     ? { regionId: region.id, regionName: region.name, arrangementName }
@@ -118,7 +125,7 @@ export function useStructureGuard() {
   const isRegionLocked = useCallback(
     (regionId: string) => {
       const region = regions?.find((candidate) => candidate.id === regionId);
-      return Boolean(region && appliedArrangementName(region));
+      return Boolean(region && !isMedleySong(region) && appliedArrangementName(region));
     },
     [regions],
   );

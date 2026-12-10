@@ -168,6 +168,37 @@ describe("structure guard", () => {
     expect(screen.queryByRole("dialog", { name: /Domingo/ })).toBeNull();
   });
 
+  it("«Edit as it is» keeps the song as it sounds and unlocks it", async () => {
+    const desktopApi = await import("../desktopApi");
+    setRegionStructureForTest("region-1", APPLIED);
+    await renderApp();
+    const region = useSongStore.getState().song?.regions.find((r) => r.id === "region-1");
+    await act(async () => {
+      requestStructureEdit([(region?.startSeconds ?? 0) + 0.5]);
+    });
+    await screen.findByRole("dialog", {
+      name: en.transport.structure.guard.title.replace("{{name}}", "Domingo"),
+    });
+    const releaseSpy = vi.spyOn(desktopApi, "releaseSongArrangement");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: en.transport.structure.guard.editAsIs }));
+    });
+    await waitFor(() => {
+      expect(releaseSpy).toHaveBeenCalledWith("region-1");
+    });
+    expect(screen.queryByRole("dialog", { name: /Domingo/ })).toBeNull();
+    await waitFor(() => {
+      expect(requestStructureEdit([(region?.startSeconds ?? 0) + 0.5])).toBe(true);
+    });
+  });
+
+  it("songs in a medley are never locked: the backend drops their arrangement on a shape edit", () => {
+    const medleySong = { ...region("b", 10, 20, APPLIED), medley: "Alabanza" };
+    const song = songWith([region("a", 0, 10, APPLIED), medleySong as never]);
+    expect(lockedRegionAt(song, 15)).toBeNull();
+    expect(lockedRegionAt(song, 5)?.regionId).toBe("a");
+  });
+
   it("only section markers ask: a cue marker in an arranged song is free", async () => {
     setRegionStructureForTest("region-1", APPLIED);
     await renderApp();

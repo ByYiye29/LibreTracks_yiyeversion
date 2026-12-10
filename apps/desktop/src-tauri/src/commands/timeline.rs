@@ -645,6 +645,22 @@ pub fn apply_song_arrangement(
         .map_err(|error| error.to_string())
 }
 
+/// Deja la canción tal como suena con su arreglo y olvida original y
+/// arreglos («Editar como está»).
+#[tauri::command(async)]
+pub fn release_song_arrangement(
+    region_id: String,
+    state: State<'_, DesktopState>,
+) -> Result<SongStructureResult, String> {
+    let mut session = state
+        .session
+        .lock()
+        .map_err(|_| DesktopError::StatePoisoned.to_string())?;
+    session
+        .release_song_arrangement(&region_id, &state.audio)
+        .map_err(|error| error.to_string())
+}
+
 /// Vuelve al original y olvida original y arreglos.
 #[tauri::command(async)]
 pub fn discard_song_structure(

@@ -218,6 +218,7 @@ export const GUEST_COMMAND_ROUTES: Readonly<Record<string, GuestCommandRoute>> =
   delete_tracks: "edit",
   delete_video_clips: "edit",
   discard_song_structure: "edit",
+  release_song_arrangement: "edit",
   duplicate_clip: "edit",
   duplicate_clips: "edit",
   duplicate_ruler_markers: "edit",

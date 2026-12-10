@@ -660,6 +660,7 @@ pub fn run() {
             commands::timeline::reset_arrangement_block,
             commands::timeline::apply_song_arrangement,
             commands::timeline::discard_song_structure,
+            commands::timeline::release_song_arrangement,
             commands::timeline::update_song_region_transpose,
             commands::timeline::update_song_region_warp,
             commands::timeline::set_song_region_tempo,

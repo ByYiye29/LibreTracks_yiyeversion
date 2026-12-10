@@ -1171,8 +1171,8 @@ const en = {
         pillReady: "Ready! View",
         pillError: "Something failed · View",
         saving: "Saving…",
-        saveStems: "Save tracks…",
-        saveDialogTitle: "Where should the tracks of “{{title}}” be saved? (Cancel = don't save them separately)",
+        saveStems: "Save to folder…",
+        saveDialogTitle: "Which folder should the tracks of “{{title}}” go to?",
         savedTo: "Tracks saved in {{path}}",
       },
       preview: {
@@ -2110,6 +2110,7 @@ const en = {
       totalBars: "{{count}} bars in total",
       applied: "Arrangement “{{name}}” applied.",
       backToOriginal: "The song is back to its original.",
+      releasedArrangement: "The song stays as it is and can be edited now.",
       captured: "Original saved.",
       warnings: {
         title: "Warnings",
@@ -2138,6 +2139,9 @@ const en = {
         description:
           "Sections, tempo, meter and key shape the song and are changed in the original. The arrangement is kept and you can apply it again. Clips, MIDI, video, cues and automation can be edited here: the change stays in that block.",
         editOriginal: "Edit original",
+        editAsIs: "Edit as it is",
+        editAsIsHint:
+          "“Edit as it is” keeps the song exactly as it sounds now and unlocks it: markers, tempo and meter included. This song's original and saved arrangements are forgotten (you can undo).",
         cancel: "Cancel",
       },
       live: {

@@ -290,6 +290,7 @@ vi.mock("../features/transport/desktopApi", async (importOriginal) => {
     deleteSongArrangement: vi.fn(testDesktopApiMock.deleteSongArrangement),
     resetArrangementBlock: vi.fn(testDesktopApiMock.resetArrangementBlock),
     discardSongStructure: vi.fn(testDesktopApiMock.discardSongStructure),
+    releaseSongArrangement: vi.fn(testDesktopApiMock.releaseSongArrangement),
     updateLiveRegionMasterGain: vi.fn(testDesktopApiMock.updateLiveRegionMasterGain),
     updateSongRegionMasterGain: vi.fn(testDesktopApiMock.updateSongRegionMasterGain),
     deleteSongRegion: vi.fn(testDesktopApiMock.deleteSongRegion),

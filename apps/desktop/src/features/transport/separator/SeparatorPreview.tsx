@@ -158,14 +158,15 @@ function SeparatorPreview({ localId }: { localId: string }) {
     chosen.map((stem) => ({ key: stem.key, volume: mix[stem.key].volume, muted: mix[stem.key].muted }));
   const folderTitle = () => t("transport.separator.dock.saveDialogTitle", { title: item.title });
 
-  /** Importar: antes, ¿dónde guardo también las pistas? (cancelar = no). */
+  /** Importar al setlist directamente, sin pedir carpeta: las pistas quedan
+   * una sola vez, dentro de la sesión. Para tenerlas también como archivos
+   * está «Guardar en carpeta». */
   const runImport = async () => {
     pause();
-    const folder = await chooseStemsFolder(folderTitle());
     setImporting(true);
     setError(null);
     try {
-      await importSeparation(localId, choices(), { saveTo: folder });
+      await importSeparation(localId, choices());
       closePreview();
     } catch (cause) {
       setError(String(cause));

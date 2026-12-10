@@ -853,3 +853,77 @@ fn shortening_the_section_of_an_edited_block_trims_it_and_warns() {
     assert_eq!(clip.gain, 0.5, "conserva lo suyo");
     close(clip.duration_seconds, 12.0, "recortado al verso nuevo");
 }
+
+// ── Medleys: se editan tal como suenan ──────────────────────────────────────
+
+/// En una canción de medley (montada con un arreglo) añadir una marca o una
+/// marca de tempo no pide «Editar original»: la canción suelta el arreglo y lo
+/// que suena pasa a ser la canción. Deshacer lo devuelve tal cual.
+#[test]
+fn songs_in_a_medley_take_shape_edits_by_dropping_their_arrangement() {
+    let (mut session, audio) = applied();
+    let mut song = song_of(&session);
+    song.regions[1].medley = Some("Alabanza".into());
+    session
+        .persist_song_update(song, &audio, AudioChangeImpact::TimelineWindow, true)
+        .expect("nombre del medley");
+    let before = song_of(&session);
+    let clips_before = before.clips.clone();
+
+    session
+        .create_section_marker(36.0, None, None, Some("Puente".into()), &audio)
+        .expect("marca en el medley");
+    let after = song_of(&session);
+    assert!(after.regions[1].structure.is_none(), "soltó el arreglo");
+    assert_eq!(after.regions[1].medley.as_deref(), Some("Alabanza"), "sigue en el medley");
+    assert_eq!(after.clips, clips_before, "el audio no se movió");
+    assert!(
+        after.section_markers.iter().any(|m| (m.start_seconds - 36.0).abs() < 1e-6),
+        "la marca nueva está"
+    );
+
+    session
+        .upsert_song_tempo_marker(40.0, 90.0, &audio)
+        .expect("tempo en el medley");
+
+    session.undo_action(&audio).expect("deshacer tempo");
+    session.undo_action(&audio).expect("deshacer marca");
+    assert_eq!(song_of(&session), before, "vuelve con su arreglo");
+}
+
+/// Fuera de un medley el candado sigue igual.
+#[test]
+fn the_medley_exception_does_not_unlock_other_songs() {
+    let (mut session, audio) = applied();
+    let mut song = song_of(&session);
+    song.regions[0].medley = Some("Otro".into());
+    session
+        .persist_song_update(song, &audio, AudioChangeImpact::TimelineWindow, true)
+        .expect("medley en otra canción");
+    assert_locked(
+        session.create_section_marker(36.0, None, None, Some("Puente".into()), &audio),
+        "marca en la canción con arreglo",
+    );
+}
+
+/// «Editar como está»: la canción se queda tal como suena con su arreglo,
+/// olvida original y arreglos y ya acepta marcas y tempo. Deshacer la
+/// devuelve con su arreglo.
+#[test]
+fn edit_as_it_is_keeps_the_arranged_song_and_unlocks_it() {
+    let (mut session, audio) = applied();
+    let before = song_of(&session);
+    session
+        .release_song_arrangement("r2", &audio)
+        .expect("editar como está");
+    let after = song_of(&session);
+    assert!(after.regions[1].structure.is_none(), "sin arreglo");
+    assert_eq!(after.clips, before.clips, "el audio no se movió");
+    assert_eq!(span(&after, "r2"), span(&before, "r2"), "misma duración");
+    session
+        .create_section_marker(36.0, None, None, Some("Puente".into()), &audio)
+        .expect("marca libre");
+    session.undo_action(&audio).expect("deshacer marca");
+    session.undo_action(&audio).expect("deshacer soltar");
+    assert_eq!(song_of(&session), before, "vuelve con su arreglo");
+}

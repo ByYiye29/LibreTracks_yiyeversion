@@ -9,6 +9,7 @@ import {
   captureSongStructure,
   deleteSongArrangement,
   discardSongStructure,
+  releaseSongArrangement,
   resetArrangementBlock,
   saveSongArrangement,
   updateSectionMarker,
@@ -63,6 +64,17 @@ export function createStructureHandlers(deps: StructureHandlerDeps) {
   };
 
   return {
+    /** «Editar como está» from the guard dialog: the song stays exactly as it
+     * sounds with its arrangement and forgets the original and the saved
+     * arrangements, so sections, tempo and meter edit freely (one undo). */
+    async editAsIs(regionId: string) {
+      closeStructureGuard();
+      await deps.runAction(async () => {
+        finish(regionId, await releaseSongArrangement(regionId));
+        deps.setStatus(deps.t("transport.structure.releasedArrangement"));
+      });
+    },
+
     /** "Edit original" from the guard dialog: go back to the original so the
      * user can edit freely; the arrangement is kept. */
     async editOriginal(regionId: string) {

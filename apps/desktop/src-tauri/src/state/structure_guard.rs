@@ -62,6 +62,12 @@ fn base_id(id: &str) -> &str {
 
 /// Aplica las excepciones a `song` y comprueba el invariante en las regiones
 /// con arreglo aplicado cuyo contenido cambió respecto a `previous`.
+///
+/// Las canciones de un medley no se bloquean: el medley se monta con un
+/// arreglo, pero quien lo arma quiere editarlo tal como suena (añadir marcas,
+/// cambiar tempo…). Si una edición rompería el arreglo de una canción del
+/// medley, esa canción lo suelta: lo que suena ahora pasa a ser la canción
+/// y la edición sigue adelante. Deshacer lo devuelve.
 pub(super) fn reconcile_song_structures(
     previous: &Song,
     song: &mut Song,
@@ -69,6 +75,51 @@ pub(super) fn reconcile_song_structures(
     if !song.regions.iter().any(|region| region.structure.is_some()) {
         return Ok(());
     }
+    if !song.regions.iter().any(is_arranged_medley_song) {
+        return reconcile_once(previous, song);
+    }
+    loop {
+        let mut attempt = song.clone();
+        match reconcile_once(previous, &mut attempt) {
+            Ok(()) => {
+                *song = attempt;
+                return Ok(());
+            }
+            Err(DesktopError::SongStructureLocked { region_id, .. })
+                if release_medley_arrangement(song, &region_id) => {}
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+/// Canción de un medley con un arreglo aplicado.
+fn is_arranged_medley_song(region: &libretracks_core::SongRegion) -> bool {
+    libretracks_core::medley::normalized_medley_name(region.medley.as_deref()).is_some()
+        && region
+            .structure
+            .as_ref()
+            .is_some_and(|structure| structure.applied_arrangement().is_some())
+}
+
+/// Suelta el arreglo de la canción `region_id` si es de un medley: lo que hay
+/// en la línea de tiempo pasa a ser la canción, sin original ni arreglos
+/// guardados. Devuelve si lo soltó.
+fn release_medley_arrangement(song: &mut Song, region_id: &str) -> bool {
+    let Some(region) = song
+        .regions
+        .iter_mut()
+        .find(|region| region.id == region_id)
+    else {
+        return false;
+    };
+    if !is_arranged_medley_song(region) {
+        return false;
+    }
+    region.structure = None;
+    true
+}
+
+fn reconcile_once(previous: &Song, song: &mut Song) -> Result<(), DesktopError> {
     drop_deleted_tracks_from_originals(song);
     propagate_marker_renames(previous, song);
     propagate_single_key_edits(previous, song);

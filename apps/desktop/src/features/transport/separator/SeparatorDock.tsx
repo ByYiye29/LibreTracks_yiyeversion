@@ -276,9 +276,10 @@ function DockItem({
               ? t("transport.separator.dock.saving")
               : t("transport.separator.dock.failed");
 
+  // Importar no pide carpeta (las pistas quedan una sola vez, en la sesión);
+  // «Guardar en carpeta» las deja como archivos aparte.
   const importAll = async () => {
-    const folder = await chooseStemsFolder(t("transport.separator.dock.saveDialogTitle", { title: item.title }));
-    await importSeparation(item.localId, null, { saveTo: folder }).catch(() => undefined);
+    await importSeparation(item.localId, null).catch(() => undefined);
   };
 
   const saveOnly = async () => {

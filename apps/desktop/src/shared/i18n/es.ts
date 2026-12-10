@@ -1188,8 +1188,8 @@ const es = {
         pillReady: "¡Lista! Ver",
         pillError: "Algo falló · Ver",
         saving: "Guardando…",
-        saveStems: "Guardar pistas…",
-        saveDialogTitle: "¿Dónde guardo las pistas de «{{title}}»? (Cancelar = no guardarlas aparte)",
+        saveStems: "Guardar en carpeta…",
+        saveDialogTitle: "¿En qué carpeta guardo las pistas de «{{title}}»?",
         savedTo: "Pistas guardadas en {{path}}",
       },
       preview: {
@@ -2138,6 +2138,7 @@ const es = {
       totalBars: "{{count}} compases en total",
       applied: "Arreglo «{{name}}» aplicado.",
       backToOriginal: "La canción vuelve a ser el original.",
+      releasedArrangement: "La canción se queda como está y ya se puede editar.",
       captured: "Original guardado.",
       warnings: {
         title: "Avisos",
@@ -2166,6 +2167,9 @@ const es = {
         description:
           "Las secciones, el tempo, el compás y la nota forman la canción y se cambian en el original. El arreglo se guarda y lo puedes volver a aplicar. Los clips, el MIDI, el vídeo, los avisos y las automatizaciones sí se editan aquí: el cambio se queda en ese bloque.",
         editOriginal: "Editar original",
+        editAsIs: "Editar como está",
+        editAsIsHint:
+          "«Editar como está» deja la canción tal como suena ahora y la edita sin candado: marcas, tempo y compás incluidos. Se olvidan el original y los arreglos guardados de esta canción (se puede deshacer).",
         cancel: "Cancelar",
       },
       live: {

@@ -2248,6 +2248,8 @@ export const testDesktopApiMock = {
     ),
   discardSongStructure: async (regionId: string) =>
     updateRegionStructure(regionId, () => undefined),
+  releaseSongArrangement: async (regionId: string) =>
+    updateRegionStructure(regionId, () => undefined),
   updateSongRegion: async (args: {
     regionId: string;
     name?: string;

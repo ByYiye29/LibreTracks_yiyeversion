@@ -6537,7 +6537,10 @@ export function TransportPanelContent() {
         <MidiMapBanner describe={formatMidiLearnCommandLabel} />
         <BusyOverlay visible={isShellBusy} feedback={busyFeedback} displayPercent={displayPercent} />
         <MissingMidiWarningModal deviceName={missingMidiDeviceWarning} onDismiss={handleDismissMissingMidiDeviceWarning} onDontShowAgain={handleHideMissingMidiDeviceWarning} />
-        <StructureGuardDialog onEditOriginal={structureHandlers.editOriginal} />
+        <StructureGuardDialog
+          onEditOriginal={structureHandlers.editOriginal}
+          onEditAsIs={structureHandlers.editAsIs}
+        />
         <SongStructurePanel handlers={structureHandlers} />
 
         <TimelineTopbar

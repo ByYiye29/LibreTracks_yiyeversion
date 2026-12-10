@@ -220,6 +220,7 @@
     "delete_tracks",
     "delete_video_clips",
     "discard_song_structure",
+    "release_song_arrangement",
     "duplicate_clip",
     "duplicate_clips",
     "duplicate_ruler_markers",

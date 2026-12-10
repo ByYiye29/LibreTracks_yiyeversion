@@ -2754,6 +2754,12 @@ export async function discardSongStructure(regionId: string): Promise<SongStruct
   return invokeCommand<SongStructureResult>("discard_song_structure", { regionId });
 }
 
+/** «Editar como está»: la canción se queda tal como suena con su arreglo y
+ * olvida original y arreglos, así que se edita sin candado. */
+export async function releaseSongArrangement(regionId: string): Promise<SongStructureResult> {
+  return invokeCommand<SongStructureResult>("release_song_arrangement", { regionId });
+}
+
 export async function updateSongRegionTranspose(
   regionId: string,
   transposeSemitones: number,

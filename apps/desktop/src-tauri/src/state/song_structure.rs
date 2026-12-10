@@ -1046,6 +1046,25 @@ impl DesktopSession {
         }
         self.commit_structure_change(song, cues, change, audio, Vec::new(), Vec::new())
     }
+
+    /// «Editar como está»: la canción se queda tal como suena con su arreglo
+    /// y olvida el original y los arreglos guardados, así que sus marcas,
+    /// tempo y compás se editan sin candado. Un paso de deshacer.
+    pub fn release_song_arrangement(
+        &mut self,
+        region_id: &str,
+        audio: &AudioController,
+    ) -> Result<SongStructureResult, DesktopError> {
+        let mut song = self.structure_song()?;
+        let cues = self.automation.cues.clone();
+        let region = song
+            .regions
+            .iter_mut()
+            .find(|region| region.id == region_id)
+            .ok_or_else(|| DesktopError::RegionNotFound(region_id.to_string()))?;
+        region.structure = None;
+        self.commit_structure_change(song, cues, None, audio, Vec::new(), Vec::new())
+    }
 }
 
 impl From<&CaptureWarning> for StructureWarningSummary {

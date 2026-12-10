@@ -83,7 +83,7 @@ describe("panel de tareas en segundo plano", () => {
     expect(useYoutubeStore.getState().open).toBe(true);
   });
 
-  it("«Guardar pistas…» pregunta la carpeta y guarda ahí sin importar", async () => {
+  it("«Guardar en carpeta…» pregunta la carpeta y guarda ahí sin importar", async () => {
     const importer = vi.fn(async () => undefined);
     useSeparatorStore.setState({ importer } as never);
     dialog.open.mockResolvedValueOnce("/Users/yo/Stems");
@@ -98,14 +98,14 @@ describe("panel de tareas en segundo plano", () => {
     expect(useSeparatorJobs.getState().items[0].phase).toBe("ready");
   });
 
-  it("«Importar todo» pregunta antes dónde guardar las pistas (cancelar = solo importar)", async () => {
+  it("«Importar todo» importa sin pedir carpeta (las pistas no quedan dos veces)", async () => {
     const importer = vi.fn(async () => undefined);
     useSeparatorStore.setState({ importer } as never);
     act(() => useSeparatorJobs.setState({ items: [ready] }));
     render(<SeparatorDock />);
     fireEvent.click(screen.getByText("transport.separator.dock.importAll"));
     await waitFor(() => expect(importer).toHaveBeenCalledWith("/cache/cloud-staging/Canción.ltpkg"));
-    expect(dialog.open).toHaveBeenCalledTimes(1);
+    expect(dialog.open).not.toHaveBeenCalled();
     expect(api.separatorExtractStems).not.toHaveBeenCalled();
     expect(useSeparatorJobs.getState().items[0].phase).toBe("imported");
   });

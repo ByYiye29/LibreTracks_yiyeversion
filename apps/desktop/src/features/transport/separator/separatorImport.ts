@@ -1,8 +1,9 @@
 /**
  * Meter una separación terminada en el setlist: bajar el `.ltpkg`, dejar solo
  * las pistas elegidas en la vista previa (con su volumen y su silencio) e
- * importarlo con el flujo de siempre. Antes se pregunta en qué carpeta guardar
- * también las pistas como archivos (cancelar = no guardarlas aparte).
+ * importarlo con el flujo de siempre. Guardar las pistas como archivos en una
+ * carpeta es otro botón («Guardar en carpeta»): importar no pide carpeta, así
+ * las pistas no quedan dos veces en la computadora.
  */
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 
