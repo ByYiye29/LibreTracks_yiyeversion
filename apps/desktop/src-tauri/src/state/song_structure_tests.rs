@@ -1182,19 +1182,26 @@ fn an_arrangement_from_a_stale_original_follows_its_sections_by_position() {
 }
 
 /// Si casi todo el arreglo es de secciones que ya no existen (ni por su
-/// posición), no se aplica: la canción quedaría en un par de compases.
+/// posición), no falla ni deja la canción en un par de compases: un arreglo
+/// nuevo se aplica como copia del original y uno guardado, tal como estaba.
 #[test]
-fn an_arrangement_that_would_lose_most_of_its_blocks_is_refused() {
+fn an_arrangement_that_would_lose_most_of_its_blocks_still_applies_whole() {
     let (mut session, audio) = captured(base_song(), base_cues());
-    let before = song_of(&session);
-    let result = session.save_song_arrangement(
-        "r2",
-        arrangement("perdido", &["a", "x1", "x2", "x3"]),
-        true,
-        &audio,
-    );
-    assert!(result.is_err());
-    assert_eq!(song_of(&session), before);
+    let result = session
+        .save_song_arrangement("r2", arrangement("perdido", &["a", "x1", "x2", "x3"]), true, &audio)
+        .expect("no falla");
+    assert_eq!(result.dropped_blocks.len(), 1);
+    let song = song_of(&session);
+    close(span(&song, "r2").1 - span(&song, "r2").0, 32.0, "la canción entera");
+
+    session
+        .save_song_arrangement("r2", arrangement("largo", &["a", "b", "b", "c"]), true, &audio)
+        .expect("largo");
+    session
+        .save_song_arrangement("r2", arrangement("largo", &["x1", "x2"]), true, &audio)
+        .expect("no falla");
+    let song = song_of(&session);
+    close(span(&song, "r2").1 - span(&song, "r2").0, 48.0, "largo tal como estaba");
 }
 
 /// Volver a tomar el original después de reanalizar (marcas nuevas en el

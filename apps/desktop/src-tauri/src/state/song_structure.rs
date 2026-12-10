@@ -1001,14 +1001,29 @@ impl DesktopSession {
             false
         });
         let lost_blocks = total_blocks - arrangement.blocks.len();
-        // Si se perdería más de lo que queda, mejor no tocar nada: aplicar lo
-        // que queda dejaría la canción en un par de compases.
+        // Si se perdería más de lo que queda, aplicar lo que queda dejaría la
+        // canción en un par de compases. Nunca falla: se aplica el arreglo
+        // tal como estaba guardado (con su copia, si es libre) o, si es
+        // nuevo, una copia del original; el aviso dice qué se quitó.
         if !lost.is_empty() && lost_blocks >= arrangement.blocks.len() {
-            return Err(DesktopError::SongStructure(
-                "las secciones de este arreglo ya no están en el original (sus marcas cambiaron); \
-                 vuelve a armarlo con las secciones de la paleta"
-                    .into(),
-            ));
+            let name = arrangement.name.clone();
+            match structure
+                .arrangements
+                .iter()
+                .find(|saved| saved.id == arrangement.id)
+                .cloned()
+            {
+                Some(saved) => arrangement = Arrangement { name, ..saved },
+                None => {
+                    arrangement.blocks = original_blocks(&structure.sections)
+                        .into_iter()
+                        .map(|mut block| {
+                            block.id = format!("{}-{}", arrangement.id, block.id);
+                            block
+                        })
+                        .collect();
+                }
+            }
         }
         if !lost.is_empty() {
             dropped.push(DroppedArrangementBlocksSummary {

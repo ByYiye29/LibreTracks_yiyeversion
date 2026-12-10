@@ -559,7 +559,7 @@ describe("structure editor — the original as one more choice", () => {
     expect(screen.getByText(en.transport.structure.originalFixedHint)).toBeTruthy();
   });
 
-  it("blocks of sections the original no longer has are left out after asking, instead of failing", async () => {
+  it("blocks of sections the original no longer has never stop Apply", async () => {
     const desktopApi = await import("../desktopApi");
     const save = vi.spyOn(desktopApi, "saveSongArrangement").mockResolvedValue({
       snapshot: null as never,
@@ -587,9 +587,7 @@ describe("structure editor — the original as one more choice", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: en.transport.structure.apply }));
     });
-    expect(confirmDialog).toHaveBeenCalledWith(
-      en.transport.structure.staleBlocksConfirm_one.replace("{{count}}", "1"),
-    );
+    expect(confirmDialog).not.toHaveBeenCalled();
     await waitFor(() => expect(save).toHaveBeenCalled());
   });
 
