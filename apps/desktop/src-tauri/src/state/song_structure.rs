@@ -117,6 +117,42 @@ pub(super) fn applied_sections(structure: &SongStructure) -> &[OriginalSection] 
         .unwrap_or(&structure.sections)
 }
 
+/// Ids de sección viejos → nuevos tras volver a tomar el original. Reanalizar
+/// la canción (o rehacer sus marcas) les da ids nuevos aunque estén en el
+/// mismo sitio: una sección vieja que ya no está se reconoce por dónde empieza
+/// y acaba (con 50 ms de margen). Sin esto los arreglos perdían sus bloques.
+pub(super) fn section_id_remap(
+    old: &[OriginalSection],
+    new: &[OriginalSection],
+) -> std::collections::HashMap<String, String> {
+    const TOLERANCE: f64 = 0.05;
+    let mut remap = std::collections::HashMap::new();
+    for section in old {
+        if new.iter().any(|candidate| candidate.marker_id == section.marker_id) {
+            continue;
+        }
+        if let Some(found) = new.iter().find(|candidate| {
+            (candidate.start_seconds - section.start_seconds).abs() <= TOLERANCE
+                && (candidate.end_seconds - section.end_seconds).abs() <= TOLERANCE
+        }) {
+            remap.insert(section.marker_id.clone(), found.marker_id.clone());
+        }
+    }
+    remap
+}
+
+/// Aplica `remap` a los bloques de un arreglo.
+pub(super) fn remap_blocks(
+    arrangement: &mut Arrangement,
+    remap: &std::collections::HashMap<String, String>,
+) {
+    for block in &mut arrangement.blocks {
+        if let Some(new_id) = remap.get(&block.section_marker_id) {
+            block.section_marker_id = new_id.clone();
+        }
+    }
+}
+
 /// Bloques del orden original, para "volver al original".
 fn original_blocks(sections: &[OriginalSection]) -> Vec<ArrangementBlock> {
     sections
@@ -700,7 +736,14 @@ pub(super) fn capture_into(
     let (original, sections, capture_warnings) = capture_original(song, cues, region_id)?;
 
     let (old_arrangements, old_original) = match previous_structure {
-        Some(structure) => (structure.arrangements, Some(structure.original)),
+        Some(structure) => {
+            let remap = section_id_remap(&structure.sections, &sections);
+            let mut arrangements = structure.arrangements;
+            for arrangement in &mut arrangements {
+                remap_blocks(arrangement, &remap);
+            }
+            (arrangements, Some(structure.original))
+        }
         None => (Vec::new(), None),
     };
     let section_name = |marker_id: &str| {
@@ -902,7 +945,24 @@ impl DesktopSession {
             .and_then(|s| s.applied_arrangement_id.clone());
         let (mut warnings, mut dropped) = (Vec::new(), Vec::new());
         if applied.is_none() {
+            let old_sections = song
+                .regions
+                .iter()
+                .find(|region| region.id == region_id)
+                .and_then(|region| region.structure.as_ref())
+                .map(|structure| structure.sections.clone())
+                .unwrap_or_default();
             (warnings, dropped) = capture_into(&mut song, &cues, region_id)?;
+            // El editor trabajaba con las secciones de antes de volver a
+            // tomar el original: sus bloques siguen a las mismas secciones.
+            if let Some(structure) = song
+                .regions
+                .iter()
+                .find(|region| region.id == region_id)
+                .and_then(|region| region.structure.as_ref())
+            {
+                remap_blocks(&mut arrangement, &section_id_remap(&old_sections, &structure.sections));
+            }
         }
 
         arrangement.name = arrangement.name.trim().to_string();
@@ -918,21 +978,46 @@ impl DesktopSession {
             .structure
             .as_mut()
             .ok_or_else(|| DesktopError::SongStructure("la canción no tiene original".into()))?;
-        // Un bloque cuya sección la recaptura ya no encuentra no se quita en
-        // silencio: el editor trabajaba con un original viejo (las marcas se
-        // cambiaron después, p. ej. al reanalizar) y aplicar lo que queda
-        // dejaba la canción en un par de compases. Nada se toca; el editor
-        // refresca el original al abrirse y el usuario vuelve a intentarlo.
-        let missing = arrangement
-            .blocks
-            .iter()
-            .filter(|block| structure.section(&block.section_marker_id).is_none())
-            .count();
-        if missing > 0 {
-            return Err(DesktopError::SongStructure(format!(
-                "{missing} bloque(s) del arreglo son de secciones que la canción ya no tiene \
-                 (sus marcas cambiaron); cierra y vuelve a abrir el arreglo"
-            )));
+        // Un bloque cuya sección el original ya no tiene (el editor trabajaba
+        // con secciones viejas: las marcas cambiaron después, p. ej. al
+        // reanalizar). Si su id es una copia (`coro~2`) se usa la sección
+        // base; si no, el bloque se quita y se avisa, y el resto se aplica.
+        // Solo si no queda ninguno se rechaza: aplicar dejaría la canción
+        // vacía.
+        let mut lost: Vec<String> = Vec::new();
+        let total_blocks = arrangement.blocks.len();
+        arrangement.blocks.retain_mut(|block| {
+            if structure.section(&block.section_marker_id).is_some() {
+                return true;
+            }
+            let base = libretracks_core::song_structure::base_copy_id(&block.section_marker_id);
+            if structure.section(base).is_some() {
+                block.section_marker_id = base.to_string();
+                return true;
+            }
+            if !lost.contains(&block.section_marker_id) {
+                lost.push(block.section_marker_id.clone());
+            }
+            false
+        });
+        let lost_blocks = total_blocks - arrangement.blocks.len();
+        // Si se perdería más de lo que queda, mejor no tocar nada: aplicar lo
+        // que queda dejaría la canción en un par de compases.
+        if !lost.is_empty() && lost_blocks >= arrangement.blocks.len() {
+            return Err(DesktopError::SongStructure(
+                "las secciones de este arreglo ya no están en el original (sus marcas cambiaron); \
+                 vuelve a armarlo con las secciones de la paleta"
+                    .into(),
+            ));
+        }
+        if !lost.is_empty() {
+            dropped.push(DroppedArrangementBlocksSummary {
+                arrangement_id: arrangement.id.clone(),
+                arrangement_name: arrangement.name.clone(),
+                section_names: lost,
+                edited_section_names: Vec::new(),
+                arrangement_removed: false,
+            });
         }
         if arrangement.blocks.is_empty() {
             return Err(StructureError::EmptyArrangement.into());

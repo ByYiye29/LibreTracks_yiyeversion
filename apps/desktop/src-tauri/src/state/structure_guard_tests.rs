@@ -1024,3 +1024,25 @@ fn a_free_arrangement_survives_saving_the_song() {
     let read = libretracks_project::load_song_from_file(&file).expect("leer");
     assert_eq!(r2_structure(&read), r2_structure(&song));
 }
+
+/// Aplicar un arreglo con bloques de secciones que el original ya no tiene
+/// no falla: una copia (`b~2`) usa su sección base, lo demás se quita y se
+/// avisa, y el resto se aplica.
+#[test]
+fn applying_with_blocks_of_missing_sections_drops_them_and_applies_the_rest() {
+    let (mut session, audio) = captured(base_song(), base_cues());
+    let result = session
+        .save_song_arrangement("r2", arrangement("raro", &["a", "b~2", "ya-no-existe", "c"]), true, &audio)
+        .expect("se aplica");
+    assert_eq!(result.dropped_blocks.len(), 1);
+    assert_eq!(result.dropped_blocks[0].section_names, vec!["ya-no-existe".to_string()]);
+    let song = song_of(&session);
+    let sections: Vec<String> = r2_structure(&song)
+        .applied_arrangement()
+        .unwrap()
+        .blocks
+        .iter()
+        .map(|b| b.section_marker_id.clone())
+        .collect();
+    assert_eq!(sections, vec!["a".to_string(), "b".to_string(), "c".to_string()]);
+}

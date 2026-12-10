@@ -559,6 +559,40 @@ describe("structure editor — the original as one more choice", () => {
     expect(screen.getByText(en.transport.structure.originalFixedHint)).toBeTruthy();
   });
 
+  it("blocks of sections the original no longer has are left out after asking, instead of failing", async () => {
+    const desktopApi = await import("../desktopApi");
+    const save = vi.spyOn(desktopApi, "saveSongArrangement").mockResolvedValue({
+      snapshot: null as never,
+      warnings: [],
+      droppedBlocks: [],
+    });
+    const stale = {
+      ...STRUCTURE,
+      arrangements: STRUCTURE.arrangements.map((arrangement) =>
+        arrangement.id === "domingo"
+          ? {
+              ...arrangement,
+              blocks: [...arrangement.blocks, { id: "viejo", sectionMarkerId: "ya-no-existe" }],
+            }
+          : arrangement,
+      ),
+    };
+    await renderPanel(stale);
+    // Something to apply: move a block so the draft has changes.
+    act(() => {
+      useStructureStore.setState((state) => ({
+        draft: state.draft ? { ...state.draft, blocks: [...state.draft.blocks].reverse() } : null,
+      }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: en.transport.structure.apply }));
+    });
+    expect(confirmDialog).toHaveBeenCalledWith(
+      en.transport.structure.staleBlocksConfirm_one.replace("{{count}}", "1"),
+    );
+    await waitFor(() => expect(save).toHaveBeenCalled());
+  });
+
   it("a freely edited arrangement says so", async () => {
     await renderPanel({
       ...STRUCTURE,

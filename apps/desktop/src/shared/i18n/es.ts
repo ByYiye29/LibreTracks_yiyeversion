@@ -2119,6 +2119,12 @@ const es = {
         "El original no se edita: si cambias algo con la canción en su original, el cambio se guarda en un arreglo nuevo y el original queda igual.",
       freeHint:
         "Este arreglo se editó libremente (marcas, tempo, compás…): suena con sus cambios propios.",
+      staleBlocksConfirm_one:
+        "{{count}} sección de este arreglo ya no está en el original (sus marcas cambiaron). Se quitará y se aplica el resto. ¿Seguir?",
+      staleBlocksConfirm_other:
+        "{{count}} secciones de este arreglo ya no están en el original (sus marcas cambiaron). Se quitarán y se aplica el resto. ¿Seguir?",
+      staleBlocksAll:
+        "Las secciones de este arreglo ya no están en el original (sus marcas cambiaron). Vuelve a armarlo con las secciones de la paleta.",
       freeRebuildConfirm:
         "«{{name}}» se editó libremente. Cambiar sus secciones lo vuelve a armar con ellas y se pierden esos cambios. ¿Seguir?",
       emptyStrip: "Añade secciones desde la paleta.",

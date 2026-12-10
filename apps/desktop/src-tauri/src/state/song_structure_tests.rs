@@ -1139,11 +1139,11 @@ fn deleting_a_track_also_removes_its_clips_from_edited_blocks() {
 }
 
 /// El original se guardó y después se cambiaron las marcas (reanalizar la
-/// canción las rehace con ids nuevos). Un arreglo hecho con las secciones del
-/// original viejo no puede quedarse en «Inicio»: antes la recaptura quitaba
-/// en silencio sus bloques y la canción quedaba en un par de compases.
+/// canción las rehace con ids nuevos, en el mismo sitio). Un arreglo hecho
+/// con las secciones del original viejo sigue a las mismas secciones por su
+/// posición, y se aplica entero.
 #[test]
-fn an_arrangement_from_a_stale_original_is_refused_and_the_song_is_untouched() {
+fn an_arrangement_from_a_stale_original_follows_its_sections_by_position() {
     let (session, _) = captured(base_song(), base_cues());
     let mut song = song_of(&session);
     for marker in &mut song.section_markers {
@@ -1165,6 +1165,57 @@ fn an_arrangement_from_a_stale_original_is_refused_and_the_song_is_untouched() {
         &audio,
     );
 
-    assert!(result.is_err(), "no se aplica un arreglo con bloques perdidos");
-    assert_eq!(serde_json::to_string(&song_of(&session)).expect("json"), before);
+    let result = result.expect("se aplica");
+    assert!(result.dropped_blocks.is_empty(), "{:?}", result.dropped_blocks);
+    let song = song_of(&session);
+    let structure = song.regions[1].structure.as_ref().unwrap();
+    let sections: Vec<&str> = structure
+        .applied_arrangement()
+        .unwrap()
+        .blocks
+        .iter()
+        .map(|b| b.section_marker_id.as_str())
+        .collect();
+    assert_eq!(sections, vec!["a", "b_nuevo", "b_nuevo", "c_nuevo"]);
+    assert_ne!(serde_json::to_string(&song).expect("json"), before);
+    close(span(&song, "r2").1 - span(&song, "r2").0, 48.0, "A B B C entero");
+}
+
+/// Si casi todo el arreglo es de secciones que ya no existen (ni por su
+/// posición), no se aplica: la canción quedaría en un par de compases.
+#[test]
+fn an_arrangement_that_would_lose_most_of_its_blocks_is_refused() {
+    let (mut session, audio) = captured(base_song(), base_cues());
+    let before = song_of(&session);
+    let result = session.save_song_arrangement(
+        "r2",
+        arrangement("perdido", &["a", "x1", "x2", "x3"]),
+        true,
+        &audio,
+    );
+    assert!(result.is_err());
+    assert_eq!(song_of(&session), before);
+}
+
+/// Volver a tomar el original después de reanalizar (marcas nuevas en el
+/// mismo sitio) no les quita bloques a los arreglos guardados.
+#[test]
+fn recapturing_after_reanalysis_keeps_the_saved_arrangements() {
+    let (mut session, audio) = captured(base_song(), base_cues());
+    session
+        .save_song_arrangement("r2", arrangement("largo", &["a", "b", "b", "c"]), false, &audio)
+        .expect("guardar");
+    let mut song = song_of(&session);
+    for marker in &mut song.section_markers {
+        if ["b", "c"].contains(&marker.id.as_str()) {
+            marker.id = format!("{}_nuevo", marker.id);
+        }
+    }
+    let mut session = session_with(song, base_cues());
+    let result = session.capture_song_structure("r2", &audio).expect("recapturar");
+    assert!(result.dropped_blocks.is_empty(), "{:?}", result.dropped_blocks);
+    let song = song_of(&session);
+    let largo = &song.regions[1].structure.as_ref().unwrap().arrangements[0];
+    let sections: Vec<&str> = largo.blocks.iter().map(|b| b.section_marker_id.as_str()).collect();
+    assert_eq!(sections, vec!["a", "b_nuevo", "b_nuevo", "c_nuevo"]);
 }

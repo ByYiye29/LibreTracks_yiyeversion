@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
-import { confirmDialog, promptDialog } from "../../../shared/dialog/dialogService";
+import { alertDialog, confirmDialog, promptDialog } from "../../../shared/dialog/dialogService";
 import { useSongStore } from "../songStore";
 import {
   closeStructureEditor,
@@ -115,9 +115,30 @@ export function useArrangementActions(handlers: StructureHandlers) {
     if (saved?.free && dirty && !(await confirmDialog(t("transport.structure.freeRebuildConfirm", { name: saved.name })))) {
       return { ok: false, error: null };
     }
+    // Blocks of sections the original no longer has (its markers changed
+    // while this arrangement was being built): say so and leave them out
+    // instead of failing. A copy id (`coro~2`) still finds its section.
+    const known = new Set(structure?.sections.map((section) => section.markerId) ?? []);
+    const stale = draft.blocks.filter(
+      (block) =>
+        !known.has(block.sectionMarkerId) && !known.has(block.sectionMarkerId.replace(/~\d+$/, "")),
+    );
+    if (stale.length > 0) {
+      if (stale.length === draft.blocks.length) {
+        await alertDialog(t("transport.structure.staleBlocksAll"));
+        return { ok: false, error: null };
+      }
+      if (!(await confirmDialog(t("transport.structure.staleBlocksConfirm", { count: stale.length })))) {
+        return { ok: false, error: null };
+      }
+    }
     const id = draft.arrangementId ?? newArrangementId();
     const result = await handlers.saveArrangement(regionId, toArrangementInput(draft, id), true);
-    if (result.ok) markDraftSaved(id);
+    if (result.ok) {
+      markDraftSaved(id);
+      // Start again from what was saved, without the blocks left out.
+      if (stale.length > 0) useStructureStore.setState({ draft: null, savedDraft: null });
+    }
     return result;
   };
 

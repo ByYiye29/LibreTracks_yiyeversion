@@ -2091,6 +2091,12 @@ const en = {
         "The original is not edited: if you change something while the song shows its original, the change goes to a new arrangement and the original stays the same.",
       freeHint:
         "This arrangement was edited freely (markers, tempo, meter…): it plays its own changes.",
+      staleBlocksConfirm_one:
+        "{{count}} section of this arrangement is no longer in the original (its markers changed). It will be left out and the rest applied. Continue?",
+      staleBlocksConfirm_other:
+        "{{count}} sections of this arrangement are no longer in the original (their markers changed). They will be left out and the rest applied. Continue?",
+      staleBlocksAll:
+        "The sections of this arrangement are no longer in the original (their markers changed). Build it again with the sections in the palette.",
       freeRebuildConfirm:
         "“{{name}}” was edited freely. Changing its sections rebuilds it from them and those changes are lost. Continue?",
       emptyStrip: "Add sections from the palette.",
