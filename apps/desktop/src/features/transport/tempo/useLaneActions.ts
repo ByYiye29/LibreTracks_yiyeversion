@@ -30,14 +30,21 @@ export function useLaneActions(
       setPointBpm: timelineMenus.tempoLaneSetBpm,
       movePoint: timelineMenus.tempoLaneMovePoint,
       insertPoint: timelineMenus.tempoLaneInsertPoint,
-      openPointMenu: (event, point) =>
+      insertClickPoint: timelineMenus.tempoLaneInsertClickPoint,
+      openPointMenu: (event, point, mode = "both") =>
         timelineMenus.openMenu(
           event,
-          `${t("transport.tempoLane.trackName")} · ${formatTempoBpm(point.bpm)} BPM`,
-          timelineMenus.tempoLanePointMenu(point),
+          `${t(mode === "speed" ? "transport.speedLane.trackName" : "transport.tempoLane.trackName")} · ${formatTempoBpm(
+            mode === "speed" ? point.trackBpm : point.bpm,
+          )} BPM`,
+          timelineMenus.tempoLanePointMenu(point, mode),
         ),
-      openLaneMenu: (event, seconds) =>
-        timelineMenus.openMenu(event, t("transport.tempoLane.trackName"), timelineMenus.tempoLaneEmptyMenu(seconds)),
+      openLaneMenu: (event, seconds, mode = "both") =>
+        timelineMenus.openMenu(
+          event,
+          t(mode === "speed" ? "transport.speedLane.trackName" : "transport.tempoLane.trackName"),
+          timelineMenus.tempoLaneEmptyMenu(seconds, mode),
+        ),
       snapSeconds: snap,
     }),
     [snap, t, timelineMenus],

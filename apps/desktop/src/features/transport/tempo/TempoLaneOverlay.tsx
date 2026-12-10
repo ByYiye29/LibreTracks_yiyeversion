@@ -20,6 +20,7 @@ import {
   tempoPointMoveBounds,
   type TempoEnvelopePoint,
   type TempoLaneLayer,
+  type TempoLaneMode,
 } from "./tempoEnvelope";
 
 /** Lo que el carril pide al resto de la app (ver `timelineMenus`). */
@@ -28,8 +29,10 @@ export type TempoLaneActions = {
   setPointBpm: (point: TempoEnvelopePoint, bpm: number, layer: TempoLaneLayer) => Promise<void> | void;
   movePoint: (point: TempoEnvelopePoint, seconds: number, bpm: number | null) => Promise<void> | void;
   insertPoint: (seconds: number, bpm?: number) => Promise<void> | void;
-  openPointMenu: (event: ReactMouseEvent, point: TempoEnvelopePoint) => void;
-  openLaneMenu: (event: ReactMouseEvent, seconds: number) => void;
+  /** Un punto AZUL nuevo (solo el clic), con doble clic en el carril de tempo. */
+  insertClickPoint?: (seconds: number, bpm: number) => Promise<void> | void;
+  openPointMenu: (event: ReactMouseEvent, point: TempoEnvelopePoint, mode?: TempoLaneMode) => void;
+  openLaneMenu: (event: ReactMouseEvent, seconds: number, mode?: TempoLaneMode) => void;
   /** Ajusta un instante a la rejilla elegida (en «Off», lo deja igual). */
   snapSeconds?: (seconds: number) => number;
 };
@@ -43,6 +46,9 @@ type TempoLaneOverlayProps = {
   actions: TempoLaneActions;
   /** Un clic en vacío se comporta como en cualquier carril (mueve el cabezal). */
   onEmptyMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => void;
+  /** «click»: el carril de tempo (la línea azul); «speed»: el de velocidad
+   * (la verde); «both»: las dos juntas (Performance). */
+  mode?: TempoLaneMode;
 };
 
 type Drag = {
@@ -79,13 +85,16 @@ export function TempoLaneOverlay({
   getPixelsPerSecond,
   actions,
   onEmptyMouseDown,
+  mode = "both",
 }: TempoLaneOverlayProps) {
   const { t } = useTranslation();
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
 
   const points = tempoEnvelopePoints(song);
-  const range = tempoEnvelopeRange(points);
+  const range = tempoEnvelopeRange(points, mode);
+  const hitHandle = (x: number, y: number, preferBlue = false) =>
+    hitTempoEnvelopeHandle(points, x, y, xOfSeconds, laneHeight, range, preferBlue, mode);
 
   /** Coordenadas del puntero dentro del carril, deshaciendo el zoom de la UI. */
   const localXY = (element: HTMLElement, clientX: number, clientY: number) => {
@@ -130,12 +139,12 @@ export function TempoLaneOverlay({
     <div
       className="lt-tempo-lane-overlay"
       data-lt-native-touch=""
-      aria-label={t("transport.tempoLane.laneAria")}
+      aria-label={t(mode === "speed" ? "transport.speedLane.laneAria" : "transport.tempoLane.laneAria")}
       style={{ position: "absolute", inset: 0, cursor: drag ? "grabbing" : undefined }}
       onPointerDown={(event: ReactPointerEvent<HTMLDivElement>) => {
         if (event.button !== 0) return;
         const { x, y } = localXY(event.currentTarget, event.clientX, event.clientY);
-        const handle = hitTempoEnvelopeHandle(points, x, y, xOfSeconds, laneHeight, range, event.altKey);
+        const handle = hitHandle(x, y, event.altKey);
         if (!handle) return;
         const hit = handle.point;
         event.preventDefault();
@@ -190,21 +199,26 @@ export function TempoLaneOverlay({
         // Un punto ya lo ha cogido el pointerdown; el resto del carril busca.
         if (event.button !== 0 || dragRef.current) return;
         const { x, y } = localXY(event.currentTarget, event.clientX, event.clientY);
-        if (hitTempoEnvelopeHandle(points, x, y, xOfSeconds, laneHeight, range)) return;
+        if (hitHandle(x, y)) return;
         onEmptyMouseDown(event);
       }}
       onDoubleClick={(event) => {
         event.preventDefault();
         event.stopPropagation();
         const { x, y } = localXY(event.currentTarget, event.clientX, event.clientY);
-        if (hitTempoEnvelopeHandle(points, x, y, xOfSeconds, laneHeight, range)) return;
+        if (hitHandle(x, y)) return;
         const seconds = snappedSecondsAtX(x);
+        const wanted = laneYToBpm(y, laneHeight, range);
+        if (mode === "click") {
+          // El carril de tempo: un punto azul (solo el clic y la cuadrícula).
+          if (actions.insertClickPoint) void actions.insertClickPoint(seconds, clampTempo(wanted));
+          return;
+        }
         const click = tempoEnvelopeBpmAt(points, seconds);
         const track = tempoEnvelopeBpmAt(points, seconds, "green");
         if (click === null) return;
         // Un punto verde con el tempo de las pistas de esa altura; el clic
         // conserva su diferencia con él.
-        const wanted = laneYToBpm(y, laneHeight, range);
         const factor = track && click > 0 ? track / click : 1;
         void actions.insertPoint(seconds, clampTempo(wanted / factor));
       }}
@@ -212,9 +226,9 @@ export function TempoLaneOverlay({
         event.preventDefault();
         event.stopPropagation();
         const { x, y } = localXY(event.currentTarget, event.clientX, event.clientY);
-        const hit = hitTempoEnvelopeHandle(points, x, y, xOfSeconds, laneHeight, range, event.altKey);
-        if (hit) actions.openPointMenu(event, hit.point);
-        else actions.openLaneMenu(event, snappedSecondsAtX(x));
+        const hit = hitHandle(x, y, event.altKey);
+        if (hit) actions.openPointMenu(event, hit.point, mode);
+        else actions.openLaneMenu(event, snappedSecondsAtX(x), mode);
       }}
     >
       {drag?.moved ? (

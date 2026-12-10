@@ -2732,12 +2732,21 @@ const es = {
       fromSection: "Tono desde esta sección",
       onlySection: "Tono solo en esta sección (luego vuelve el de antes)",
     },
+    speedLane: {
+      trackName: "Velocidad",
+      trackHeaderAria: "Carril de velocidad de las pistas",
+      trackMeta: "Tempo de las pistas (verde)",
+      laneAria:
+        "Carril de velocidad: la línea verde es el tempo de las pistas; al moverla el audio se acelera o se frena y el clic la sigue; doble clic para añadir un punto",
+      show: "Mostrar carril de velocidad",
+      hide: "Ocultar carril de velocidad",
+    },
     tempoLane: {
       trackName: "Tempo",
       trackHeaderAria: "Carril de automatización de tempo",
-      trackMeta: "Verde: pistas · Azul: clic (Alt + arrastrar)",
+      trackMeta: "Clic y cuadrícula (azul)",
       laneAria:
-        "Carril de tempo: la línea verde es el tempo de las pistas (al moverla, el clic la sigue) y la azul solo el clic; si coinciden, Alt + arrastrar mueve el azul; doble clic para añadir un punto verde",
+        "Carril de tempo: la línea azul es el tempo del clic y la cuadrícula; moverla no cambia la velocidad de las pistas; doble clic para añadir un punto",
       show: "Mostrar carril de tempo",
       hide: "Ocultar carril de tempo",
       addPoint: "Añadir punto de tempo aquí",

@@ -1148,6 +1148,7 @@ export function TransportPanelContent() {
   const trackHeight = useTimelineUIStore((state) => state.trackHeight);
   const tempoLaneVisible = useTimelineUIStore((state) => state.tempoLaneVisible);
   const pitchLaneVisible = useTimelineUIStore((state) => state.pitchLaneVisible);
+  const speedLaneVisible = useTimelineUIStore((state) => state.speedLaneVisible);
   const snapEnabled = useTimelineUIStore((state) => state.snapEnabled);
   // Maps an action id to its current display shortcut, for showing keys next to
   // context-menu items (Reaper-style).
@@ -5089,6 +5090,8 @@ export function TransportPanelContent() {
       tempoTrackName: t("transport.tempoLane.trackName"),
       pitchLaneVisible,
       pitchTrackName: t("transport.pitchLane.trackName"),
+      speedLaneVisible,
+      speedTrackName: t("transport.speedLane.trackName"),
     });
   // Mirror the visible-track order into a ref so the global mouse handlers
   // (which intentionally don't re-bind on every track/zoom change) can map a

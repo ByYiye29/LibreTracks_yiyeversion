@@ -2703,12 +2703,21 @@ const en = {
       fromSection: "Key from this section",
       onlySection: "Pitch for this section only (then it goes back)",
     },
+    speedLane: {
+      trackName: "Speed",
+      trackHeaderAria: "Track speed lane",
+      trackMeta: "Tempo of the tracks (green)",
+      laneAria:
+        "Speed lane: the green line is the tempo of the tracks; moving it speeds the audio up or slows it down and the click follows; double-click to add a point",
+      show: "Show speed lane",
+      hide: "Hide speed lane",
+    },
     tempoLane: {
       trackName: "Tempo",
       trackHeaderAria: "Tempo automation lane",
-      trackMeta: "Green: tracks · Blue: click (Alt + drag)",
+      trackMeta: "Click and grid (blue)",
       laneAria:
-        "Tempo lane: the green line is the tempo of the tracks (move it and the click follows) and the blue one only the click; when they overlap, Alt + drag moves the blue one; double-click to add a green point",
+        "Tempo lane: the blue line is the tempo of the click and the grid; moving it doesn't change the speed of the tracks; double-click to add a point",
       show: "Show tempo lane",
       hide: "Hide tempo lane",
       addPoint: "Add tempo point here",

@@ -18,6 +18,7 @@ import {
   tempoEnvelopePoints,
   type TempoEnvelopePoint,
   type TempoLaneLayer,
+  type TempoLaneMode,
 } from "../tempo/tempoEnvelope";
 import { formatSemitoneLabel, type PitchEnvelopePoint } from "../tempo/pitchEnvelope";
 import { transposeKey, type SectionMarkerSummary } from "@libretracks/shared/models";
@@ -93,6 +94,13 @@ export function createTempoLaneMenus(
     await applyTempoLaneEdit(() => insertSongSpeedPoint(seconds, bpm), bpm ?? null);
   }
 
+  /** Un punto AZUL: el clic y la cuadrícula desde ahí; las pistas no cambian. */
+  async function tempoLaneInsertClickPoint(seconds: number, bpm: number) {
+    const d = getDeps();
+    await applyTempoLaneEdit(() => setSongClickTempoAt(seconds, bpm), null);
+    d.setStatus(d.t("transport.tempoLane.clickTempoStatus", { bpm: formatTempoBpm(bpm) }));
+  }
+
   /** Menú de la regla: las dos formas de tempo, separadas. «Ajustar el clic»
    * solo mueve la cuadrícula, el clic y la voz guía; «Cambiar la velocidad»
    * acelera o frena el audio (un punto del carril de tempo). */
@@ -123,10 +131,15 @@ export function createTempoLaneMenus(
     ];
   }
 
-  function tempoLanePointMenu(point: TempoEnvelopePoint): ContextMenuAction[] {
+  /** El menú de un punto. En el carril de tempo («click») solo lo del clic
+   * (azul); en el de velocidad («speed») solo lo de las pistas (verde); con
+   * las dos líneas juntas (Performance), todo. */
+  function tempoLanePointMenu(point: TempoEnvelopePoint, mode: TempoLaneMode = "both"): ContextMenuAction[] {
     const d = getDeps();
     const { t } = d;
     const marker = point.marker;
+    const green = mode !== "click";
+    const blue = mode !== "speed";
     const actions: ContextMenuAction[] = [];
     actions.push({
       label: t("transport.tempoLane.pointInfo", {
@@ -136,7 +149,7 @@ export function createTempoLaneMenus(
       disabled: true,
       onSelect: () => undefined,
     });
-    if (marker?.sourceBpm) {
+    if (green && marker?.sourceBpm) {
       actions.push({
         label: t("transport.tempoLane.speedPercent", {
           percent: Math.round((marker.bpm / marker.sourceBpm) * 100),
@@ -147,7 +160,7 @@ export function createTempoLaneMenus(
     }
     const ask = async (label: string, current: number) =>
       parseBpmDraft((await promptDialog(label, formatTempoBpm(current))) ?? "");
-    actions.push({
+    if (green) actions.push({
       label: t("transport.tempoLane.setGreenBpm"),
       onSelect: async () => {
         const nextBpm = await ask(t("transport.tempoLane.bpmPrompt"), point.trackBpm);
@@ -155,7 +168,7 @@ export function createTempoLaneMenus(
         await tempoLaneSetBpm(point, nextBpm, "green");
       },
     });
-    actions.push({
+    if (blue) actions.push({
       label: t("transport.tempoLane.setBlueBpm"),
       onSelect: async () => {
         const nextBpm = await ask(t("transport.tempoLane.clickTempoPrompt"), point.bpm);
@@ -163,7 +176,7 @@ export function createTempoLaneMenus(
         await tempoLaneSetBpm(point, nextBpm, "blue");
       },
     });
-    if (point.kind === "regionStart") {
+    if (green && point.kind === "regionStart") {
       // El arranque de la canción también puede subir (o bajar) poco a poco
       // la velocidad hasta el siguiente punto, como cualquier punto.
       actions.push(
@@ -176,19 +189,21 @@ export function createTempoLaneMenus(
       );
     }
     if (marker) {
-      if (point.kind !== "regionStart") {
+      // Un punto verde es de su carril; uno solo azul, del de tempo.
+      const ownLane = point.kind === "speed" ? green : blue;
+      if (point.kind !== "regionStart" && ownLane) {
         // Verde: rampa de velocidad hasta el siguiente verde. Azul: rampa
         // solo del clic hasta la siguiente marca.
         actions.push(tempoRampAction(marker, { ...d, song: d.songRef.current }, point.kind === "speed" ? "lane" : "ruler"));
       }
-      if (marker.sourceBpm) {
+      if (green && marker.sourceBpm) {
         // Deja de cambiar la velocidad de las pistas aquí (queda el clic).
         actions.push({
           label: t("transport.tempoLane.makeBlue"),
           onSelect: () => applyTempoLaneEdit(() => setSongTempoMarkerSpeed(marker.id, false), null),
         });
       }
-      actions.push({
+      if (ownLane) actions.push({
         label: t("transport.tempoLane.deletePoint"),
         onSelect: () => applyTempoLaneEdit(() => deleteSongTempoMarker(marker.id), null),
       });
@@ -196,41 +211,48 @@ export function createTempoLaneMenus(
     return actions;
   }
 
-  function tempoLaneEmptyMenu(seconds: number): ContextMenuAction[] {
+  function tempoLaneEmptyMenu(seconds: number, mode: TempoLaneMode = "both"): ContextMenuAction[] {
     const d = getDeps();
     const { t } = d;
     const insideSong = (d.songRef.current?.regions ?? []).some(
       (region) => seconds >= region.startSeconds && seconds < region.endSeconds,
     );
-    return [
-      {
-        label: insideSong ? t("transport.tempoLane.addGreenPoint") : t("transport.tempoLane.outsideSong"),
-        disabled: !insideSong,
-        onSelect: () => tempoLaneInsertPoint(seconds),
+    const items: ContextMenuAction[] = [];
+    if (!insideSong) {
+      items.push({ label: t("transport.tempoLane.outsideSong"), disabled: true, onSelect: () => undefined });
+    }
+    if (insideSong && mode !== "click") items.push({
+      label: t("transport.tempoLane.addGreenPoint"),
+      onSelect: () => tempoLaneInsertPoint(seconds),
+    });
+    if (insideSong && mode !== "speed") items.push({
+      label: t("transport.tempoLane.addBluePoint"),
+      onSelect: async () => {
+        const current = tempoEnvelopeBpmAt(tempoEnvelopePoints(d.songRef.current!), seconds) ?? 120;
+        const bpm = parseBpmDraft(
+          (await promptDialog(t("transport.tempoLane.clickTempoPrompt"), formatTempoBpm(current))) ?? "",
+        );
+        if (bpm === null) return;
+        await tempoLaneInsertClickPoint(seconds, bpm);
       },
-      {
-        label: t("transport.tempoLane.addBluePoint"),
-        disabled: !insideSong,
-        onSelect: async () => {
-          const current = tempoEnvelopeBpmAt(tempoEnvelopePoints(d.songRef.current!), seconds) ?? 120;
-          const bpm = parseBpmDraft(
-            (await promptDialog(t("transport.tempoLane.clickTempoPrompt"), formatTempoBpm(current))) ?? "",
-          );
-          if (bpm === null) return;
-          await applyTempoLaneEdit(() => setSongClickTempoAt(seconds, bpm), null);
-          d.setStatus(t("transport.tempoLane.clickTempoStatus", { bpm: formatTempoBpm(bpm) }));
-        },
-      },
-      {
-        label: t("transport.tempoLane.createMeter"),
-        disabled: !d.songRef.current,
-        onSelect: () => createTimeSignatureMarkerAt(seconds),
-      },
-      {
-        label: t("transport.tempoLane.hide"),
-        onSelect: () => useTimelineUIStore.getState().setTempoLaneVisible(false),
-      },
-    ];
+    });
+    if (mode !== "speed") items.push({
+      label: t("transport.tempoLane.createMeter"),
+      disabled: !d.songRef.current,
+      onSelect: () => createTimeSignatureMarkerAt(seconds),
+    });
+    items.push(
+      mode === "speed"
+        ? {
+            label: t("transport.speedLane.hide"),
+            onSelect: () => useTimelineUIStore.getState().setSpeedLaneVisible(false),
+          }
+        : {
+            label: t("transport.tempoLane.hide"),
+            onSelect: () => useTimelineUIStore.getState().setTempoLaneVisible(false),
+          },
+    );
+    return items;
   }
 
   /** «Desde aquí» (barra superior): tempo y/o tono que suenan desde el
@@ -383,6 +405,7 @@ export function createTempoLaneMenus(
     tempoLaneSetBpm,
     tempoLaneMovePoint,
     tempoLaneInsertPoint,
+    tempoLaneInsertClickPoint,
     rulerTempoItems,
     tempoLanePointMenu,
     tempoLaneEmptyMenu,

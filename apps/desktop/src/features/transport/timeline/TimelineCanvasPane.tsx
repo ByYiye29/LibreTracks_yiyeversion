@@ -1300,6 +1300,7 @@ export function TimelineCanvasPane({
                           }
                           actions={tempoLaneActions}
                           onEmptyMouseDown={(event) => onTrackLaneMouseDown(event, track, [])}
+                          mode={track.tempoMode ?? "click"}
                         />
                       ) : null}
                     </div>

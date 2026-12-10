@@ -232,8 +232,11 @@ export function TrackHeadersPane({
           const trackDensityClass = densityFromHeight(rowHeight);
 
           if (track.isTempo) {
-            // Carril de automatización de tempo: sin mezcla ni arrastre (va
-            // siempre arriba); solo su nombre y el botón para ocultarlo.
+            // Carril de automatización de tempo (o de velocidad, la línea
+            // verde): sin mezcla ni arrastre (va siempre arriba); solo su
+            // nombre y el botón para ocultarlo.
+            const isSpeed = track.tempoMode === "speed";
+            const laneKey = isSpeed ? "transport.speedLane" : "transport.tempoLane";
             return (
               <div
                 key={track.id}
@@ -243,27 +246,29 @@ export function TrackHeadersPane({
                 style={{ height: rowHeight, ...pinnedLaneStyle(trackLayout.topOf(track.id) ?? 0) }}
               >
                 <div
-                  className={`lt-track-header lt-midi-track-header ${trackDensityClass} is-tempo`}
+                  className={`lt-track-header lt-midi-track-header ${trackDensityClass} is-tempo${isSpeed ? " is-speed" : ""}`}
                   style={{ height: rowHeight, paddingLeft: 8 }}
-                  aria-label={t("transport.tempoLane.trackHeaderAria")}
+                  aria-label={t(`${laneKey}.trackHeaderAria`)}
                 >
                   <div className="lt-track-header-body">
                     <div className="lt-midi-header-row">
                       <span className="material-symbols-outlined" aria-hidden="true">
-                        speed
+                        {isSpeed ? "fast_forward" : "speed"}
                       </span>
                       <div className="lt-midi-header-text">
-                        <strong>{t("transport.tempoLane.trackName")}</strong>
-                        <span className="lt-track-meta">{t("transport.tempoLane.trackMeta")}</span>
+                        <strong>{t(`${laneKey}.trackName`)}</strong>
+                        <span className="lt-track-meta">{t(`${laneKey}.trackMeta`)}</span>
                       </div>
                       <button
                         type="button"
                         className="lt-midi-power"
-                        aria-label={t("transport.tempoLane.hide")}
-                        title={t("transport.tempoLane.hide")}
+                        aria-label={t(`${laneKey}.hide`)}
+                        title={t(`${laneKey}.hide`)}
                         onClick={(event) => {
                           event.stopPropagation();
-                          useTimelineUIStore.getState().setTempoLaneVisible(false);
+                          const ui = useTimelineUIStore.getState();
+                          if (isSpeed) ui.setSpeedLaneVisible(false);
+                          else ui.setTempoLaneVisible(false);
                         }}
                       >
                         <span className="material-symbols-outlined">close</span>

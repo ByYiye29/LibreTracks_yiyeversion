@@ -137,6 +137,15 @@ function readPitchLaneVisible(): boolean {
   catch { return false; }
 }
 
+/** El carril de velocidad (la línea verde): si nunca se eligió, sale igual
+ * que el de tempo, donde antes vivía esa línea. */
+function readSpeedLaneVisible(): boolean {
+  try {
+    const stored = window.localStorage.getItem("lt-speed-lane-visible");
+    return stored === null ? readTempoLaneVisible() : stored === "true";
+  } catch { return false; }
+}
+
 function readTempoLaneVisible(): boolean {
   try { return window.localStorage.getItem("lt-tempo-lane-visible") === "true"; }
   catch { return false; }
@@ -162,6 +171,8 @@ type TimelineUIState = {
   /** Carril de tono (transposición por semitonos) en la vista principal. */
   pitchLaneVisible: boolean;
   setPitchLaneVisible: (visible: boolean) => void;
+  speedLaneVisible: boolean;
+  setSpeedLaneVisible: (visible: boolean) => void;
   toggleNavigation: () => void;
   cameraX: number;
   zoomLevel: number;
@@ -278,6 +289,12 @@ export const useTimelineUIStore = create<TimelineUIState>()(
     setPitchLaneVisible: (pitchLaneVisible) => {
       set({ pitchLaneVisible });
       try { window.localStorage.setItem("lt-pitch-lane-visible", String(pitchLaneVisible)); }
+      catch {}
+    },
+    speedLaneVisible: readSpeedLaneVisible(),
+    setSpeedLaneVisible: (speedLaneVisible) => {
+      set({ speedLaneVisible });
+      try { window.localStorage.setItem("lt-speed-lane-visible", String(speedLaneVisible)); }
       catch {}
     },
     setTempoLaneVisible: (tempoLaneVisible) => {

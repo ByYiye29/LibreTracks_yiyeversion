@@ -21,7 +21,8 @@ import type { SongView, TempoMarkerSummary } from "@libretracks/shared/models";
 
 import { songTempoPoints } from "../setlist/lanes/TempoLane";
 
-export { TEMPO_TRACK_ID } from "../library/pendingAudioImports";
+export { SPEED_TRACK_ID, TEMPO_TRACK_ID, type TempoLaneMode } from "../library/pendingAudioImports";
+import type { TempoLaneMode } from "../library/pendingAudioImports";
 
 /** Márgenes de la curva dentro del carril: arriba la etiqueta del punto. */
 export const TEMPO_ENVELOPE_PADDING_TOP = 14;
@@ -138,9 +139,14 @@ export function tempoEnvelopeSegments(
 
 /** Escala vertical: de 10 en 10, con aire alrededor de los tempos que hay y
  * al menos 40 BPM de alto para que mover un punto tenga recorrido. */
-export function tempoEnvelopeRange(points: TempoEnvelopePoint[]): TempoEnvelopeRange {
+export function tempoEnvelopeRange(
+  points: TempoEnvelopePoint[],
+  mode: TempoLaneMode = "both",
+): TempoEnvelopeRange {
   if (points.length === 0) return { low: 60, high: 180 };
-  const bpms = points.flatMap((point) => [point.bpm, point.trackBpm]);
+  const bpms = points.flatMap((point) =>
+    mode === "click" ? [point.bpm] : mode === "speed" ? [point.trackBpm] : [point.bpm, point.trackBpm],
+  );
   let low = Math.floor((Math.min(...bpms) - 20) / 10) * 10;
   let high = Math.ceil((Math.max(...bpms) + 20) / 10) * 10;
   if (high - low < 40) {
@@ -201,10 +207,12 @@ export function hitTempoEnvelopeHandle(
   laneHeight: number,
   range: TempoEnvelopeRange,
   preferBlue = false,
+  mode: TempoLaneMode = "both",
 ): TempoEnvelopeHandle | null {
   let best: TempoEnvelopeHandle | null = null;
   let bestDistance = TEMPO_POINT_HIT_PX;
-  const order: TempoLaneLayer[] = preferBlue ? ["blue", "green"] : ["green", "blue"];
+  const order: TempoLaneLayer[] =
+    mode === "click" ? ["blue"] : mode === "speed" ? ["green"] : preferBlue ? ["blue", "green"] : ["green", "blue"];
   for (const point of points) {
     const dx = secondsToX(point.seconds) - x;
     for (const layer of order) {

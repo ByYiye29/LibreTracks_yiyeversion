@@ -1,4 +1,5 @@
 import { accentRgba, themedHex, themedHexColor, themedRgb, themedRgba } from "../../../shared/theme";
+import type { TempoLaneMode } from "../library/pendingAudioImports";
 import type { SongView, VideoAssetSummary, WaveformSummaryDto } from "../desktopApi";
 import { getPendingClipLabel, type TimelineClipSummary, type TimelineTrackSummary } from "../library/pendingAudioImports";
 import { clipDisplayName } from "../helpers";
@@ -764,6 +765,7 @@ export function drawPinnedLane(
   snapshot: TrackSceneSnapshot,
   kind: "tempo" | "pitch",
   rowHeight: number,
+  tempoMode: TempoLaneMode = "click",
 ) {
   context.fillStyle = trackBackdrop();
   context.fillRect(0, 0, snapshot.width, rowHeight);
@@ -778,7 +780,7 @@ export function drawPinnedLane(
     );
   }
   if (kind === "tempo") {
-    drawTempoLane(context, snapshot, 0, rowHeight);
+    drawTempoLane(context, snapshot, 0, rowHeight, tempoMode);
   } else {
     drawPitchLane(context, snapshot, 0, rowHeight);
   }
@@ -818,7 +820,7 @@ export function drawPinnedLanes(snapshot: TrackSceneSnapshot) {
     if (!context) return;
     context.setTransform(dpr, 0, 0, dpr, 0, 0);
     context.clearRect(0, 0, width, height);
-    drawPinnedLane(context, snapshot, track.isTempo ? "tempo" : "pitch", rowHeight);
+    drawPinnedLane(context, snapshot, track.isTempo ? "tempo" : "pitch", rowHeight, track.tempoMode);
   });
 }
 
@@ -866,7 +868,7 @@ export function drawTrackClipsLayer(
     }
 
     if (track.isTempo) {
-      drawTempoLane(context, snapshot, trackTop, rowHeight);
+      drawTempoLane(context, snapshot, trackTop, rowHeight, track.tempoMode ?? "click");
       continue;
     }
 

@@ -1,5 +1,6 @@
 import type { ClipSummary } from "@libretracks/shared/models";
 
+import { trackDragAutoScrollVelocity } from "../tracks/trackDragAutoScroll";
 import { useTimelineUIStore } from "../uiStore";
 
 /**
@@ -60,6 +61,20 @@ function lanesContainer(from: HTMLElement): Element | null {
   return null;
 }
 
+/** El primer antepasado que desplaza las pistas en vertical (la barra de
+ * desplazamiento de la vista DAW). */
+function verticalScroller(from: Element): HTMLElement | null {
+  let node: HTMLElement | null = from instanceof HTMLElement ? from : from.parentElement;
+  while (node) {
+    const overflow = window.getComputedStyle(node).overflowY;
+    if ((overflow === "auto" || overflow === "scroll") && node.scrollHeight > node.clientHeight) {
+      return node;
+    }
+    node = node.parentElement;
+  }
+  return null;
+}
+
 export type MarqueeSession = {
   /** Dibuja el rectángulo hasta ese punto y selecciona lo que toca. */
   update: (clientX: number, clientY: number) => void;
@@ -83,6 +98,13 @@ export function beginMarquee(options: {
   const store = useTimelineUIStore.getState();
   const base = options.additive ? [...store.selectedClipIds] : [];
   const startSeconds = options.toSeconds(options.startClientX);
+  // Cerca del borde de arriba o de abajo la vista se desplaza sola (como al
+  // arrastrar una pista), y el rectángulo sigue anclado a donde empezó.
+  const scroller = verticalScroller(container);
+  const startScrollTop = scroller?.scrollTop ?? 0;
+  const anchorClientY = () => options.startClientY - ((scroller?.scrollTop ?? 0) - startScrollTop);
+  let last: { x: number; y: number } | null = null;
+  let frame = 0;
 
   const box = document.createElement("div");
   box.className = "lt-marquee-selection";
@@ -100,16 +122,17 @@ export function beginMarquee(options: {
   document.body.style.cursor = "crosshair";
 
   const update = (clientX: number, clientY: number) => {
+    const startY = anchorClientY();
     const left = Math.min(options.startClientX, clientX);
-    const top = Math.min(options.startClientY, clientY);
+    const top = Math.min(startY, clientY);
     box.style.left = `${left}px`;
     box.style.top = `${top}px`;
     box.style.width = `${Math.abs(clientX - options.startClientX)}px`;
-    box.style.height = `${Math.abs(clientY - options.startClientY)}px`;
+    box.style.height = `${Math.abs(clientY - startY)}px`;
     const picked = clipsInMarquee(options.getClips(), {
       startSeconds,
       endSeconds: options.toSeconds(clientX),
-      trackIds: trackIdsInBand(container, options.startClientY, clientY),
+      trackIds: trackIdsInBand(container, startY, clientY),
     });
     const next = options.additive ? [...new Set([...base, ...picked])] : picked;
     const current = useTimelineUIStore.getState().selectedClipIds;
@@ -121,13 +144,31 @@ export function beginMarquee(options: {
   // El rectángulo aparece al arrastrar: mantener pulsado y soltar sin
   // moverse sigue siendo un clic (salta ahí).
   box.style.display = "none";
+  const autoScroll = () => {
+    frame = 0;
+    if (!scroller || !last) return;
+    const bounds = scroller.getBoundingClientRect();
+    const rulerBottom = scroller.querySelector<HTMLElement>(".lt-ruler-header")?.getBoundingClientRect().bottom;
+    const velocity = trackDragAutoScrollVelocity(last.y, rulerBottom ?? bounds.top, bounds.bottom);
+    if (velocity === 0) return;
+    const before = scroller.scrollTop;
+    scroller.scrollTop += velocity;
+    if (scroller.scrollTop === before) return;
+    update(last.x, last.y);
+    frame = window.requestAnimationFrame(autoScroll);
+  };
   const show = (clientX: number, clientY: number) => {
     box.style.display = "";
+    last = { x: clientX, y: clientY };
     update(clientX, clientY);
+    if (frame === 0) frame = window.requestAnimationFrame(autoScroll);
   };
   return {
     update: show,
     finish: () => {
+      if (frame !== 0) window.cancelAnimationFrame(frame);
+      frame = 0;
+      last = null;
       box.remove();
       document.body.style.cursor = previousCursor;
     },

@@ -418,6 +418,11 @@ export function createTimelineMenus(getDeps: () => TimelineMenuDeps) {
           disabled: !song,
           onSelect: () => useTimelineUIStore.getState().setPitchLaneVisible(!useTimelineUIStore.getState().pitchLaneVisible),
         },
+        {
+          label: t(useTimelineUIStore.getState().speedLaneVisible ? "transport.speedLane.hide" : "transport.speedLane.show"),
+          disabled: !song,
+          onSelect: () => useTimelineUIStore.getState().setSpeedLaneVisible(!useTimelineUIStore.getState().speedLaneVisible),
+        },
       ]),
       {
         label: t("transport.menu.clearTimelineSelection"),

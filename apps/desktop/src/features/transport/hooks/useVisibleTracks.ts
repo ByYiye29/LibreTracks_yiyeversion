@@ -8,6 +8,7 @@ import {
   toPendingTrack,
   toTempoTrack,
   toPitchTrack,
+  toSpeedTrack,
   type PendingAudioImport,
   type TimelineTrackSummary,
 } from "../library/pendingAudioImports";
@@ -23,6 +24,9 @@ export type UseVisibleTracksOptions = {
   /** Carril de tono: debajo del de tempo. */
   pitchLaneVisible?: boolean;
   pitchTrackName?: string;
+  /** Carril de velocidad de las pistas (verde): entre el de tempo y el de tono. */
+  speedLaneVisible?: boolean;
+  speedTrackName?: string;
 };
 
 /** Folder ids the song says are collapsed, in a set the caller can diff. */
@@ -73,6 +77,8 @@ export function useVisibleTracks({
   tempoTrackName = "Tempo",
   pitchLaneVisible = false,
   pitchTrackName = "Tono",
+  speedLaneVisible = false,
+  speedTrackName = "Velocidad",
 }: UseVisibleTracksOptions) {
   const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(
     new Set(),
@@ -128,6 +134,9 @@ export function useVisibleTracks({
     if (pitchLaneVisible && song && (song.regions ?? []).length > 0) {
       realTracks.unshift(toPitchTrack(pitchTrackName));
     }
+    if (speedLaneVisible && song && (song.regions ?? []).length > 0) {
+      realTracks.unshift(toSpeedTrack(speedTrackName));
+    }
     if (tempoLaneVisible && song && (song.regions ?? []).length > 0) {
       realTracks.unshift(toTempoTrack(tempoTrackName));
     }
@@ -138,7 +147,7 @@ export function useVisibleTracks({
         .filter((pendingImport) => pendingImport.showInTimeline)
         .map(toPendingTrack),
     ];
-  }, [automationTrackName, collapsedFolders, pendingAudioImports, song, tempoLaneVisible, tempoTrackName, pitchLaneVisible, pitchTrackName]);
+  }, [automationTrackName, collapsedFolders, pendingAudioImports, song, tempoLaneVisible, tempoTrackName, pitchLaneVisible, pitchTrackName, speedLaneVisible, speedTrackName]);
 
   return { collapsedFolders, setCollapsedFolders, visibleTracks };
 }

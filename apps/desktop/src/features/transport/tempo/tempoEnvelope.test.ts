@@ -169,4 +169,23 @@ describe("la línea verde (pistas) y la azul (clic)", () => {
     expect(hitTempoEnvelopeHandle(points, 200, y, x, 100, range)?.layer).toBe("green");
     expect(hitTempoEnvelopeHandle(points, 200, y, x, 100, range, true)?.layer).toBe("blue");
   });
+
+  it("cada carril coge solo su línea: el de tempo la azul, el de velocidad la verde", () => {
+    const points = tempoEnvelopePoints(analysed);
+    const range = tempoEnvelopeRange(points);
+    const x = (seconds: number) => seconds * 10;
+    const y = bpmToLaneY(130, 100, range);
+    expect(hitTempoEnvelopeHandle(points, 200, y, x, 100, range, false, "click")?.layer).toBe("blue");
+    expect(hitTempoEnvelopeHandle(points, 200, y, x, 100, range, true, "speed")?.layer).toBe("green");
+  });
+
+  it("la escala de cada carril mira solo su línea", () => {
+    const split = tempoEnvelopePoints(
+      song({
+        ...analysed,
+        tempoMarkers: [{ id: "m20", startSeconds: 20, bpm: 200, ramp: false, trackRatio: 0.5 }],
+      }),
+    );
+    expect(tempoEnvelopeRange(split, "speed").high).toBeLessThan(tempoEnvelopeRange(split, "click").high);
+  });
 });

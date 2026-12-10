@@ -11,6 +11,7 @@
 import { accentRgba, themedRgba } from "../../../shared/theme";
 import type { SongView } from "../desktopApi";
 import { secondsToScreenX } from "../timeline/timelineMath";
+import type { TempoLaneMode } from "../library/pendingAudioImports";
 import {
   bpmToLaneY,
   formatTempoBpm,
@@ -37,9 +38,12 @@ export function drawTempoLane(
   view: LaneView,
   trackTop: number,
   rowHeight: number,
+  /** «click»: el carril de tempo (solo la azul); «speed»: el de velocidad
+   * (solo la verde); «both»: las dos (Performance). */
+  mode: TempoLaneMode = "both",
 ) {
   const points = tempoEnvelopePoints(view.song);
-  const range = tempoEnvelopeRange(points);
+  const range = tempoEnvelopeRange(points, mode);
   const x = (seconds: number) => secondsToScreenX(seconds, view.cameraX, view.zoomLevel);
   const y = (bpm: number) => trackTop + bpmToLaneY(bpm, rowHeight, range);
 
@@ -71,7 +75,7 @@ export function drawTempoLane(
 
   // La curva: plana hasta el siguiente punto, inclinada en las rampas, con un
   // escalón vertical en cada cambio dentro de una canción.
-  const segments = tempoEnvelopeSegments(points);
+  const segments = mode === "speed" ? [] : tempoEnvelopeSegments(points);
   context.strokeStyle = accentRgba(0.9);
   context.lineWidth = 1.6;
   context.fillStyle = accentRgba(0.1);
@@ -108,16 +112,27 @@ export function drawTempoLane(
     previous = segment;
   }
 
-  // La línea verde (las pistas), encima, sin relleno.
+  // La línea verde (las pistas), encima; sola en su carril, con relleno.
   context.strokeStyle = SPEED_POINT_COLOR;
-  context.lineWidth = 1.4;
+  context.fillStyle = "rgba(72, 199, 116, 0.1)";
+  context.lineWidth = mode === "speed" ? 1.6 : 1.4;
   let previousGreen: (typeof segments)[number] | null = null;
-  for (const segment of tempoEnvelopeSegments(points, "green")) {
+  for (const segment of mode === "click" ? [] : tempoEnvelopeSegments(points, "green")) {
     const x0 = x(segment.fromSeconds);
     const x1 = x(segment.toSeconds);
     if (x1 < -2 || x0 > view.width + 2) {
       previousGreen = segment;
       continue;
+    }
+    if (mode === "speed") {
+      const floor = trackTop + rowHeight - 1;
+      context.beginPath();
+      context.moveTo(x0, floor);
+      context.lineTo(x0, y(segment.fromBpm));
+      context.lineTo(x1, y(segment.toBpm));
+      context.lineTo(x1, floor);
+      context.closePath();
+      context.fill();
     }
     context.beginPath();
     const continues = previousGreen && Math.abs(previousGreen.toSeconds - segment.fromSeconds) < 1e-6;
@@ -133,7 +148,14 @@ export function drawTempoLane(
   }
 
   for (const point of points) {
-    drawTempoPoint(context, point, x(point.seconds), y(point.bpm), y(point.trackBpm), view.width);
+    drawTempoPoint(context, point, x(point.seconds), y(point.bpm), y(point.trackBpm), view.width, mode);
+  }
+
+  // El carril de velocidad lleva solo su línea: tono y compás van en el de
+  // tempo.
+  if (mode === "speed") {
+    context.restore();
+    return;
   }
 
   // Cambios de tono audibles: una etiqueta lila arriba, con los semitonos.
@@ -179,33 +201,40 @@ function drawTempoPoint(
   blueY: number,
   greenY: number,
   width: number,
+  mode: TempoLaneMode,
 ) {
   if (pointX < -40 || pointX > width + 40) return;
   const r = TEMPO_POINT_RADIUS;
-  const together = Math.abs(blueY - greenY) < 0.5;
+  const showBlue = mode !== "speed";
+  const showGreen = mode !== "click" && point.greenVisible;
+  const together = mode === "both" && Math.abs(blueY - greenY) < 0.5;
   context.font = '700 10px "Space Grotesk", sans-serif';
   context.textBaseline = "alphabetic";
 
-  // Azul: aro hueco (más grande, para que el verde quepa dentro).
-  const ring = r + 2.5;
-  context.lineWidth = 1.5;
-  context.strokeStyle = accentRgba(1);
-  context.fillStyle = themedRgba(20, 24, 24, 0.95);
-  context.beginPath();
-  if (point.kind === "regionStart") {
-    context.rect(pointX - ring, blueY - ring, ring * 2, ring * 2);
-  } else {
-    context.arc(pointX, blueY, ring, 0, Math.PI * 2);
-  }
-  if (!(together && point.greenVisible)) context.fill();
-  context.stroke();
-  if (!together || !point.greenVisible) {
-    context.fillStyle = accentRgba(1);
-    context.fillText(formatTempoBpm(point.bpm), pointX + ring + 3, blueY + ring + 9);
+  // Azul: aro hueco (con las dos líneas, más grande para que el verde quepa
+  // dentro).
+  const ring = mode === "both" ? r + 2.5 : r;
+  if (showBlue) {
+    context.lineWidth = 1.5;
+    context.strokeStyle = accentRgba(1);
+    context.fillStyle = themedRgba(20, 24, 24, 0.95);
+    context.beginPath();
+    if (point.kind === "regionStart") {
+      context.rect(pointX - ring, blueY - ring, ring * 2, ring * 2);
+    } else {
+      context.arc(pointX, blueY, ring, 0, Math.PI * 2);
+    }
+    if (!(together && point.greenVisible)) context.fill();
+    context.stroke();
+    if (!together || !point.greenVisible) {
+      context.fillStyle = accentRgba(1);
+      const labelY = mode === "both" ? blueY + ring + 9 : blueY - r - 1;
+      context.fillText(formatTempoBpm(point.bpm), pointX + ring + 3, labelY);
+    }
   }
 
   // Verde: punto relleno con el tempo de las pistas.
-  if (!point.greenVisible) return;
+  if (!showGreen) return;
   context.fillStyle = SPEED_POINT_COLOR;
   context.beginPath();
   if (point.kind === "regionStart") {

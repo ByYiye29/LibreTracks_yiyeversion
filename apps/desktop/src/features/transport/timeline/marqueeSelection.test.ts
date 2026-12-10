@@ -187,3 +187,34 @@ describe("mantener pulsado sobre un clip y arrastrar", () => {
     expect(useTimelineUIStore.getState().selectedClipIds).toEqual([]);
   });
 });
+
+describe("cerca del borde, la vista baja sola", () => {
+  it("desplaza las pistas y sigue seleccionando las que aparecen", () => {
+    const { begin, press } = setup();
+    // Una vista de 200 px de alto con las tres filas (300 px): «c» queda
+    // fuera hasta desplazar.
+    const lanes = document.body.firstElementChild as HTMLElement;
+    const scroller = document.createElement("div");
+    scroller.style.overflowY = "auto";
+    Object.defineProperty(scroller, "scrollHeight", { value: 300 });
+    Object.defineProperty(scroller, "clientHeight", { value: 200 });
+    scroller.getBoundingClientRect = () => ({ top: 0, bottom: 200, left: 0, right: 800 }) as DOMRect;
+    document.body.append(scroller);
+    scroller.append(lanes);
+    lanes.querySelectorAll<HTMLElement>(".lt-track-lane-row").forEach((row, index) => {
+      const rect = () =>
+        ({ top: index * 100 - scroller.scrollTop, bottom: index * 100 + 100 - scroller.scrollTop, left: 0, right: 800 }) as DOMRect;
+      row.getBoundingClientRect = rect;
+      (row.firstElementChild as HTMLElement).getBoundingClientRect = rect;
+    });
+
+    begin(press(200, 50)); // 5 s, fila «a»
+    vi.advanceTimersByTime(MARQUEE_HOLD_MS);
+    window.dispatchEvent(mouse("mousemove", 120, 195)); // pegado al borde de abajo
+    vi.advanceTimersByTime(500);
+
+    expect(scroller.scrollTop).toBeGreaterThan(0);
+    expect(useTimelineUIStore.getState().selectedClipIds).toEqual(["a1", "b1", "c1"]);
+    window.dispatchEvent(mouse("mouseup", 120, 195));
+  });
+});
