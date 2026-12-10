@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { formatTransportError } from "../errors/formatTransportError";
 import { useDismissOnBack } from "../mobile/backNavigation";
-import { ArrangementSelect } from "./ArrangementSelect";
+import { ArrangementHint, ArrangementSelect } from "./ArrangementSelect";
 import { SongStructureEditor } from "./SongStructureEditor";
 import { StructureCapture, StructureWarnings } from "./StructureSections";
 import { SwipeableRow } from "./SwipeableRow";
@@ -362,6 +362,7 @@ export function SongStructureMobileScreen({
                 </span>
               ) : null}
             </div>
+            <ArrangementHint actions={actions} />
             <div className="lt-structure-mobile-split">
               <div className="lt-structure-mobile-list">
                 <SongStructureEditor

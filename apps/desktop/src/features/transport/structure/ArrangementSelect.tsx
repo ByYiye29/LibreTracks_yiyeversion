@@ -33,3 +33,19 @@ export function ArrangementSelect({ actions }: { actions: ArrangementActions }) 
     </label>
   );
 }
+
+/** One line under the picker: the original is fixed (editing it makes a new
+ * arrangement), and a freely edited arrangement plays its own copy. */
+export function ArrangementHint({ actions }: { actions: ArrangementActions }) {
+  const { t, draft, structure } = actions;
+  if (!draft || !structure) return null;
+  if (draft.isOriginal) {
+    return <p className="lt-structure-hint">{t("transport.structure.originalFixedHint")}</p>;
+  }
+  const saved = draft.arrangementId
+    ? structure.arrangements.find((arrangement) => arrangement.id === draft.arrangementId)
+    : undefined;
+  return saved?.free ? (
+    <p className="lt-structure-hint">{t("transport.structure.freeHint")}</p>
+  ) : null;
+}

@@ -36,7 +36,7 @@ pub use automation::{
     AutomationTransitionMode, SceneMode,
 };
 pub use model::{
-    default_audio_to, LyricsLink, LyricsSoftware, LyricsStep, OverrideTarget, RegionLyrics, SectionLead, SectionOverride, SectionTiming, SlideSelection, SlideTiming, StartTarget, StepMode, implicit_start_section_id, Arrangement, ArrangementBlock, BlockContent, ChannelMode, OriginalSection,
+    default_audio_to, LyricsLink, LyricsSoftware, LyricsStep, OverrideTarget, RegionLyrics, SectionLead, SectionOverride, SectionTiming, SlideSelection, SlideTiming, StartTarget, StepMode, implicit_start_section_id, Arrangement, ArrangementBlock, BlockContent, ChannelMode, FreeArrangement, OriginalSection,
     OriginalSnapshot, SongStructure, SongChart, ChartLink, ChartSource, ChartFollow, FollowFocus, chart_link_marker_id, parse_audio_output_route, Clip, FadeCurve, Marker, MarkerCategory, MarkerKind, MidiClip,
     KeyChange, KeyMap, PitchChange, PitchMap, MidiEvent, MidiEventKind, Project, Song, SongEndAction, SongMaster, SongRegion, TempoMarker, TempoMetadata,
     is_video_file_path, TempoSource, TimeSignatureMarker, Track, TrackKind, VideoAssetInfo, VideoClip,

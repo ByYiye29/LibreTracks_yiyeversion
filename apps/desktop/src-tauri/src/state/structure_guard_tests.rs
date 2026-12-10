@@ -11,7 +11,6 @@ use super::super::song_structure::tests::{
 };
 use super::base_id;
 use crate::audio::engine::AudioController;
-use crate::infra::error::DesktopError;
 use crate::state::{AudioChangeImpact, DesktopSession};
 
 fn applied() -> (DesktopSession, AudioController) {
@@ -25,19 +24,6 @@ fn applied() -> (DesktopSession, AudioController) {
         )
         .expect("apply");
     (session, audio)
-}
-
-fn assert_locked<T: std::fmt::Debug>(result: Result<T, DesktopError>, what: &str) {
-    match result {
-        Err(DesktopError::SongStructureLocked {
-            region_id,
-            arrangement_name,
-        }) => {
-            assert_eq!(region_id, "r2", "{what}");
-            assert_eq!(arrangement_name, "largo", "{what}");
-        }
-        other => panic!("{what}: se esperaba SongStructureLocked, llegó {other:?}"),
-    }
 }
 
 // ── Editar un bloque (plan arrangement-block-edits, paso 03) ────────────────
@@ -175,27 +161,71 @@ fn undoing_an_edit_restores_the_block() {
     assert_eq!(song_of(&session), before, "como antes de editar");
 }
 
-/// C4: lo que cambia la forma de la canción sigue pidiendo editar el
-/// original, y no se guarda nada.
+/// C4: lo que cambia la forma de la canción ya no pide editar el original:
+/// el arreglo pasa a ser libre (una copia completa de lo que suena), el
+/// original no cambia y volver a aplicar el arreglo trae la versión editada.
 #[test]
-fn shape_edits_in_an_arranged_song_are_still_rejected() {
+fn shape_edits_make_the_arrangement_free_and_leave_the_original_alone() {
     let (mut session, audio) = applied();
-    let before = song_of(&session);
-    assert_locked(
-        session.update_section_marker("b", "b", 18.0, None, &audio),
-        "mover marca de sección",
+    let original_before = r2_structure(&song_of(&session)).original.clone();
+    session
+        .update_section_marker("b", "b", 18.0, None, &audio)
+        .expect("mover marca de sección");
+    session
+        .upsert_song_tempo_marker(20.0, 90.0, &audio)
+        .expect("marca de tempo");
+    let edited = song_of(&session);
+    let structure = r2_structure(&edited);
+    assert_eq!(structure.original, original_before, "el original no cambia");
+    let largo = structure.applied_arrangement().expect("sigue aplicado");
+    assert_eq!(largo.id, "largo");
+    assert!(largo.free.is_some(), "ahora es libre");
+    assert!(edited.tempo_markers.iter().any(|m| (m.start_seconds - 20.0).abs() < 1e-6));
+
+    session.apply_song_arrangement("r2", None, &audio).expect("original");
+    let back = song_of(&session);
+    assert!(
+        !back.tempo_markers.iter().any(|m| (m.start_seconds - 20.0).abs() < 1e-6),
+        "el original no tiene el tempo nuevo"
     );
-    assert_locked(
-        session.upsert_song_tempo_marker(40.0, 90.0, &audio),
-        "marca de tempo",
+    session
+        .apply_song_arrangement("r2", Some("largo"), &audio)
+        .expect("volver al arreglo");
+    let again = song_of(&session);
+    assert!(
+        again.tempo_markers.iter().any(|m| (m.start_seconds - 20.0).abs() < 1e-6),
+        "el arreglo libre conserva su tempo"
     );
-    let mut longer = song_of(&session);
-    longer.regions[1].end_seconds += 2.0;
-    assert_locked(
-        session.persist_song_update(longer, &audio, AudioChangeImpact::TimelineWindow, true),
-        "duración",
-    );
-    assert_eq!(song_of(&session), before, "nada cambió");
+    for clip in edited.clips.iter().filter(|c| c.id.starts_with('x')) {
+        close(clip_start(&again, &clip.id), clip.timeline_start_seconds, "y sus clips");
+    }
+}
+
+/// Una edición con la canción en su original no lo cambia: pasa a un arreglo
+/// nuevo, copia libre con el cambio, que queda aplicado.
+#[test]
+fn editing_the_original_creates_a_new_free_arrangement() {
+    let (mut session, audio) = captured(base_song(), base_cues());
+    let original_before = r2_structure(&song_of(&session)).original.clone();
+    session.move_clip("xa", 9.0, &audio).expect("editar");
+    let song = song_of(&session);
+    let structure = r2_structure(&song);
+    assert_eq!(structure.original, original_before, "el original no cambia");
+    let fork = structure.applied_arrangement().expect("arreglo nuevo aplicado");
+    assert_eq!(fork.name, "Arreglo 1");
+    assert!(fork.free.is_some());
+    close(clip_start(&song, "xa"), 9.0, "la edición se ve");
+
+    // Una segunda edición sigue en el mismo arreglo.
+    session.move_clip("xa", 9.5, &audio).expect("editar otra vez");
+    assert_eq!(r2_structure(&song_of(&session)).arrangements.len(), 1);
+
+    session.apply_song_arrangement("r2", None, &audio).expect("original");
+    close(clip_start(&song_of(&session), "xa"), 8.0, "el original tal cual");
+    session.undo_action(&audio).expect("deshacer volver");
+    session.undo_action(&audio).expect("deshacer 2.ª edición");
+    session.undo_action(&audio).expect("deshacer 1.ª edición");
+    assert!(r2_structure(&song_of(&session)).arrangements.is_empty(), "deshacer lo quita");
 }
 
 /// C5: alargar un clip más allá del final de su bloque lo deja partido en el
@@ -530,6 +560,7 @@ fn recapturing_after_removing_a_marker_drops_orphan_blocks_and_reports_them() {
         .delete_section_marker("b", &audio)
         .expect("quitar la marca del verso");
 
+    // «Volver a guardar el original» guarda lo que suena ahora.
     let result = session
         .capture_song_structure("r2", &audio)
         .expect("recapture");
@@ -553,8 +584,14 @@ fn recapturing_after_removing_a_marker_drops_orphan_blocks_and_reports_them() {
         ]
     );
     let structure = song_of(&session).regions[1].structure.clone().unwrap();
-    assert_eq!(structure.arrangements.len(), 1, "solo-verso se quedó vacío");
-    let blocks: Vec<&str> = structure.arrangements[0]
+    assert!(structure.applied_arrangement_id.is_none(), "queda en el original");
+    let block_arrangements: Vec<_> = structure
+        .arrangements
+        .iter()
+        .filter(|a| a.free.is_none())
+        .collect();
+    assert_eq!(block_arrangements.len(), 1, "solo-verso se quedó vacío");
+    let blocks: Vec<&str> = block_arrangements[0]
         .blocks
         .iter()
         .map(|b| b.section_marker_id.as_str())
@@ -562,27 +599,25 @@ fn recapturing_after_removing_a_marker_drops_orphan_blocks_and_reports_them() {
     assert_eq!(blocks, vec!["a", "c"]);
 }
 
-/// "Editar original": volver al original desbloquea, se edita, y aplicar el
-/// arreglo recaptura el original editado.
+/// «Editar original» vuelve al original; editar ahí crea un arreglo nuevo y
+/// el arreglo de antes sigue construyéndose con el original sin cambios.
 #[test]
-fn edit_original_then_reapply_uses_the_edited_original() {
+fn edit_original_then_reapply_keeps_the_original_fixed() {
     let (mut session, audio) = applied();
     session
         .apply_song_arrangement("r2", None, &audio)
         .expect("editar original");
-    session
-        .move_clip("xa", 9.0, &audio)
-        .expect("ahora se puede");
+    session.move_clip("xa", 9.0, &audio).expect("se puede editar");
+    assert_eq!(
+        r2_structure(&song_of(&session)).applied_arrangement().map(|a| a.name.clone()),
+        Some("Arreglo 2".to_string()),
+        "la edición fue a un arreglo nuevo"
+    );
 
     session
         .apply_song_arrangement("r2", Some("largo"), &audio)
         .expect("reaplicar");
-
-    close(
-        clip_start(&song_of(&session), "xa"),
-        9.0,
-        "la edición sobrevive",
-    );
+    close(clip_start(&song_of(&session), "xa"), 8.0, "largo sale del original");
 }
 
 #[test]
@@ -602,7 +637,7 @@ fn songs_without_structures_are_untouched() {
     edited
         .section_markers
         .push(marker("nueva", 3.0, MarkerKind::Custom));
-    super::reconcile_song_structures(&song, &mut edited).expect("sin arreglos");
+    super::reconcile_song_structures(&song, &mut edited, &[]).expect("sin arreglos");
 }
 
 // ── Cambios de nota en una canción arreglada ───────────────────────────────
@@ -646,17 +681,17 @@ fn an_arrangement_carries_each_section_in_its_own_key() {
 }
 
 #[test]
-fn key_change_edits_in_an_arranged_song_are_rejected() {
+fn key_change_edits_in_an_arranged_song_make_it_free() {
     let (mut session, audio) = captured(modulating_song(), base_cues());
     session
         .save_song_arrangement("r2", arrangement("largo", &["a", "b", "b", "c"]), true, &audio)
         .expect("apply");
-    let before = r2_keys(&session);
-    assert_locked(
-        session.set_song_region_key_changes("r2", Vec::new(), &audio),
-        "quitar los cambios de nota",
-    );
-    assert_eq!(r2_keys(&session), before);
+    session
+        .set_song_region_key_changes("r2", Vec::new(), &audio)
+        .expect("quitar los cambios de nota");
+    assert!(r2_keys(&session).1.is_empty());
+    let song = song_of(&session);
+    assert!(r2_structure(&song).applied_arrangement().unwrap().free.is_some());
 }
 
 #[test]
@@ -689,6 +724,9 @@ fn renaming_a_cue_marker_in_an_edited_block_stays_in_it() {
     session
         .persist_song_update(with_cue, &audio, AudioChangeImpact::TransportOnly, true)
         .expect("aviso");
+    session
+        .capture_song_structure("r2", &audio)
+        .expect("guardar como original");
     session
         .apply_song_arrangement("r2", Some("largo"), &audio)
         .expect("reaplicar");
@@ -795,6 +833,9 @@ fn editing_the_original_reaches_the_copies_that_follow_it_but_not_edited_ones() 
         .persist_song_update(quieter, &audio, AudioChangeImpact::TimelineWindow, true)
         .expect("editar el original");
     session
+        .capture_song_structure("r2", &audio)
+        .expect("guardar como original");
+    session
         .apply_song_arrangement("r2", Some("largo"), &audio)
         .expect("reaplicar");
 
@@ -818,8 +859,8 @@ fn removing_the_section_of_an_edited_block_reports_the_lost_changes() {
         .expect("quitar la marca del verso");
 
     let result = session
-        .apply_song_arrangement("r2", Some("largo"), &audio)
-        .expect("reaplicar");
+        .capture_song_structure("r2", &audio)
+        .expect("guardar como original");
     assert_eq!(result.dropped_blocks.len(), 1);
     assert_eq!(result.dropped_blocks[0].edited_section_names, vec!["b".to_string()]);
 }
@@ -836,6 +877,9 @@ fn shortening_the_section_of_an_edited_block_trims_it_and_warns() {
     session
         .update_section_marker("c", "c", 28.0, None, &audio)
         .expect("acortar el verso");
+    session
+        .capture_song_structure("r2", &audio)
+        .expect("guardar como original");
 
     let result = session
         .apply_song_arrangement("r2", Some("largo"), &audio)
@@ -857,10 +901,10 @@ fn shortening_the_section_of_an_edited_block_trims_it_and_warns() {
 // ── Medleys: se editan tal como suenan ──────────────────────────────────────
 
 /// En una canción de medley (montada con un arreglo) añadir una marca o una
-/// marca de tempo no pide «Editar original»: la canción suelta el arreglo y lo
-/// que suena pasa a ser la canción. Deshacer lo devuelve tal cual.
+/// marca de tempo no pide «Editar original»: el arreglo pasa a ser libre y el
+/// original no cambia. Deshacer lo devuelve tal cual.
 #[test]
-fn songs_in_a_medley_take_shape_edits_by_dropping_their_arrangement() {
+fn songs_in_a_medley_take_shape_edits_as_free_arrangements() {
     let (mut session, audio) = applied();
     let mut song = song_of(&session);
     song.regions[1].medley = Some("Alabanza".into());
@@ -868,42 +912,23 @@ fn songs_in_a_medley_take_shape_edits_by_dropping_their_arrangement() {
         .persist_song_update(song, &audio, AudioChangeImpact::TimelineWindow, true)
         .expect("nombre del medley");
     let before = song_of(&session);
-    let clips_before = before.clips.clone();
 
     session
         .create_section_marker(36.0, None, None, Some("Puente".into()), &audio)
         .expect("marca en el medley");
     let after = song_of(&session);
-    assert!(after.regions[1].structure.is_none(), "soltó el arreglo");
+    let structure = r2_structure(&after);
+    assert_eq!(structure.original, r2_structure(&before).original, "original intacto");
+    assert!(structure.applied_arrangement().unwrap().free.is_some(), "arreglo libre");
     assert_eq!(after.regions[1].medley.as_deref(), Some("Alabanza"), "sigue en el medley");
-    assert_eq!(after.clips, clips_before, "el audio no se movió");
-    assert!(
-        after.section_markers.iter().any(|m| (m.start_seconds - 36.0).abs() < 1e-6),
-        "la marca nueva está"
-    );
+    assert_eq!(after.clips, before.clips, "el audio no se movió");
 
     session
         .upsert_song_tempo_marker(40.0, 90.0, &audio)
         .expect("tempo en el medley");
-
     session.undo_action(&audio).expect("deshacer tempo");
     session.undo_action(&audio).expect("deshacer marca");
-    assert_eq!(song_of(&session), before, "vuelve con su arreglo");
-}
-
-/// Fuera de un medley el candado sigue igual.
-#[test]
-fn the_medley_exception_does_not_unlock_other_songs() {
-    let (mut session, audio) = applied();
-    let mut song = song_of(&session);
-    song.regions[0].medley = Some("Otro".into());
-    session
-        .persist_song_update(song, &audio, AudioChangeImpact::TimelineWindow, true)
-        .expect("medley en otra canción");
-    assert_locked(
-        session.create_section_marker(36.0, None, None, Some("Puente".into()), &audio),
-        "marca en la canción con arreglo",
-    );
+    assert_eq!(song_of(&session), before, "vuelve como estaba");
 }
 
 /// «Editar como está»: la canción se queda tal como suena con su arreglo,
@@ -926,4 +951,76 @@ fn edit_as_it_is_keeps_the_arranged_song_and_unlocks_it() {
     session.undo_action(&audio).expect("deshacer marca");
     session.undo_action(&audio).expect("deshacer soltar");
     assert_eq!(song_of(&session), before, "vuelve con su arreglo");
+}
+
+// ── Arreglos libres ─────────────────────────────────────────────────────────
+
+/// Pone libre el arreglo «largo» con una marca de tempo en el 1.º verso.
+fn free_largo() -> (DesktopSession, AudioController) {
+    let (mut session, audio) = applied();
+    session
+        .upsert_song_tempo_marker(20.0, 90.0, &audio)
+        .expect("tempo");
+    assert!(r2_structure(&song_of(&session))
+        .applied_arrangement()
+        .unwrap()
+        .free
+        .is_some());
+    (session, audio)
+}
+
+/// Una cue nueva en un arreglo libre se guarda en su copia: volver al
+/// original la quita y volver al arreglo la trae.
+#[test]
+fn a_cue_added_to_a_free_arrangement_travels_with_it() {
+    let (mut session, audio) = free_largo();
+    session
+        .upsert_automation_cue(mute_cue("nueva", 50.0), &audio)
+        .expect("cue");
+    assert_eq!(cue_ids_between(&session, 48.0, 56.0), vec!["nueva".to_string()]);
+    session.apply_song_arrangement("r2", None, &audio).expect("original");
+    assert!(!cue_positions(&session).iter().any(|(id, _)| id == "nueva"));
+    session
+        .apply_song_arrangement("r2", Some("largo"), &audio)
+        .expect("arreglo");
+    assert_eq!(cue_ids_between(&session, 48.0, 56.0), vec!["nueva".to_string()]);
+}
+
+/// Renombrar un arreglo libre conserva su copia; cambiar sus bloques lo
+/// vuelve a construir con ellos.
+#[test]
+fn renaming_keeps_a_free_arrangement_and_new_blocks_rebuild_it() {
+    let (mut session, audio) = free_largo();
+    let mut renamed = arrangement("largo", &["a", "b", "b", "c"]);
+    renamed.name = "Domingo".into();
+    session
+        .save_song_arrangement("r2", renamed, false, &audio)
+        .expect("renombrar");
+    let largo = r2_structure(&song_of(&session)).applied_arrangement().unwrap().clone();
+    assert_eq!(largo.name, "Domingo");
+    assert!(largo.free.is_some(), "sigue libre");
+
+    session
+        .save_song_arrangement("r2", arrangement("largo", &["c", "a"]), true, &audio)
+        .expect("otros bloques");
+    let song = song_of(&session);
+    let largo = r2_structure(&song).applied_arrangement().unwrap();
+    assert!(largo.free.is_none(), "se construye con los bloques");
+    assert!(
+        !song.tempo_markers.iter().any(|m| (m.start_seconds - 20.0).abs() < 1e-6),
+        "sin el tempo de la copia"
+    );
+}
+
+/// Un arreglo libre se guarda y se vuelve a leer igual.
+#[test]
+fn a_free_arrangement_survives_saving_the_song() {
+    let (session, _audio) = free_largo();
+    let song = song_of(&session);
+    let json = libretracks_project::serialize_song_document(&song).expect("guardar");
+    let dir = tempfile::tempdir().expect("dir");
+    let file = dir.path().join("song.json");
+    std::fs::write(&file, json).expect("escribir");
+    let read = libretracks_project::load_song_from_file(&file).expect("leer");
+    assert_eq!(r2_structure(&read), r2_structure(&song));
 }

@@ -30,10 +30,11 @@
 use std::collections::{HashMap, HashSet};
 
 use libretracks_core::song_structure::{
-    block_windows, extract_block_content, owning_region_id, BlockWindow, BuiltRegion,
+    block_windows, capture_original, extract_block_content, owning_region_id, BlockWindow,
+    BuiltRegion,
 };
 use libretracks_core::{
-    ArrangementBlock, BlockContent, Clip, KeyChange, Marker, MarkerCategory, MidiClip, Song,
+    Arrangement, ArrangementBlock, BlockContent, FreeArrangement, SongStructure, Clip, KeyChange, Marker, MarkerCategory, MidiClip, Song,
     TempoMarker, TimeSignatureMarker, VideoClip,
 };
 use serde::Serialize;
@@ -60,72 +61,273 @@ fn base_id(id: &str) -> &str {
     }
 }
 
-/// Aplica las excepciones a `song` y comprueba el invariante en las regiones
-/// con arreglo aplicado cuyo contenido cambió respecto a `previous`.
+/// Aplica las excepciones a `song` y mantiene el invariante de las canciones
+/// con original:
 ///
-/// Las canciones de un medley no se bloquean: el medley se monta con un
-/// arreglo, pero quien lo arma quiere editarlo tal como suena (añadir marcas,
-/// cambiar tempo…). Si una edición rompería el arreglo de una canción del
-/// medley, esa canción lo suelta: lo que suena ahora pasa a ser la canción
-/// y la edición sigue adelante. Deshacer lo devuelve.
+/// - **El original no se edita.** Una edición en una canción que suena con
+///   su original se queda en un arreglo nuevo («Arreglo N»), copia libre del
+///   original con el cambio; el original queda como se guardó.
+/// - **Los arreglos se editan libremente.** Lo que cabe en un bloque (clips,
+///   MIDI, vídeo, avisos) se queda en ese bloque, como siempre. Lo que cambia
+///   la forma (marcas de sección, tempo, compás, nota, duración) convierte el
+///   arreglo en libre: guarda una copia completa de lo que suena
+///   (`Arrangement::free`) y sigue a la línea de tiempo desde entonces.
+///
+/// `cues` son las cues de automatización de la línea de tiempo con las que
+/// queda esta edición (las copias libres las guardan).
 pub(super) fn reconcile_song_structures(
     previous: &Song,
     song: &mut Song,
+    cues: &[AutomationCue],
 ) -> Result<(), DesktopError> {
     if !song.regions.iter().any(|region| region.structure.is_some()) {
         return Ok(());
     }
-    if !song.regions.iter().any(is_arranged_medley_song) {
-        return reconcile_once(previous, song);
-    }
-    loop {
-        let mut attempt = song.clone();
-        match reconcile_once(previous, &mut attempt) {
-            Ok(()) => {
-                *song = attempt;
-                return Ok(());
-            }
-            Err(DesktopError::SongStructureLocked { region_id, .. })
-                if release_medley_arrangement(song, &region_id) => {}
-            Err(error) => return Err(error),
-        }
-    }
-}
-
-/// Canción de un medley con un arreglo aplicado.
-fn is_arranged_medley_song(region: &libretracks_core::SongRegion) -> bool {
-    libretracks_core::medley::normalized_medley_name(region.medley.as_deref()).is_some()
-        && region
-            .structure
-            .as_ref()
-            .is_some_and(|structure| structure.applied_arrangement().is_some())
-}
-
-/// Suelta el arreglo de la canción `region_id` si es de un medley: lo que hay
-/// en la línea de tiempo pasa a ser la canción, sin original ni arreglos
-/// guardados. Devuelve si lo soltó.
-fn release_medley_arrangement(song: &mut Song, region_id: &str) -> bool {
-    let Some(region) = song
-        .regions
-        .iter_mut()
-        .find(|region| region.id == region_id)
-    else {
-        return false;
-    };
-    if !is_arranged_medley_song(region) {
-        return false;
-    }
-    region.structure = None;
-    true
-}
-
-fn reconcile_once(previous: &Song, song: &mut Song) -> Result<(), DesktopError> {
     drop_deleted_tracks_from_originals(song);
     propagate_marker_renames(previous, song);
     propagate_single_key_edits(previous, song);
     propagate_transpose_edits(previous, song);
-    absorb_block_edits(previous, song)?;
-    check_applied_regions(previous, song)
+    keep_originals_fixed(previous, song, cues)?;
+    if song.regions.iter().any(|region| {
+        region
+            .structure
+            .as_ref()
+            .is_some_and(|structure| block_arrangement(structure).is_some())
+    }) {
+        // Cada vuelta convierte en libre un arreglo que no podía absorber la
+        // edición: termina como mucho en tantas vueltas como canciones.
+        loop {
+            let mut attempt = song.clone();
+            let outcome = absorb_block_edits(previous, &mut attempt)
+                .and_then(|()| check_applied_regions(previous, &attempt));
+            match outcome {
+                Ok(()) => {
+                    *song = attempt;
+                    break;
+                }
+                Err(DesktopError::SongStructureLocked { region_id, .. })
+                    if make_arrangement_free(song, &region_id, cues) => {}
+                Err(error) => return Err(error),
+            }
+        }
+    }
+    refresh_free_arrangements(previous, song, cues);
+    Ok(())
+}
+
+/// El arreglo aplicado, si se construye con bloques (no es libre).
+fn block_arrangement(structure: &SongStructure) -> Option<&Arrangement> {
+    structure
+        .applied_arrangement()
+        .filter(|arrangement| arrangement.free.is_none())
+}
+
+/// Copia libre de lo que suena ahora en la región.
+fn capture_free(song: &Song, cues: &[AutomationCue], region_id: &str) -> Option<FreeArrangement> {
+    let (content, sections, _) = capture_original(song, cues, region_id).ok()?;
+    Some(FreeArrangement { content, sections })
+}
+
+/// Convierte en libre el arreglo aplicado de `region_id` con lo que suena
+/// ahora. Devuelve si lo hizo.
+fn make_arrangement_free(song: &mut Song, region_id: &str, cues: &[AutomationCue]) -> bool {
+    let Some(free) = capture_free(song, cues, region_id) else {
+        return false;
+    };
+    let Some(arrangement) = song
+        .regions
+        .iter_mut()
+        .find(|region| region.id == region_id)
+        .and_then(|region| region.structure.as_mut())
+        .and_then(|structure| {
+            let id = structure.applied_arrangement_id.clone()?;
+            structure.arrangements.iter_mut().find(|a| a.id == id)
+        })
+    else {
+        return false;
+    };
+    if arrangement.free.is_some() {
+        return false;
+    }
+    arrangement.free = Some(free);
+    true
+}
+
+/// Un arreglo libre aplicado sigue a la línea de tiempo: si su canción cambió,
+/// su copia se vuelve a tomar.
+fn refresh_free_arrangements(previous: &Song, song: &mut Song, cues: &[AutomationCue]) {
+    let lists_equal = content_lists_equal(previous, song);
+    let touched = if lists_equal { Vec::new() } else { touched_positions(previous, song) };
+    let pending: Vec<String> = song
+        .regions
+        .iter()
+        .filter(|region| {
+            let Some(structure) = region.structure.as_ref() else {
+                return false;
+            };
+            if structure.applied_arrangement().is_none_or(|a| a.free.is_none()) {
+                return false;
+            }
+            let same_place = previous.regions.iter().any(|old| {
+                old.id == region.id
+                    && old.start_seconds == region.start_seconds
+                    && old.end_seconds == region.end_seconds
+                    && old.key == region.key
+                    && old.key_changes == region.key_changes
+                    && old.transpose_semitones == region.transpose_semitones
+                    && old.pitch_changes == region.pitch_changes
+            });
+            if lists_equal && same_place {
+                return false;
+            }
+            region_touched(previous, song, region, &touched)
+                || previous
+                    .regions
+                    .iter()
+                    .find(|old| old.id == region.id)
+                    .is_none_or(|old| old.structure != region.structure)
+        })
+        .map(|region| region.id.clone())
+        .collect();
+    for region_id in pending {
+        let Some(free) = capture_free(song, cues, &region_id) else {
+            continue;
+        };
+        if let Some(arrangement) = song
+            .regions
+            .iter_mut()
+            .find(|region| region.id == region_id)
+            .and_then(|region| region.structure.as_mut())
+            .and_then(|structure| {
+                let id = structure.applied_arrangement_id.clone()?;
+                structure.arrangements.iter_mut().find(|a| a.id == id)
+            })
+        {
+            if arrangement.free.as_ref() != Some(&free) {
+                arrangement.free = Some(free);
+            }
+        }
+    }
+}
+
+/// El original no se edita: si la edición cambió una canción que suena con
+/// su original, el cambio pasa a un arreglo nuevo, copia libre con el cambio,
+/// y el original queda como estaba.
+///
+/// Las sesiones de antes podían tener la línea de tiempo cambiada sin que el
+/// original lo supiera (se volvía a tomar al aplicar un arreglo): en ese
+/// caso, primero el original se toma de cómo estaba la canción antes de esta
+/// edición, como hacía la app.
+fn keep_originals_fixed(
+    previous: &Song,
+    song: &mut Song,
+    cues: &[AutomationCue],
+) -> Result<(), DesktopError> {
+    if content_lists_equal(previous, song) {
+        return Ok(());
+    }
+    let touched = touched_positions(previous, song);
+    let candidates: Vec<String> = song
+        .regions
+        .iter()
+        .filter(|region| {
+            region
+                .structure
+                .as_ref()
+                .is_some_and(|structure| structure.applied_arrangement_id.is_none())
+                && region_touched(previous, song, region, &touched)
+        })
+        .map(|region| region.id.clone())
+        .collect();
+    for region_id in candidates {
+        let Some(old_region) = previous.regions.iter().find(|r| r.id == region_id) else {
+            continue;
+        };
+        let Some(old_structure) = old_region.structure.as_ref() else {
+            continue;
+        };
+        if old_structure.applied_arrangement_id.is_some() {
+            // Acaba de volver al original (aplicar «Original»): no es una
+            // edición.
+            continue;
+        }
+        let region = song.regions.iter().find(|r| r.id == region_id).expect("región");
+        let structure = region.structure.as_ref().expect("estructura");
+        if region_matches(song, region, structure) {
+            continue;
+        }
+        if !region_matches(previous, old_region, old_structure) {
+            // Original viejo: se toma de cómo estaba antes de esta edición.
+            let mut before = previous.clone();
+            let refreshed = super::song_structure::capture_into(&mut before, cues, &region_id)
+                .ok()
+                .and_then(|_| {
+                    before
+                        .regions
+                        .iter()
+                        .find(|r| r.id == region_id)
+                        .and_then(|r| r.structure.clone())
+                });
+            if let Some(refreshed) = refreshed {
+                let region = song.regions.iter_mut().find(|r| r.id == region_id).expect("región");
+                region.structure = Some(refreshed);
+                let region = song.regions.iter().find(|r| r.id == region_id).expect("región");
+                if region_matches(song, region, region.structure.as_ref().expect("estructura")) {
+                    continue;
+                }
+            }
+        }
+        fork_original(song, &region_id, cues);
+    }
+    Ok(())
+}
+
+/// Crea «Arreglo N», copia libre de lo que suena ahora en `region_id`, y lo
+/// deja aplicado.
+fn fork_original(song: &mut Song, region_id: &str, cues: &[AutomationCue]) {
+    let Some(free) = capture_free(song, cues, region_id) else {
+        return;
+    };
+    let Some(structure) = song
+        .regions
+        .iter_mut()
+        .find(|region| region.id == region_id)
+        .and_then(|region| region.structure.as_mut())
+    else {
+        return;
+    };
+    let taken: HashSet<String> = structure
+        .arrangements
+        .iter()
+        .flat_map(|a| std::iter::once(a.id.clone()).chain(a.blocks.iter().map(|b| b.id.clone())))
+        .collect();
+    let mut n = structure.arrangements.len() + 1;
+    let (id, name) = loop {
+        let id = format!("arreglo-{n}");
+        let name = format!("Arreglo {n}");
+        let name_taken = structure.arrangements.iter().any(|a| a.name == name);
+        if !taken.contains(&id) && !name_taken {
+            break (id, name);
+        }
+        n += 1;
+    };
+    let blocks = structure
+        .sections
+        .iter()
+        .enumerate()
+        .map(|(index, section)| ArrangementBlock {
+            id: format!("{id}-{index}"),
+            section_marker_id: section.marker_id.clone(),
+            content: None,
+        })
+        .collect();
+    structure.arrangements.push(Arrangement {
+        id: id.clone(),
+        name,
+        blocks,
+        free: Some(free),
+    });
+    structure.applied_arrangement_id = Some(id);
 }
 
 /// Borrar una pista saca sus clips del original y de los bloques editados:
@@ -262,7 +464,7 @@ fn in_edited_block(song: &Song, position: f64) -> bool {
     let Some(structure) = region.structure.as_ref() else {
         return false;
     };
-    let Some(arrangement) = structure.applied_arrangement() else {
+    let Some(arrangement) = block_arrangement(structure) else {
         return false;
     };
     let Ok(windows) = block_windows(&structure.sections, &arrangement.blocks) else {
@@ -429,7 +631,7 @@ fn absorb_block_edits(previous: &Song, song: &mut Song) -> Result<(), DesktopErr
             continue;
         };
         let structure = region.structure.as_ref().expect("filtrada arriba");
-        let Some(arrangement) = structure.applied_arrangement() else {
+        let Some(arrangement) = block_arrangement(structure) else {
             continue;
         };
         let Ok(expected) = built_for_region(structure, region.start_seconds) else {
@@ -525,6 +727,75 @@ fn write_region_content(song: &mut Song, region_id: &str, built: BuiltRegion) {
     sort_markers_if_needed(song);
 }
 
+/// Posiciones (antes y después) de lo que esta edición añadió, quitó o
+/// cambió en las listas del timeline. Sirve para mirar solo las canciones
+/// tocadas.
+fn touched_positions(previous: &Song, song: &Song) -> Vec<f64> {
+    fn diff<T: PartialEq>(
+        old: &[T],
+        new: &[T],
+        id: impl Fn(&T) -> &str,
+        at: impl Fn(&T) -> f64,
+        out: &mut Vec<f64>,
+    ) {
+        if old == new {
+            return;
+        }
+        let before: HashMap<&str, &T> = old.iter().map(|item| (id(item), item)).collect();
+        let after: HashMap<&str, &T> = new.iter().map(|item| (id(item), item)).collect();
+        for item in new {
+            match before.get(id(item)) {
+                Some(old_item) if *old_item == item => {}
+                Some(old_item) => {
+                    out.push(at(old_item));
+                    out.push(at(item));
+                }
+                None => out.push(at(item)),
+            }
+        }
+        for item in old {
+            if !after.contains_key(id(item)) {
+                out.push(at(item));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    diff(&previous.clips, &song.clips, |c| &c.id, |c| c.timeline_start_seconds, &mut out);
+    diff(&previous.midi_clips, &song.midi_clips, |c| &c.id, |c| c.timeline_start_seconds, &mut out);
+    diff(&previous.video_clips, &song.video_clips, |c| &c.id, |c| c.timeline_start_seconds, &mut out);
+    diff(&previous.section_markers, &song.section_markers, |m| &m.id, |m| m.start_seconds, &mut out);
+    diff(&previous.tempo_markers, &song.tempo_markers, |m| &m.id, |m| m.start_seconds, &mut out);
+    diff(
+        &previous.time_signature_markers,
+        &song.time_signature_markers,
+        |m| &m.id,
+        |m| m.start_seconds,
+        &mut out,
+    );
+    out
+}
+
+/// Si la edición tocó la canción `region` (algo en su tramo, antes o
+/// después, o la canción misma).
+fn region_touched(previous: &Song, song: &Song, region: &libretracks_core::SongRegion, touched: &[f64]) -> bool {
+    let Some(old) = previous.regions.iter().find(|old| old.id == region.id) else {
+        return true;
+    };
+    if old.start_seconds != region.start_seconds
+        || old.end_seconds != region.end_seconds
+        || old.key != region.key
+        || old.key_changes != region.key_changes
+        || old.transpose_semitones != region.transpose_semitones
+        || old.pitch_changes != region.pitch_changes
+    {
+        return true;
+    }
+    touched.iter().any(|&position| {
+        owning_region_id(song, position) == Some(region.id.as_str())
+            || owning_region_id(previous, position) == Some(region.id.as_str())
+    })
+}
+
 fn content_lists_equal(previous: &Song, song: &Song) -> bool {
     previous.clips == song.clips
         && previous.midi_clips == song.midi_clips
@@ -540,7 +811,7 @@ fn check_applied_regions(previous: &Song, song: &Song) -> Result<(), DesktopErro
         let Some(structure) = &region.structure else {
             continue;
         };
-        let Some(arrangement) = structure.applied_arrangement() else {
+        let Some(arrangement) = block_arrangement(structure) else {
             continue;
         };
         let old_region = previous.regions.iter().find(|r| r.id == region.id);
@@ -554,59 +825,63 @@ fn check_applied_regions(previous: &Song, song: &Song) -> Result<(), DesktopErro
         if lists_equal && same_place {
             continue;
         }
-        let locked = || DesktopError::SongStructureLocked {
-            region_id: region.id.clone(),
-            arrangement_name: arrangement.name.clone(),
-        };
-        let Ok(expected) = built_for_region(structure, region.start_seconds) else {
-            return Err(locked());
-        };
-        let length = region.end_seconds - region.start_seconds;
-        if (length - expected.duration_seconds).abs() > POSITION_TOLERANCE {
-            return Err(locked());
-        }
-        let mine = |position: f64| owning_region_id(song, position) == Some(region.id.as_str());
-        let matches = same_items(
-            &expected.clips,
-            song.clips.iter().filter(|c| mine(c.timeline_start_seconds)),
-            |c: &Clip| &c.id,
-        ) && same_items(
-            &expected.midi_clips,
-            song.midi_clips
-                .iter()
-                .filter(|c| mine(c.timeline_start_seconds)),
-            |c: &MidiClip| &c.id,
-        ) && same_items(
-            &expected.video_clips,
-            song.video_clips
-                .iter()
-                .filter(|c| mine(c.timeline_start_seconds)),
-            |c: &VideoClip| &c.id,
-        ) && same_items(
-            &expected.section_markers,
-            song.section_markers
-                .iter()
-                .filter(|m| mine(m.start_seconds)),
-            |m: &Marker| &m.id,
-        ) && same_items(
-            &expected.tempo_markers,
-            song.tempo_markers.iter().filter(|m| mine(m.start_seconds)),
-            |m: &TempoMarker| &m.id,
-        ) && same_items(
-            &expected.time_signature_markers,
-            song.time_signature_markers
-                .iter()
-                .filter(|m| mine(m.start_seconds)),
-            |m: &TimeSignatureMarker| &m.id,
-        ) && expected.keys.as_ref().is_none_or(|keys| {
-            keys.key == region.key
-                && same_items(&keys.changes, region.key_changes.iter(), |c: &KeyChange| &c.id)
-        }) && same_pitch_changes(expected.pitch.as_ref(), region);
-        if !matches {
-            return Err(locked());
+        if !region_matches(song, region, structure) {
+            return Err(DesktopError::SongStructureLocked {
+                region_id: region.id.clone(),
+                arrangement_name: arrangement.name.clone(),
+            });
         }
     }
     Ok(())
+}
+
+/// Si lo que hay en la línea de tiempo para `region` es exactamente lo que
+/// construye `structure` en su estado aplicado (original o arreglo).
+fn region_matches(song: &Song, region: &libretracks_core::SongRegion, structure: &SongStructure) -> bool {
+    let Ok(expected) = built_for_region(structure, region.start_seconds) else {
+        return false;
+    };
+    let length = region.end_seconds - region.start_seconds;
+    if (length - expected.duration_seconds).abs() > POSITION_TOLERANCE {
+        return false;
+    }
+    let mine = |position: f64| owning_region_id(song, position) == Some(region.id.as_str());
+    same_items(
+        &expected.clips,
+        song.clips.iter().filter(|c| mine(c.timeline_start_seconds)),
+        |c: &Clip| &c.id,
+    ) && same_items(
+        &expected.midi_clips,
+        song.midi_clips
+            .iter()
+            .filter(|c| mine(c.timeline_start_seconds)),
+        |c: &MidiClip| &c.id,
+    ) && same_items(
+        &expected.video_clips,
+        song.video_clips
+            .iter()
+            .filter(|c| mine(c.timeline_start_seconds)),
+        |c: &VideoClip| &c.id,
+    ) && same_items(
+        &expected.section_markers,
+        song.section_markers
+            .iter()
+            .filter(|m| mine(m.start_seconds)),
+        |m: &Marker| &m.id,
+    ) && same_items(
+        &expected.tempo_markers,
+        song.tempo_markers.iter().filter(|m| mine(m.start_seconds)),
+        |m: &TempoMarker| &m.id,
+    ) && same_items(
+        &expected.time_signature_markers,
+        song.time_signature_markers
+            .iter()
+            .filter(|m| mine(m.start_seconds)),
+        |m: &TimeSignatureMarker| &m.id,
+    ) && expected.keys.as_ref().is_none_or(|keys| {
+        keys.key == region.key
+            && same_items(&keys.changes, region.key_changes.iter(), |c: &KeyChange| &c.id)
+    }) && same_pitch_changes(expected.pitch.as_ref(), region)
 }
 
 /// Mismos elementos (por id, sin importar el orden) y mismos valores, con
@@ -691,6 +966,25 @@ pub(super) fn absorb_cue_edits(
             .find(|r| r.id == region_id)
             .expect("región");
         let structure = region.structure.as_ref().expect("estructura");
+        if block_arrangement(structure).is_none() {
+            // Arreglo libre: su copia guarda las cues nuevas tal cual.
+            if let Some(free) = capture_free(song, new_cues, &region_id) {
+                if let Some(arrangement) = song
+                    .regions
+                    .iter_mut()
+                    .find(|r| r.id == region_id)
+                    .and_then(|r| r.structure.as_mut())
+                    .and_then(|structure| {
+                        let id = structure.applied_arrangement_id.clone()?;
+                        structure.arrangements.iter_mut().find(|a| a.id == id)
+                    })
+                {
+                    arrangement.free = Some(free);
+                    touched = true;
+                }
+            }
+            continue;
+        }
         let arrangement = structure.applied_arrangement().expect("aplicado");
         let locked = || DesktopError::SongStructureLocked {
             region_id: region_id.clone(),

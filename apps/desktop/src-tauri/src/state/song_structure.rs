@@ -18,8 +18,8 @@ use libretracks_core::song_structure::{
     trimmed_blocks, BuiltRegion, CaptureWarning, StructureError,
 };
 use libretracks_core::{
-    warp_timeline_seconds_at, Arrangement, ArrangementBlock, MarkerCategory, OriginalSection, Song,
-    SongStructure, TempoMarker, TimeSignatureMarker,
+    warp_timeline_seconds_at, Arrangement, ArrangementBlock, FreeArrangement, MarkerCategory,
+    OriginalSection, Song, SongStructure, TempoMarker, TimeSignatureMarker,
 };
 
 use crate::audio::automation::AutomationCue;
@@ -83,6 +83,13 @@ pub(super) fn placed_blocks(
 /// Secciones (por id) que suenan con el arreglo aplicado, o en el orden
 /// original si no hay ninguno.
 fn sounding_section_ids(structure: &SongStructure) -> Vec<String> {
+    if let Some(free) = applied_free(structure) {
+        return free
+            .sections
+            .iter()
+            .map(|section| section.marker_id.clone())
+            .collect();
+    }
     match structure.applied_arrangement() {
         Some(arrangement) => arrangement
             .blocks
@@ -95,6 +102,19 @@ fn sounding_section_ids(structure: &SongStructure) -> Vec<String> {
             .map(|section| section.marker_id.clone())
             .collect(),
     }
+}
+
+/// La copia del arreglo aplicado, si es libre.
+pub(super) fn applied_free(structure: &SongStructure) -> Option<&FreeArrangement> {
+    structure.applied_arrangement()?.free.as_ref()
+}
+
+/// Secciones de lo que suena ahora: las del arreglo libre aplicado o las del
+/// original.
+pub(super) fn applied_sections(structure: &SongStructure) -> &[OriginalSection] {
+    applied_free(structure)
+        .map(|free| free.sections.as_slice())
+        .unwrap_or(&structure.sections)
 }
 
 /// Bloques del orden original, para "volver al original".
@@ -116,6 +136,17 @@ pub(super) fn built_for_region(
     structure: &SongStructure,
     region_start: f64,
 ) -> Result<BuiltRegion, StructureError> {
+    // Un arreglo libre es una copia completa: se coloca tal cual, como el
+    // original.
+    if let Some(free) = applied_free(structure) {
+        let mut built = build_arrangement(
+            &free.content,
+            &free.sections,
+            &original_blocks(&free.sections),
+        )?;
+        built.translate(region_start - free.content.origin_seconds);
+        return Ok(built);
+    }
     let blocks = match structure.applied_arrangement() {
         Some(arrangement) => arrangement.blocks.clone(),
         None => original_blocks(&structure.sections),
@@ -217,9 +248,9 @@ pub(super) fn apply_structure(
             )));
         }
     }
-    let old_blocks = placed_blocks(&structure.sections, &sounding_section_ids(&structure));
+    let old_blocks = placed_blocks(applied_sections(&structure), &sounding_section_ids(&structure));
     structure.applied_arrangement_id = arrangement_id.map(str::to_string);
-    let new_blocks = placed_blocks(&structure.sections, &sounding_section_ids(&structure));
+    let new_blocks = placed_blocks(applied_sections(&structure), &sounding_section_ids(&structure));
     let built = built_for_region(&structure, region.start_seconds)?;
 
     let spans = region_spans(&previous);
@@ -682,6 +713,25 @@ pub(super) fn capture_into(
     let mut arrangements: Vec<Arrangement> = Vec::new();
     let mut dropped = Vec::new();
     for mut arrangement in old_arrangements {
+        // Un arreglo libre suena con su propia copia: un original nuevo no le
+        // quita nada. Sus bloques solo dicen de dónde salió; si ya no quedan
+        // secciones suyas, apuntan a las del original nuevo.
+        if arrangement.free.is_some() {
+            arrangement
+                .blocks
+                .retain(|block| sections.iter().any(|s| s.marker_id == block.section_marker_id));
+            if arrangement.blocks.is_empty() {
+                arrangement.blocks = original_blocks(&sections)
+                    .into_iter()
+                    .map(|mut block| {
+                        block.id = format!("{}-{}", arrangement.id, block.id);
+                        block
+                    })
+                    .collect();
+            }
+            arrangements.push(arrangement);
+            continue;
+        }
         let mut missing: Vec<String> = Vec::new();
         // De lo que se quita, los bloques que tenían cambios propios: esos
         // cambios se pierden, y el aviso lo dice.
@@ -805,14 +855,24 @@ impl DesktopSession {
         })
     }
 
-    /// Guarda el original de la canción tal como está ahora. Si ya tenía uno
-    /// (sin arreglo aplicado), lo recaptura conservando los arreglos.
+    /// Guarda el original de la canción tal como suena ahora. Si ya tenía uno,
+    /// lo sustituye conservando los arreglos; si sonaba un arreglo, lo que
+    /// suena pasa a ser el original y la canción queda en él (el arreglo se
+    /// queda guardado).
     pub fn capture_song_structure(
         &mut self,
         region_id: &str,
         audio: &AudioController,
     ) -> Result<SongStructureResult, DesktopError> {
         let mut song = self.structure_song()?;
+        if let Some(structure) = song
+            .regions
+            .iter_mut()
+            .find(|region| region.id == region_id)
+            .and_then(|region| region.structure.as_mut())
+        {
+            structure.applied_arrangement_id = None;
+        }
         let (warnings, dropped) = capture_into(&mut song, &self.automation.cues, region_id)?;
         let cues = self.automation.cues.clone();
         self.commit_structure_change(song, cues, None, audio, warnings, dropped)
@@ -895,6 +955,20 @@ impl DesktopSession {
                             .find(|old| old.id == block.id)
                             .and_then(|old| old.content.clone());
                     }
+                }
+                // Un arreglo libre conserva su copia mientras no cambien sus
+                // bloques (renombrarlo, volver a aplicarlo). Reordenar las
+                // secciones lo vuelve a construir con los bloques.
+                let same_blocks = existing
+                    .blocks
+                    .iter()
+                    .map(|block| (&block.id, &block.section_marker_id))
+                    .eq(arrangement
+                        .blocks
+                        .iter()
+                        .map(|block| (&block.id, &block.section_marker_id)));
+                if arrangement.free.is_none() && same_blocks {
+                    arrangement.free = existing.free.clone();
                 }
                 *existing = arrangement;
             }

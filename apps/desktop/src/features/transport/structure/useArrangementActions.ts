@@ -107,6 +107,14 @@ export function useArrangementActions(handlers: StructureHandlers) {
       // "Original" in the selector + Apply = put the song back as it was.
       return handlers.applyArrangement(regionId, null);
     }
+    const saved = draft.arrangementId
+      ? structure?.arrangements.find((a) => a.id === draft.arrangementId)
+      : undefined;
+    // A freely edited arrangement plays its own copy: new blocks rebuild it
+    // from them and that copy is lost, so ask first.
+    if (saved?.free && dirty && !(await confirmDialog(t("transport.structure.freeRebuildConfirm", { name: saved.name })))) {
+      return { ok: false, error: null };
+    }
     const id = draft.arrangementId ?? newArrangementId();
     const result = await handlers.saveArrangement(regionId, toArrangementInput(draft, id), true);
     if (result.ok) markDraftSaved(id);
@@ -167,21 +175,20 @@ export function useArrangementActions(handlers: StructureHandlers) {
     loadDraft(original, original);
   };
 
-  /** "Save the original again", for when it was captured wrong. Only the
-   * timeline showing the original can be captured: with an arrangement
-   * applied, it first offers to go back to the original so the user can fix
-   * it and then save it again. */
+  /** "Save the original again": what plays now becomes the original. With an
+   * arrangement applied, ask first (the original is never edited in place;
+   * this is the one way to replace it). */
   const recaptureOriginal = async () => {
     if (!regionId || !structure) return;
     if (appliedId !== null) {
-      if (await confirmDialog(t("transport.structure.recaptureNeedsOriginal"))) {
-        await handlers.applyArrangement(regionId, null);
-        const original = originalDraft(regionId, structure, t);
-        loadDraft(original, original);
+      const name =
+        structure.arrangements.find((arrangement) => arrangement.id === appliedId)?.name ?? "";
+      if (!(await confirmDialog(t("transport.structure.recaptureNeedsOriginal", { name })))) {
+        return;
       }
+    } else if (!(await confirmDiscardChanges(t))) {
       return;
     }
-    if (!(await confirmDiscardChanges(t))) return;
     await handlers.captureOriginal(regionId);
     // The sections may have changed: start again from the new original.
     useStructureStore.setState({ draft: null, savedDraft: null });

@@ -78,9 +78,11 @@ impl DesktopSession {
         let song_dir = self.song_dir.clone().ok_or(DesktopError::NoSongLoaded)?;
         save_automation(&song_dir, &automation)
             .map_err(|error| DesktopError::AudioCommand(error.to_string()))?;
-        if let Err(error) =
-            self.persist_song_update_internal(song, audio, impact, record_history, true, phase)
-        {
+        self.reconcile_cues = Some(automation.cues.clone());
+        let persisted =
+            self.persist_song_update_internal(song, audio, impact, record_history, true, phase);
+        self.reconcile_cues = None;
+        if let Err(error) = persisted {
             // Mejor esfuerzo: si tampoco se puede reescribir, el error que
             // importa al usuario es el primero.
             let _ = save_automation(&song_dir, &self.automation);

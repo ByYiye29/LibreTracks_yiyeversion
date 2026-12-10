@@ -457,6 +457,10 @@ pub struct ArrangementSummary {
     pub id: String,
     pub name: String,
     pub blocks: Vec<ArrangementBlockSummary>,
+    /// Arreglo libre: se editó como una canción más y suena con su propia
+    /// copia, no con sus bloques.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub free: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -1568,6 +1572,7 @@ pub(crate) fn song_structure_to_summary(
                         edited: block.content.is_some(),
                     })
                     .collect(),
+                free: arrangement.free.is_some(),
             })
             .collect(),
         applied_arrangement_id: structure.applied_arrangement_id.clone(),

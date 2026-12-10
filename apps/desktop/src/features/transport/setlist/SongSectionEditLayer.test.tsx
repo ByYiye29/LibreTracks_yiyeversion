@@ -192,7 +192,7 @@ describe("Section handles: drag", () => {
     expect(delta).toBeCloseTo(5, 9);
   });
 
-  it("a song with an applied arrangement asks first and does not move", () => {
+  it("a song with an applied arrangement moves its section without asking (it becomes a free copy)", () => {
     const arranged = {
       ...song,
       regions: [{ ...region, structure: { sections: [], arrangements: [{ id: "x", name: "Corto", blocks: [] }], appliedArrangementId: "x" } }],
@@ -203,9 +203,8 @@ describe("Section handles: drag", () => {
     const coro = handle("Coro");
     drag(coro, 400, 450);
     fireEvent.pointerUp(window, { pointerId: 1, clientX: 450 });
-    expect(deps.rulerMarkers.moveGroup).not.toHaveBeenCalled();
-    expect(useStructureStore.getState().guard).toMatchObject({ arrangementName: "Corto" });
-    expect(coro.style.transform).toBe("");
+    expect(deps.rulerMarkers.moveGroup).toHaveBeenCalled();
+    expect(useStructureStore.getState().guard).toBeNull();
   });
 });
 

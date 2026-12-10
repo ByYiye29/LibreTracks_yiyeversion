@@ -4,22 +4,20 @@ import type { SongRegionSummary, SongView } from "@libretracks/shared/models";
 
 import { markerCategory } from "../markerKinds";
 import { getSong, useSongStore } from "../songStore";
-import { appliedArrangementName } from "./arrangementName";
 import { openStructureGuard, type StructureGuardRequest } from "./structureStore";
 
 /**
- * Edit guard for songs with an applied arrangement.
+ * Edit guard for songs with an original.
  *
- * Clips, MIDI, video, cue markers and automation cues are free: an edit there
- * stays in the block it falls in (the backend keeps it as that block's own
- * content). What changes the song's SHAPE is not: section markers, tempo,
- * meter, key and the song's length come from the original, so the backend
- * rejects them (`song structure locked: …`) and the UI asks first: "This song
- * has an arrangement. Edit the original?".
+ * Nothing is refused up front any more. The original is never edited in
+ * place: an edit while a song shows its original becomes a new arrangement
+ * (a free copy with the change) and the original stays as saved. An
+ * arrangement takes any edit: clips, MIDI, video and cues stay in the block
+ * they fall in, and a shape edit (section markers, tempo, meter, key, length)
+ * turns it into a free copy of what plays. The backend does all of it.
  *
- * Shape edits check here BEFORE they start (a live drag must not get halfway
- * and fail on commit). The backend error is the safety net for paths the UI
- * does not cover (menus, MIDI, the remote…), and opens the same dialog.
+ * The dialog ("Edit original" / "Edit as it is") is kept for the backend's
+ * `song structure locked: …` error, should a path still return it.
  */
 
 /** Must match `DesktopError::SongStructureLocked` in infra/error.rs. */
@@ -43,18 +41,12 @@ export function regionAt(
   return owner;
 }
 
-/** Songs in a medley are edited as they sound: the backend drops their
- * arrangement on a shape edit instead of refusing it. */
-function isMedleySong(region: SongRegionSummary): boolean {
-  return Boolean(region.medley?.trim());
-}
-
-function requestFor(region: SongRegionSummary): StructureGuardRequest | null {
-  if (isMedleySong(region)) return null;
-  const arrangementName = appliedArrangementName(region);
-  return arrangementName
-    ? { regionId: region.id, regionName: region.name, arrangementName }
-    : null;
+/** Nothing is locked any more: the original is never edited in place (an
+ * edit there becomes a new arrangement) and an arrangement takes any edit
+ * (one that changes its shape turns it into a free copy). The backend does
+ * both; the dialog only opens if it still refuses an edit. */
+function requestFor(_region: SongRegionSummary): StructureGuardRequest | null {
+  return null;
 }
 
 /** The locked song at `seconds`, if any. */
@@ -125,7 +117,7 @@ export function useStructureGuard() {
   const isRegionLocked = useCallback(
     (regionId: string) => {
       const region = regions?.find((candidate) => candidate.id === regionId);
-      return Boolean(region && !isMedleySong(region) && appliedArrangementName(region));
+      return Boolean(region && requestFor(region));
     },
     [regions],
   );

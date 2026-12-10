@@ -286,7 +286,7 @@ describe("Edit → Song bounds", () => {
     expect(onMoveSong).toHaveBeenCalledWith("b", 4);
   });
 
-  it("a song with an applied arrangement asks «Edit the original?» first", () => {
+  it("a song with an applied arrangement is resized without asking (it becomes a free copy)", () => {
     const arranged = testRegion("b", {
       name: "Beta",
       startSeconds: 64,
@@ -302,8 +302,8 @@ describe("Edit → Song bounds", () => {
     const end = screen.getByRole("textbox", { name: "setlistView.edit.end · markerPosition.seconds" });
     fireEvent.change(end, { target: { value: "2:30" } });
     fireEvent.keyDown(end, { key: "Enter" });
-    expect(onResizeSong).not.toHaveBeenCalled();
-    expect(useStructureStore.getState().guard).toMatchObject({ regionId: "b", arrangementName: "Domingo" });
+    expect(onResizeSong).toHaveBeenCalled();
+    expect(useStructureStore.getState().guard).toBeNull();
     useSongStore.setState({ song: null });
   });
 

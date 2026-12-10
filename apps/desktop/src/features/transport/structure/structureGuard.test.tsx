@@ -17,6 +17,7 @@ import { formatTransportError } from "../errors/formatTransportError";
 import i18n from "../../../shared/i18n";
 import {
   lockedRegionAt,
+  openStructureGuardFromError,
   parseStructureLocked,
   regionAt,
   requestMarkerEdit,
@@ -73,29 +74,18 @@ describe("structure guard", () => {
     expect(regionAt(song, 25)).toBeNull();
   });
 
-  it("only songs with an applied arrangement are locked", () => {
+  it("nothing is locked: arranged songs and songs on their original take any edit", () => {
     const song = songWith([
       region("a", 0, 10),
       region("b", 10, 20, APPLIED),
       region("c", 20, 30, { ...APPLIED, appliedArrangementId: null } as never),
     ]);
     expect(lockedRegionAt(song, 5)).toBeNull();
-    expect(lockedRegionAt(song, 15)).toEqual({
-      regionId: "b",
-      regionName: "b",
-      arrangementName: "Domingo",
-    });
+    expect(lockedRegionAt(song, 15)).toBeNull();
     expect(lockedRegionAt(song, 25)).toBeNull();
-  });
-
-  it("asks before editing a locked song and lets other edits through", () => {
-    useSongStore.setState({
-      song: songWith([region("a", 0, 10), region("b", 10, 20, APPLIED)]),
-    });
-    expect(requestStructureEdit([3])).toBe(true);
+    useSongStore.setState({ song });
+    expect(requestStructureEdit([3, 12, 25])).toBe(true);
     expect(useStructureStore.getState().guard).toBeNull();
-    expect(requestStructureEdit([3, 12])).toBe(false);
-    expect(useStructureStore.getState().guard?.regionId).toBe("b");
   });
 
   it("recognises the backend error and turns it into a readable status", async () => {
@@ -140,18 +130,13 @@ describe("structure guard", () => {
     expect(screen.queryByRole("dialog", { name: /Domingo/ })).toBeNull();
   });
 
-  it("a shape edit in an arranged song opens the dialog, and «Edit original» goes back to the original", async () => {
+  it("if the backend still refuses an edit, the dialog opens and «Edit original» goes back to the original", async () => {
     const desktopApi = await import("../desktopApi");
     setRegionStructureForTest("region-1", APPLIED);
     await renderApp();
-    const region = useSongStore.getState().song?.regions.find((r) => r.id === "region-1");
-    expect(region).toBeTruthy();
-
-    let allowed = true;
     await act(async () => {
-      allowed = requestStructureEdit([(region?.startSeconds ?? 0) + 0.5]);
+      openStructureGuardFromError(new Error("song structure locked: region-1 arrangement=Domingo"));
     });
-    expect(allowed).toBe(false);
     await screen.findByRole("dialog", {
       name: en.transport.structure.guard.title.replace("{{name}}", "Domingo"),
     });
@@ -172,9 +157,8 @@ describe("structure guard", () => {
     const desktopApi = await import("../desktopApi");
     setRegionStructureForTest("region-1", APPLIED);
     await renderApp();
-    const region = useSongStore.getState().song?.regions.find((r) => r.id === "region-1");
     await act(async () => {
-      requestStructureEdit([(region?.startSeconds ?? 0) + 0.5]);
+      openStructureGuardFromError(new Error("song structure locked: region-1 arrangement=Domingo"));
     });
     await screen.findByRole("dialog", {
       name: en.transport.structure.guard.title.replace("{{name}}", "Domingo"),
@@ -187,19 +171,9 @@ describe("structure guard", () => {
       expect(releaseSpy).toHaveBeenCalledWith("region-1");
     });
     expect(screen.queryByRole("dialog", { name: /Domingo/ })).toBeNull();
-    await waitFor(() => {
-      expect(requestStructureEdit([(region?.startSeconds ?? 0) + 0.5])).toBe(true);
-    });
   });
 
-  it("songs in a medley are never locked: the backend drops their arrangement on a shape edit", () => {
-    const medleySong = { ...region("b", 10, 20, APPLIED), medley: "Alabanza" };
-    const song = songWith([region("a", 0, 10, APPLIED), medleySong as never]);
-    expect(lockedRegionAt(song, 15)).toBeNull();
-    expect(lockedRegionAt(song, 5)?.regionId).toBe("a");
-  });
-
-  it("only section markers ask: a cue marker in an arranged song is free", async () => {
+  it("markers of an arranged song are free, cue markers and section markers alike", async () => {
     setRegionStructureForTest("region-1", APPLIED);
     await renderApp();
     const song = useSongStore.getState().song;
@@ -218,11 +192,8 @@ describe("structure guard", () => {
         : song,
     });
     expect(requestMarkerEdit(["aviso"])).toBe(true);
+    expect(requestMarkerEdit(["aviso", "seccion"])).toBe(true);
     expect(useStructureStore.getState().guard).toBeNull();
-    await act(async () => {
-      expect(requestMarkerEdit(["aviso", "seccion"])).toBe(false);
-    });
-    expect(useStructureStore.getState().guard).toMatchObject({ arrangementName: "Domingo" });
   });
 
   it("the same drag without an applied arrangement still moves the clip", async () => {

@@ -515,6 +515,10 @@ pub struct DesktopSession {
     pub(crate) last_template_drop: Option<song_templates::TemplateDropSummary>,
     pub(super) undo_stack: Vec<Song>,
     pub(super) redo_stack: Vec<Song>,
+    /// Cues con las que queda una edición que cambia canción y cues a la vez
+    /// (`persist_song_and_automation`): las copias de los arreglos libres
+    /// tienen que guardar las nuevas, no las de antes.
+    pub(super) reconcile_cues: Option<Vec<crate::audio::automation::AutomationCue>>,
     pub(super) live_history_anchor: Option<Song>,
     pub(super) transpose_history_group: Option<TransposeHistoryGroup>,
     pub(super) waveform_cache: WaveformMemoryCache,
@@ -671,6 +675,7 @@ impl Default for DesktopSession {
             last_template_drop: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
+            reconcile_cues: None,
             live_history_anchor: None,
             transpose_history_group: None,
             waveform_cache: WaveformMemoryCache::default(),
@@ -2757,7 +2762,11 @@ impl DesktopSession {
         // Antes de tocar nada: una edición que rompa una canción con arreglo
         // aplicado se rechaza sin persistir (ver `structure_guard`).
         if let Some(previous) = self.engine.song() {
-            structure_guard::reconcile_song_structures(previous, &mut song)?;
+            let cues = self
+                .reconcile_cues
+                .as_deref()
+                .unwrap_or(&self.automation.cues);
+            structure_guard::reconcile_song_structures(previous, &mut song, cues)?;
         }
         self.sync_position(audio)?;
 

@@ -207,6 +207,7 @@ impl DesktopSession {
                         content: None,
                     })
                     .collect(),
+                free: None,
             };
             self.save_song_arrangement(&entry.region_id, arrangement, true, audio)?;
         }

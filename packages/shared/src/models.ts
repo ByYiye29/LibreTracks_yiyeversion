@@ -587,6 +587,9 @@ export type ArrangementSummary = {
   id: string;
   name: string;
   blocks: ArrangementBlockSummary[];
+  /** Edited freely (markers, tempo, meter…): it plays its own copy, not its
+   * blocks. Reordering its blocks rebuilds it from them. */
+  free?: boolean;
 };
 
 export type SongStructureSummary = {

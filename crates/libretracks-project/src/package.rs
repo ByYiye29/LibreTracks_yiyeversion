@@ -2083,6 +2083,7 @@ mod tests {
                         }),
                     },
                 ],
+                free: None,
             }],
             applied_arrangement_id: None,
         });
@@ -3076,6 +3077,7 @@ mod tests {
                         ..Default::default()
                     }),
                 }],
+                free: None,
             }],
             applied_arrangement_id: None,
         };

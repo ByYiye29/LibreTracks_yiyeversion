@@ -1,5 +1,5 @@
 import { isMobileApp } from "../desktopApi";
-import { ArrangementSelect } from "./ArrangementSelect";
+import { ArrangementHint, ArrangementSelect } from "./ArrangementSelect";
 import { SongStructureEditor } from "./SongStructureEditor";
 import { SongStructureMobileScreen } from "./SongStructureMobileScreen";
 import { StructureCapture, StructureWarnings } from "./StructureSections";
@@ -108,6 +108,7 @@ function DesktopPanel({
               </button>
             ) : null}
           </div>
+          <ArrangementHint actions={actions} />
           <SongStructureEditor
             sections={structure.sections}
             draft={draft}

@@ -134,6 +134,7 @@ fn full_structure() -> SongStructure {
                     content: None,
                 },
             ],
+            free: None,
         }],
         applied_arrangement_id: Some("domingo".into()),
     }

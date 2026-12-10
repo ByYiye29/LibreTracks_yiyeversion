@@ -2086,7 +2086,13 @@ const en = {
       addedCount_one: "Added {{count}} time",
       addedCount_other: "Added {{count}} times",
       recaptureNeedsOriginal:
-        "To save the original again the song has to be showing its original, and it has an arrangement applied now. Go back to the original? Then fix what you need and save it again.",
+        "Save what is playing now (“{{name}}”) as the original? The previous original is replaced and saved arrangements are kept.",
+      originalFixedHint:
+        "The original is not edited: if you change something while the song shows its original, the change goes to a new arrangement and the original stays the same.",
+      freeHint:
+        "This arrangement was edited freely (markers, tempo, meter…): it plays its own changes.",
+      freeRebuildConfirm:
+        "“{{name}}” was edited freely. Changing its sections rebuilds it from them and those changes are lost. Continue?",
       emptyStrip: "Add sections from the palette.",
       selector: "Saved arrangement",
       newArrangement: "New",

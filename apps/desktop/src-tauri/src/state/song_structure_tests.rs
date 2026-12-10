@@ -199,6 +199,7 @@ pub(crate) fn arrangement(id: &str, sections: &[&str]) -> Arrangement {
                 content: None,
             })
             .collect(),
+        free: None,
     }
 }
 
@@ -684,7 +685,7 @@ fn saving_without_apply_does_not_touch_the_timeline() {
 }
 
 #[test]
-fn capturing_is_refused_while_an_arrangement_is_applied() {
+fn capturing_while_an_arrangement_is_applied_saves_what_sounds() {
     let (mut session, audio) = captured(base_song(), base_cues());
     session
         .save_song_arrangement(
@@ -694,7 +695,16 @@ fn capturing_is_refused_while_an_arrangement_is_applied() {
             &audio,
         )
         .expect("apply");
-    assert!(session.capture_song_structure("r2", &audio).is_err());
+    let arranged = song_of(&session);
+    session
+        .capture_song_structure("r2", &audio)
+        .expect("guardar lo que suena como original");
+    let song = song_of(&session);
+    let structure = song.regions[1].structure.as_ref().unwrap();
+    assert!(structure.applied_arrangement_id.is_none(), "queda en el original");
+    close(structure.original.duration_seconds, 48.0, "el original es el arreglo");
+    assert_eq!(song.clips, arranged.clips, "la línea de tiempo no cambia");
+    assert_eq!(structure.arrangements.len(), 1, "el arreglo sigue guardado");
 }
 
 #[test]

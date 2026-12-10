@@ -849,6 +849,23 @@ pub struct Arrangement {
     pub id: String,
     pub name: String,
     pub blocks: Vec<ArrangementBlock>,
+    /// Arreglo libre: se editó como una canción más (marcas, tempo, compás…)
+    /// y ya no se construye con sus bloques sino con esta copia completa de
+    /// lo que suena. El original no cambia. `None` = se construye con los
+    /// bloques. Las versiones que no conocen el campo lo ignoran y construyen
+    /// con los bloques.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub free: Option<FreeArrangement>,
+}
+
+/// Contenido de un arreglo libre, con las mismas reglas que el original:
+/// `content` es la copia de la región y `sections` sus secciones.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FreeArrangement {
+    pub content: OriginalSnapshot,
+    #[serde(default)]
+    pub sections: Vec<OriginalSection>,
 }
 
 /// Un bloque del arreglo: una aparición de una sección del original.
@@ -915,6 +932,21 @@ impl SongStructure {
             .filter_map(|block| block.content.as_ref())
     }
 
+    /// Copias de los arreglos libres.
+    pub fn free_contents(&self) -> impl Iterator<Item = &OriginalSnapshot> {
+        self.arrangements
+            .iter()
+            .filter_map(|arrangement| arrangement.free.as_ref())
+            .map(|free| &free.content)
+    }
+
+    pub fn free_contents_mut(&mut self) -> impl Iterator<Item = &mut OriginalSnapshot> {
+        self.arrangements
+            .iter_mut()
+            .filter_map(|arrangement| arrangement.free.as_mut())
+            .map(|free| &mut free.content)
+    }
+
     pub fn block_contents_mut(&mut self) -> impl Iterator<Item = &mut BlockContent> {
         self.arrangements
             .iter_mut()
@@ -932,6 +964,7 @@ impl SongStructure {
             .clips
             .iter()
             .chain(self.block_contents().flat_map(|content| content.clips.iter()))
+            .chain(self.free_contents().flat_map(|content| content.clips.iter()))
     }
 
     pub fn stored_clips_mut(&mut self) -> impl Iterator<Item = &mut Clip> {
@@ -940,13 +973,17 @@ impl SongStructure {
             arrangements,
             ..
         } = self;
-        original.clips.iter_mut().chain(
-            arrangements
-                .iter_mut()
-                .flat_map(|arrangement| arrangement.blocks.iter_mut())
-                .filter_map(|block| block.content.as_mut())
-                .flat_map(|content| content.clips.iter_mut()),
-        )
+        original
+            .clips
+            .iter_mut()
+            .chain(arrangements.iter_mut().flat_map(|arrangement| {
+                let Arrangement { blocks, free, .. } = arrangement;
+                blocks
+                    .iter_mut()
+                    .filter_map(|block| block.content.as_mut())
+                    .flat_map(|content| content.clips.iter_mut())
+                    .chain(free.iter_mut().flat_map(|free| free.content.clips.iter_mut()))
+            }))
     }
 
     pub fn stored_midi_clips(&self) -> impl Iterator<Item = &MidiClip> {
@@ -954,6 +991,7 @@ impl SongStructure {
             .midi_clips
             .iter()
             .chain(self.block_contents().flat_map(|content| content.midi_clips.iter()))
+            .chain(self.free_contents().flat_map(|content| content.midi_clips.iter()))
     }
 
     pub fn stored_midi_clips_mut(&mut self) -> impl Iterator<Item = &mut MidiClip> {
@@ -962,13 +1000,17 @@ impl SongStructure {
             arrangements,
             ..
         } = self;
-        original.midi_clips.iter_mut().chain(
-            arrangements
-                .iter_mut()
-                .flat_map(|arrangement| arrangement.blocks.iter_mut())
-                .filter_map(|block| block.content.as_mut())
-                .flat_map(|content| content.midi_clips.iter_mut()),
-        )
+        original
+            .midi_clips
+            .iter_mut()
+            .chain(arrangements.iter_mut().flat_map(|arrangement| {
+                let Arrangement { blocks, free, .. } = arrangement;
+                blocks
+                    .iter_mut()
+                    .filter_map(|block| block.content.as_mut())
+                    .flat_map(|content| content.midi_clips.iter_mut())
+                    .chain(free.iter_mut().flat_map(|free| free.content.midi_clips.iter_mut()))
+            }))
     }
 
     pub fn stored_video_clips(&self) -> impl Iterator<Item = &VideoClip> {
@@ -976,6 +1018,7 @@ impl SongStructure {
             .video_clips
             .iter()
             .chain(self.block_contents().flat_map(|content| content.video_clips.iter()))
+            .chain(self.free_contents().flat_map(|content| content.video_clips.iter()))
     }
 
     pub fn stored_video_clips_mut(&mut self) -> impl Iterator<Item = &mut VideoClip> {
@@ -984,13 +1027,17 @@ impl SongStructure {
             arrangements,
             ..
         } = self;
-        original.video_clips.iter_mut().chain(
-            arrangements
-                .iter_mut()
-                .flat_map(|arrangement| arrangement.blocks.iter_mut())
-                .filter_map(|block| block.content.as_mut())
-                .flat_map(|content| content.video_clips.iter_mut()),
-        )
+        original
+            .video_clips
+            .iter_mut()
+            .chain(arrangements.iter_mut().flat_map(|arrangement| {
+                let Arrangement { blocks, free, .. } = arrangement;
+                blocks
+                    .iter_mut()
+                    .filter_map(|block| block.content.as_mut())
+                    .flat_map(|content| content.video_clips.iter_mut())
+                    .chain(free.iter_mut().flat_map(|free| free.content.video_clips.iter_mut()))
+            }))
     }
 
     pub fn stored_automation_cues_mut(
@@ -1001,13 +1048,17 @@ impl SongStructure {
             arrangements,
             ..
         } = self;
-        original.automation_cues.iter_mut().chain(
-            arrangements
-                .iter_mut()
-                .flat_map(|arrangement| arrangement.blocks.iter_mut())
-                .filter_map(|block| block.content.as_mut())
-                .flat_map(|content| content.automation_cues.iter_mut()),
-        )
+        original
+            .automation_cues
+            .iter_mut()
+            .chain(arrangements.iter_mut().flat_map(|arrangement| {
+                let Arrangement { blocks, free, .. } = arrangement;
+                blocks
+                    .iter_mut()
+                    .filter_map(|block| block.content.as_mut())
+                    .flat_map(|content| content.automation_cues.iter_mut())
+                    .chain(free.iter_mut().flat_map(|free| free.content.automation_cues.iter_mut()))
+            }))
     }
 
     /// Quita del original y de los bloques editados los clips de las pistas
@@ -1018,6 +1069,11 @@ impl SongStructure {
         original.midi_clips.retain(|clip| keep(&clip.track_id));
         original.video_clips.retain(|clip| keep(&clip.track_id));
         for content in self.block_contents_mut() {
+            content.clips.retain(|clip| keep(&clip.track_id));
+            content.midi_clips.retain(|clip| keep(&clip.track_id));
+            content.video_clips.retain(|clip| keep(&clip.track_id));
+        }
+        for content in self.free_contents_mut() {
             content.clips.retain(|clip| keep(&clip.track_id));
             content.midi_clips.retain(|clip| keep(&clip.track_id));
             content.video_clips.retain(|clip| keep(&clip.track_id));

@@ -124,6 +124,9 @@ impl DesktopSession {
             for content in structure.block_contents_mut() {
                 duplicate_track_clips(&mut content.clips, track_id, &new_id);
             }
+            for content in structure.free_contents_mut() {
+                duplicate_track_clips(&mut content.clips, track_id, &new_id);
+            }
         }
 
         self.persist_song_update(song, audio, AudioChangeImpact::StructureRebuild, true)?;

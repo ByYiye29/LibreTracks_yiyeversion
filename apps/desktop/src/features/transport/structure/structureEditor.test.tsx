@@ -535,21 +535,38 @@ describe("structure editor — the original as one more choice", () => {
     expect(capture).not.toHaveBeenCalled();
   });
 
-  it("with an arrangement applied it offers to go back to the original first", async () => {
+  it("with an arrangement applied it asks and saves what plays as the original", async () => {
     const desktopApi = await import("../desktopApi");
-    const capture = vi.spyOn(desktopApi, "captureSongStructure");
-    const apply = vi.spyOn(desktopApi, "applySongArrangement").mockResolvedValue({
+    const capture = vi.spyOn(desktopApi, "captureSongStructure").mockResolvedValue({
       snapshot: null as never,
       warnings: [],
       droppedBlocks: [],
     });
+    const apply = vi.spyOn(desktopApi, "applySongArrangement");
     await renderPanel(STRUCTURE);
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: en.transport.structure.recapture }));
     });
-    expect(confirmDialog).toHaveBeenCalledWith(en.transport.structure.recaptureNeedsOriginal);
-    await waitFor(() => expect(apply).toHaveBeenCalledWith("r1", null));
-    expect(capture).not.toHaveBeenCalled();
+    expect(confirmDialog).toHaveBeenCalledWith(
+      en.transport.structure.recaptureNeedsOriginal.replace("{{name}}", "Domingo"),
+    );
+    await waitFor(() => expect(capture).toHaveBeenCalledWith("r1"));
+    expect(apply).not.toHaveBeenCalled();
+  });
+
+  it("explains that the original is fixed and that a free arrangement plays its own copy", async () => {
+    await renderPanel({ ...STRUCTURE, appliedArrangementId: null });
+    expect(screen.getByText(en.transport.structure.originalFixedHint)).toBeTruthy();
+  });
+
+  it("a freely edited arrangement says so", async () => {
+    await renderPanel({
+      ...STRUCTURE,
+      arrangements: STRUCTURE.arrangements.map((arrangement) =>
+        arrangement.id === "domingo" ? { ...arrangement, free: true } : arrangement,
+      ),
+    });
+    expect(screen.getByText(en.transport.structure.freeHint)).toBeTruthy();
   });
 });
 

@@ -2114,7 +2114,13 @@ const es = {
       addedCount_one: "Añadida {{count}} vez",
       addedCount_other: "Añadida {{count}} veces",
       recaptureNeedsOriginal:
-        "Para volver a guardar el original la canción tiene que estar en su original, y ahora tiene un arreglo aplicado. ¿Volver al original? Después corrige lo que haga falta y vuelve a guardarlo.",
+        "¿Guardar lo que suena ahora («{{name}}») como el original? El original de antes se sustituye y los arreglos guardados se conservan.",
+      originalFixedHint:
+        "El original no se edita: si cambias algo con la canción en su original, el cambio se guarda en un arreglo nuevo y el original queda igual.",
+      freeHint:
+        "Este arreglo se editó libremente (marcas, tempo, compás…): suena con sus cambios propios.",
+      freeRebuildConfirm:
+        "«{{name}}» se editó libremente. Cambiar sus secciones lo vuelve a armar con ellas y se pierden esos cambios. ¿Seguir?",
       emptyStrip: "Añade secciones desde la paleta.",
       selector: "Arreglo guardado",
       newArrangement: "Nuevo",
