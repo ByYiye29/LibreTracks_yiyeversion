@@ -29,7 +29,12 @@ pub(super) fn speed_error(error: SpeedEditError) -> DesktopError {
 }
 
 pub(super) fn new_marker_id(kind: &str) -> String {
-    format!("tempo_marker_{}_{kind}", timestamp_suffix())
+    // Con contador: dos puntos creados en el mismo milisegundo (p. ej. los
+    // dos extremos de una rampa en una sola edición) tendrían el mismo id, y
+    // editar uno tocaría el otro.
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    format!("tempo_marker_{}_{n}_{kind}", timestamp_suffix())
 }
 
 /// Dónde se edita la velocidad: un punto (marca) o el arranque de una canción.

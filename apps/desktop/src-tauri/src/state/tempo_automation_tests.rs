@@ -189,3 +189,79 @@ fn speed_points_follow_the_original_tempo_in_proportion() {
         "el punto subió en la misma proporción",
     );
 }
+
+/// El recorrido completo del carril de tempo, como lo hace el usuario: puntos
+/// en cualquier sitio, una rampa entre dos y después estable hasta el
+/// siguiente, retocar el tempo de un punto y una rampa desde el arranque.
+#[test]
+fn the_speed_can_be_controlled_from_start_to_end() {
+    let mut session = session_with(base_song(), vec![]);
+    let audio = AudioController::default();
+    let base = libretracks_core::effective_bpm_at(&song_of(&session), 8.0);
+    let view_of = |session: &super::DesktopSession, source: f64| {
+        libretracks_core::WarpMap::build(&song_of(session)).view_at_source(source)
+    };
+    let ratio_at = |session: &super::DesktopSession, source: f64| {
+        let map = libretracks_core::WarpMap::build(&song_of(session));
+        map.ratio_at_view(map.view_at_source(source))
+    };
+    let id_at = |session: &super::DesktopSession, source: f64| {
+        song_of(session)
+            .tempo_markers
+            .iter()
+            .find(|marker| (marker.start_seconds - source).abs() < 1e-3)
+            .map(|marker| marker.id.clone())
+            .expect("punto")
+    };
+
+    for (source, bpm) in [(16.0, base + 10.0), (24.0, base + 20.0), (32.0, base - 20.0)] {
+        let view = view_of(&session, source);
+        session.insert_song_speed_point(view, Some(bpm), &audio).expect("punto");
+    }
+    let p16 = id_at(&session, 16.0);
+    session.set_song_tempo_marker_ramp(&p16, true, &audio).expect("rampa");
+
+    let check = |session: &super::DesktopSession, expected: &[(f64, f64)], what: &str| {
+        for (source, bpm) in expected {
+            let got = ratio_at(session, *source) * base;
+            assert!((got - bpm).abs() < 1.0, "{what}: en {source} suena a {got}, se esperaba {bpm}");
+        }
+    };
+    let mid = base + 15.0;
+    check(
+        &session,
+        &[(12.0, base), (16.01, base + 10.0), (20.0, mid), (23.99, base + 20.0), (28.0, base + 20.0), (36.0, base - 20.0)],
+        "rampa 16→24 y estable",
+    );
+
+    // Subir el punto de llegada: la rampa llega más alto y lo de después sigue
+    // estable a ese tempo hasta el siguiente punto.
+    let p24 = id_at(&session, 24.0);
+    session
+        .set_song_speed_bpm(&SpeedPointRef { marker_id: Some(p24), region_id: None }, base + 30.0, &audio)
+        .expect("subir 24");
+    check(
+        &session,
+        &[(12.0, base), (20.0, base + 20.0), (23.99, base + 30.0), (28.0, base + 30.0), (36.0, base - 20.0)],
+        "llegada más alta",
+    );
+
+    // Rampa desde el arranque hasta el primer punto.
+    session.set_song_start_ramp("r2", true, &audio).expect("rampa arranque");
+    check(
+        &session,
+        &[(8.01, base), (12.0, base + 5.0), (20.0, base + 20.0), (28.0, base + 30.0), (36.0, base - 20.0)],
+        "rampa desde el arranque",
+    );
+
+    // Un punto nuevo en medio de lo estable parte el tramo y no cambia nada.
+    let view = view_of(&session, 30.0);
+    session.insert_song_speed_point(view, None, &audio).expect("punto en medio");
+    check(&session, &[(28.0, base + 30.0), (31.0, base + 30.0), (36.0, base - 20.0)], "punto en medio");
+    // … y con él otra rampa: de 30 (base+30) a 32 (base-20).
+    let p30 = id_at(&session, 30.0);
+    session.set_song_tempo_marker_ramp(&p30, true, &audio).expect("rampa 30");
+    check(&session, &[(28.0, base + 30.0), (29.99, base + 30.0), (32.01, base - 20.0), (36.0, base - 20.0)], "rampa de bajada");
+    let (r30, r31, r32) = (ratio_at(&session, 30.2), ratio_at(&session, 31.0), ratio_at(&session, 31.8));
+    assert!(r30 > r31 && r31 > r32, "baja poco a poco: {r30} {r31} {r32}");
+}
