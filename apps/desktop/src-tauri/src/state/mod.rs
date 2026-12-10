@@ -2767,6 +2767,7 @@ impl DesktopSession {
                 .as_deref()
                 .unwrap_or(&self.automation.cues);
             structure_guard::reconcile_song_structures(previous, &mut song, cues)?;
+            structure_guard::sanitize_song_content(&mut song);
         }
         self.sync_position(audio)?;
 

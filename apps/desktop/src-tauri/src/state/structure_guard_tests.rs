@@ -1046,3 +1046,33 @@ fn applying_with_blocks_of_missing_sections_drops_them_and_applies_the_rest() {
         .collect();
     assert_eq!(sections, vec!["a".to_string(), "b".to_string(), "c".to_string()]);
 }
+
+/// Un original tomado de una canción ya arreglada trae ids de copia (`b~2`).
+/// Repetir un bloque vuelve a crear esos ids: antes la canción no pasaba la
+/// validación («la organización de tracks no es coherente») y no se podía
+/// aplicar. Ahora se aplica y los ids quedan únicos.
+#[test]
+fn repeating_a_block_of_an_original_taken_from_an_arrangement_still_applies() {
+    let (mut session, audio) = applied();
+    session
+        .capture_song_structure("r2", &audio)
+        .expect("guardar lo arreglado como original");
+    let sections: Vec<String> = r2_structure(&song_of(&session))
+        .sections
+        .iter()
+        .map(|s| s.marker_id.clone())
+        .collect();
+    assert!(sections.iter().any(|id| id.contains('~')), "{sections:?}");
+    let copy = sections.iter().find(|id| id.contains('~')).unwrap().clone();
+    let base = copy.split('~').next().unwrap().to_string();
+    let blocks: Vec<&str> = vec![base.as_str(), base.as_str(), copy.as_str()];
+    session
+        .save_song_arrangement("r2", arrangement("repetido", &blocks), true, &audio)
+        .expect("se aplica");
+    let song = song_of(&session);
+    let mut ids: Vec<&str> = song.clips.iter().map(|c| c.id.as_str()).collect();
+    let total = ids.len();
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), total, "ids de clip únicos");
+}

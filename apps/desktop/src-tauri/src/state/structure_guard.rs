@@ -115,6 +115,65 @@ pub(super) fn reconcile_song_structures(
     Ok(())
 }
 
+/// Deja la canción en algo que se puede guardar, pase lo que pase con los
+/// arreglos: editar tiene que poder hacerse siempre, aunque el resultado no
+/// sea «coherente». Un original tomado de una canción ya arreglada trae ids de
+/// copia (`x~2`) y repetir un bloque puede crear otra vez ese mismo id; un
+/// original viejo puede traer clips de pistas que ya no existen.
+///
+/// - Clips de pistas que no existen o de otro tipo: fuera.
+/// - Ids repetidos (clips, MIDI, vídeo, marcas): el segundo pasa a `id~n`, el
+///   primer `n` libre.
+///
+/// Solo para canciones con original (arreglos); el resto no pasa por aquí.
+pub(super) fn sanitize_song_content(song: &mut Song) {
+    use libretracks_core::TrackKind;
+    if !song.regions.iter().any(|region| region.structure.is_some()) {
+        return;
+    }
+    let kinds: HashMap<String, TrackKind> = song
+        .tracks
+        .iter()
+        .map(|track| (track.id.clone(), track.kind))
+        .collect();
+    let audio_ok = |track_id: &str| {
+        matches!(kinds.get(track_id), Some(kind) if !matches!(kind, TrackKind::Folder | TrackKind::Midi | TrackKind::Video))
+    };
+    song.clips.retain(|clip| audio_ok(&clip.track_id));
+    song.midi_clips
+        .retain(|clip| matches!(kinds.get(&clip.track_id), Some(TrackKind::Midi)));
+    song.video_clips
+        .retain(|clip| matches!(kinds.get(&clip.track_id), Some(TrackKind::Video)));
+
+    fn unique_ids<T>(items: &mut [T], id: impl Fn(&mut T) -> &mut String) {
+        let mut seen: HashSet<String> = HashSet::new();
+        let all: HashSet<String> = items.iter_mut().map(|item| id(item).clone()).collect();
+        for item in items.iter_mut() {
+            let current = id(item);
+            if seen.insert(current.clone()) {
+                continue;
+            }
+            let base = base_id(current).to_string();
+            let mut n = 2;
+            let fresh = loop {
+                let candidate = format!("{base}~{n}");
+                if !seen.contains(&candidate) && !all.contains(&candidate) {
+                    break candidate;
+                }
+                n += 1;
+            };
+            *current = fresh.clone();
+            seen.insert(fresh);
+        }
+    }
+    unique_ids(&mut song.clips, |clip| &mut clip.id);
+    unique_ids(&mut song.midi_clips, |clip| &mut clip.id);
+    unique_ids(&mut song.video_clips, |clip| &mut clip.id);
+    unique_ids(&mut song.section_markers, |marker| &mut marker.id);
+    unique_ids(&mut song.tempo_markers, |marker| &mut marker.id);
+    unique_ids(&mut song.time_signature_markers, |marker| &mut marker.id);
+}
+
 /// El arreglo aplicado, si se construye con bloques (no es libre).
 fn block_arrangement(structure: &SongStructure) -> Option<&Arrangement> {
     structure
