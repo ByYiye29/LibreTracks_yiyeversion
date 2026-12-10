@@ -128,7 +128,7 @@ import { recordPlaybackTransition, recordProductEvent } from "../telemetry/telem
 import { TimelineCanvasPane } from "./timeline/TimelineCanvasPane";
 import { HorizontalScrollbar } from "./timeline/HorizontalScrollbar";
 import {
-  createTimelineBackgroundSeek,
+  armClipHoldMarquee, createTimelineBackgroundSeek,
   type TimelineBackgroundSeekDeps,
 } from "./timeline/timelineBackgroundSeek";
 import {
@@ -6003,6 +6003,10 @@ export function TransportPanelContent() {
       };
       clipPreviewSecondsRef.current = previewSeed;
       clipPreviewTrackIdRef.current = {};
+      // El arrastre se rehace en cada movimiento: se reconoce por su origen.
+      armClipHoldMarquee(backgroundSeekDepsRef.current!, event, () => (clipDragRef.current?.startClientY === event.clientY && clipDragRef.current.startClientX === event.clientX && !clipDragRef.current.hasMoved), () => {
+        clipDragRef.current = null; clipPreviewSecondsRef.current = {}; clipSelectionPendingCollapseRef.current = null;
+      });
       return;
     }
 

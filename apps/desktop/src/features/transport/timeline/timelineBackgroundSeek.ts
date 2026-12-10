@@ -195,3 +195,66 @@ export function createTimelineBackgroundSeek(
     window.addEventListener("mouseup", onMouseUp);
   };
 }
+
+/**
+ * Lo mismo empezando SOBRE un clip: en una canción con pistas llenas de punta
+ * a punta casi no hay fondo vacío. Pulsar un clip arma su arrastre como
+ * siempre; si el botón sigue quieto `MARQUEE_HOLD_MS`, el arrastre del clip se
+ * cancela (`cancelClipDrag`) y arrastrar dibuja el rectángulo. Arrastrar
+ * enseguida sigue moviendo el clip.
+ */
+export function armClipHoldMarquee(
+  deps: TimelineBackgroundSeekDeps,
+  event: ReactMouseEvent<HTMLElement>,
+  clipDragPending: () => boolean,
+  cancelClipDrag: () => void,
+) {
+  if (isMobileApp || !deps.getClips) return;
+  const getClips = deps.getClips;
+  const element = event.currentTarget;
+  const start = { x: event.clientX, y: event.clientY };
+  const additive = event.ctrlKey || event.metaKey || event.shiftKey;
+  const seekLimitSeconds = deps.getSeekLimitSeconds();
+  let marquee: MarqueeSession | null = null;
+  let moved = false;
+
+  const onMouseMove = (windowEvent: MouseEvent) => {
+    if (!marquee) return;
+    if (!moved && Math.hypot(windowEvent.clientX - start.x, windowEvent.clientY - start.y) <= DRAG_THRESHOLD_PX) return;
+    if (!moved) deps.restoreConfirmedTransportVisual();
+    moved = true;
+    marquee.update(windowEvent.clientX, windowEvent.clientY);
+  };
+  const stop = () => {
+    window.clearTimeout(timer);
+    window.removeEventListener("mousemove", onMouseMove);
+    window.removeEventListener("mouseup", onMouseUp);
+    marquee?.finish();
+  };
+  const onMouseUp = (windowEvent: MouseEvent) => {
+    if (windowEvent.button !== 0) return;
+    // Soltar sin moverse tras mantener: queda el clip pulsado seleccionado y
+    // el cabezal donde estaba.
+    if (marquee && !moved) deps.restoreConfirmedTransportVisual();
+    stop();
+  };
+  const timer = window.setTimeout(() => {
+    if (!clipDragPending()) {
+      stop();
+      return;
+    }
+    marquee = beginMarquee({
+      element,
+      startClientX: start.x,
+      startClientY: start.y,
+      additive,
+      getClips,
+      toSeconds: (clientX) =>
+        deps.clientXToSeconds(clientX, element, deps.getCameraX(), seekLimitSeconds, deps.livePixelsPerSecondRef.current),
+    });
+    if (marquee) cancelClipDrag();
+    else stop();
+  }, MARQUEE_HOLD_MS);
+  window.addEventListener("mousemove", onMouseMove);
+  window.addEventListener("mouseup", onMouseUp);
+}

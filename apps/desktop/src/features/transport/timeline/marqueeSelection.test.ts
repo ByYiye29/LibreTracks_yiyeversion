@@ -4,7 +4,7 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 import type { ClipSummary } from "@libretracks/shared/models";
 
 import { clipsInMarquee, MARQUEE_HOLD_MS } from "./marqueeSelection";
-import { createTimelineBackgroundSeek } from "./timelineBackgroundSeek";
+import { armClipHoldMarquee, createTimelineBackgroundSeek } from "./timelineBackgroundSeek";
 import type { TimelineBackgroundSeekDeps } from "./timelineBackgroundSeek";
 import { useTimelineUIStore } from "../uiStore";
 
@@ -80,6 +80,7 @@ function setup() {
 
   return {
     calls,
+    deps,
     begin: createTimelineBackgroundSeek(() => deps),
     press: (clientX: number, clientY: number) =>
       ({
@@ -151,5 +152,38 @@ describe("mantener pulsado y arrastrar en el fondo", () => {
     expect(calls.commitSeek).toEqual([10]);
     expect(calls.clearSelection).toBe(1);
     expect(document.querySelector(".lt-marquee-selection")).toBeNull();
+  });
+});
+
+describe("mantener pulsado sobre un clip y arrastrar", () => {
+  it("cancela el arrastre del clip y selecciona con el rectángulo", () => {
+    const { deps, press } = setup();
+    let clipDrag: { hasMoved: boolean } | null = { hasMoved: false };
+
+    armClipHoldMarquee(deps, press(80, 50), () => clipDrag !== null && !clipDrag.hasMoved, () => {
+      clipDrag = null;
+    });
+    vi.advanceTimersByTime(MARQUEE_HOLD_MS);
+    expect(clipDrag).toBeNull();
+
+    window.dispatchEvent(mouse("mousemove", 240, 250)); // hasta 6 s, fila «c»
+    expect(useTimelineUIStore.getState().selectedClipIds).toEqual(["a1", "b1", "c1"]);
+    window.dispatchEvent(mouse("mouseup", 240, 250));
+    expect(document.querySelector(".lt-marquee-selection")).toBeNull();
+  });
+
+  it("si el clip ya se está moviendo, no hace nada", () => {
+    const { deps, press } = setup();
+    const clipDrag = { hasMoved: false };
+    const cancel = vi.fn();
+
+    armClipHoldMarquee(deps, press(80, 50), () => !clipDrag.hasMoved, cancel);
+    clipDrag.hasMoved = true;
+    vi.advanceTimersByTime(MARQUEE_HOLD_MS);
+    window.dispatchEvent(mouse("mousemove", 240, 250));
+
+    expect(cancel).not.toHaveBeenCalled();
+    expect(document.querySelector(".lt-marquee-selection")).toBeNull();
+    expect(useTimelineUIStore.getState().selectedClipIds).toEqual([]);
   });
 });
