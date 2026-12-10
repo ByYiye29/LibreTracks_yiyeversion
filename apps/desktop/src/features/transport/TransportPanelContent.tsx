@@ -5817,6 +5817,7 @@ export function TransportPanelContent() {
     // y perderla por un toque en directo sería peor que el problema que esto
     // arregla. Escape sigue limpiándolo todo.
     clearSelection: clearSelectionIfAny,
+    getClips: () => songRef.current?.clips ?? [],
   };
 
   function handleTrackLaneMouseDown(

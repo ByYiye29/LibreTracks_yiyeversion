@@ -5,6 +5,8 @@ import type { TimelinePanState } from "../types";
 import { DRAG_THRESHOLD_PX } from "../constants";
 import { getElementScaleX } from "./timelineMath";
 import { armTouchBackgroundTap } from "./touchBackgroundTap";
+import { beginMarquee, MARQUEE_HOLD_MS, type MarqueeSession } from "./marqueeSelection";
+import type { ClipSummary } from "@libretracks/shared/models";
 
 /**
  * Pulsación sobre el FONDO del timeline: el hueco vacío bajo las pistas y la
@@ -13,7 +15,9 @@ import { armTouchBackgroundTap } from "./touchBackgroundTap";
  * Escritorio y táctil se reparten esto de forma distinta, y esa es la razón de
  * que el bloque viva aquí y no en el panel:
  *
- * - Con ratón, pulsar salta ahí y arrastrar desplaza la cámara.
+ * - Con ratón, pulsar salta ahí y arrastrar desplaza la cámara. Mantener el
+ *   botón quieto un momento y luego arrastrar selecciona con un rectángulo
+ *   (./marqueeSelection).
  * - Con el dedo, sólo queda el TOQUE. El recorrido vertical es del navegador
  *   (`touch-action: pan-y`) y el horizontal y el zoom son del gesto de dos
  *   dedos; dejar aquí un desplazamiento por eventos de ratón de compatibilidad
@@ -50,6 +54,9 @@ export type TimelineBackgroundSeekDeps = {
    * el problema que esto arregla. Con el dedo es la única forma de
    * deseleccionar — no hay Escape. */
   clearSelection: () => void;
+  /** Los clips de la canción, para la selección con rectángulo. Sin esto no
+   * se ofrece (solo saltar y desplazar). */
+  getClips?: () => readonly ClipSummary[];
 };
 
 export function createTimelineBackgroundSeek(
@@ -100,7 +107,49 @@ export function createTimelineBackgroundSeek(
     };
     deps.panRef.current = activePan;
 
+    // Mantener pulsado sin moverse: selección con rectángulo en vez de
+    // desplazar la vista.
+    const element = event.currentTarget;
+    const additive = event.ctrlKey || event.metaKey || event.shiftKey;
+    let lastClient = { x: event.clientX, y: event.clientY };
+    let marquee: MarqueeSession | null = null;
+    let marqueeMoved = false;
+    const marqueeDragged = () =>
+      marqueeMoved ||
+      (marqueeMoved =
+        Math.hypot(lastClient.x - activePan.startClientX, lastClient.y - event.clientY) > DRAG_THRESHOLD_PX);
+    const holdTimer = deps.getClips
+      ? window.setTimeout(() => {
+          if (activePan.hasMoved || !deps.getClips) return;
+          marquee = beginMarquee({
+            element,
+            startClientX: activePan.startClientX,
+            startClientY: event.clientY,
+            additive,
+            getClips: deps.getClips,
+            toSeconds: (clientX) =>
+              deps.clientXToSeconds(
+                clientX,
+                element,
+                deps.getCameraX(),
+                seekLimitSeconds,
+                deps.livePixelsPerSecondRef.current,
+              ),
+          });
+          if (marquee && marqueeDragged()) marquee.update(lastClient.x, lastClient.y);
+        }, MARQUEE_HOLD_MS)
+      : null;
+
     const onMouseMove = (windowEvent: MouseEvent) => {
+      lastClient = { x: windowEvent.clientX, y: windowEvent.clientY };
+      if (marquee) {
+        if (marqueeDragged()) {
+          // Ya no es un salto: el cabezal vuelve a donde estaba.
+          deps.restoreConfirmedTransportVisual();
+          marquee.update(windowEvent.clientX, windowEvent.clientY);
+        }
+        return;
+      }
       const deltaX =
         (activePan.startClientX - windowEvent.clientX) /
         activePan.pointerScaleX;
@@ -110,6 +159,7 @@ export function createTimelineBackgroundSeek(
 
       if (!activePan.hasMoved) {
         activePan.hasMoved = true;
+        if (holdTimer !== null) window.clearTimeout(holdTimer);
         deps.restoreConfirmedTransportVisual();
       }
 
@@ -127,7 +177,14 @@ export function createTimelineBackgroundSeek(
       deps.panRef.current = null;
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("mouseup", onMouseUp);
+      if (holdTimer !== null) window.clearTimeout(holdTimer);
 
+      if (marquee) {
+        marquee.finish();
+        // La selección ya quedó hecha al arrastrar: ni salto ni deselección.
+        // Mantener pulsado y soltar sin moverse es un clic, como siempre.
+        if (marqueeMoved) return;
+      }
       if (!activePan.hasMoved) {
         deps.clearSelection();
         deps.commitSeek(activePan.previewSeconds);
