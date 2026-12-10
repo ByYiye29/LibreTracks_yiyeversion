@@ -290,6 +290,15 @@ pub(super) fn apply_structure(
         structure.original.warp_source_bpm =
             region.warp_source_bpm.filter(|bpm| bpm.is_finite() && *bpm > 0.0);
     }
+    // Lo mismo con los arreglos libres guardados antes: el tempo grabado del
+    // original (el de la región, como hasta ahora).
+    if let Some(recorded) = structure.original.warp_source_bpm {
+        for content in structure.free_contents_mut() {
+            if content.warp_source_bpm.is_none() {
+                content.warp_source_bpm = Some(recorded);
+            }
+        }
+    }
     let old_blocks = placed_blocks(applied_sections(&structure), &sounding_section_ids(&structure));
     structure.applied_arrangement_id = arrangement_id.map(str::to_string);
     let new_blocks = placed_blocks(applied_sections(&structure), &sounding_section_ids(&structure));
