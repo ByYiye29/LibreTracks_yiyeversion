@@ -1,8 +1,9 @@
 /**
  * Dibuja el carril de automatización de tempo: la curva del tempo que suena,
  * un punto por cambio y los cambios de compás abajo. Los puntos de velocidad
- * (los que cambian la velocidad del audio) van rellenos; los que solo
- * describen el tempo grabado, huecos; el arranque de cada canción, cuadrado.
+ * (los que cambian la velocidad de las pistas, y con ella el clic) van
+ * VERDES y rellenos; los que solo mueven el clic, AZULES (el color del
+ * carril) y huecos; el arranque de cada canción, cuadrado y verde.
  * La geometría sale de `tempo/tempoEnvelope`, la misma que usa la capa de
  * interacción para coger los puntos.
  */
@@ -18,6 +19,9 @@ import {
   tempoEnvelopeSegments,
   type TempoEnvelopePoint,
 } from "../tempo/tempoEnvelope";
+
+/** Los puntos de velocidad de las pistas (verdes). */
+export const SPEED_POINT_COLOR = "rgb(72, 199, 116)";
 
 type LaneView = {
   song: SongView;
@@ -152,9 +156,12 @@ function drawTempoPoint(
 ) {
   if (pointX < -40 || pointX > width + 40) return;
   const r = TEMPO_POINT_RADIUS;
+  // Verde: cambia la velocidad de las pistas (y con ella el clic). Azul (el
+  // color del carril): solo el clic.
+  const speed = point.kind !== "describe";
   context.lineWidth = 1.5;
-  context.strokeStyle = accentRgba(1);
-  context.fillStyle = point.kind === "describe" ? themedRgba(20, 24, 24, 0.95) : accentRgba(1);
+  context.strokeStyle = speed ? SPEED_POINT_COLOR : accentRgba(1);
+  context.fillStyle = speed ? SPEED_POINT_COLOR : themedRgba(20, 24, 24, 0.95);
   context.beginPath();
   if (point.kind === "regionStart") {
     context.rect(pointX - r, pointY - r, r * 2, r * 2);
@@ -168,6 +175,6 @@ function drawTempoPoint(
   const label = formatTempoBpm(point.bpm);
   context.font = '700 10px "Space Grotesk", sans-serif';
   context.textBaseline = "alphabetic";
-  context.fillStyle = point.kind === "describe" ? themedRgba(186, 202, 197, 0.8) : accentRgba(1);
+  context.fillStyle = speed ? SPEED_POINT_COLOR : accentRgba(1);
   context.fillText(label, pointX + r + 3, pointY - r - 1);
 }

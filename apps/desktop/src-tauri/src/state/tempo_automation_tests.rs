@@ -265,3 +265,53 @@ fn the_speed_can_be_controlled_from_start_to_end() {
     let (r30, r31, r32) = (ratio_at(&session, 30.2), ratio_at(&session, 31.0), ratio_at(&session, 31.8));
     assert!(r30 > r31 && r31 > r32, "baja poco a poco: {r30} {r31} {r32}");
 }
+
+/// Azul (solo clic) y verde (velocidad): mover un punto azul cambia el clic,
+/// pero los puntos verdes y la velocidad de las pistas se quedan igual.
+#[test]
+fn moving_a_blue_click_point_keeps_the_green_points_and_the_track_speed() {
+    let mut session = session_with(base_song(), vec![]);
+    let audio = AudioController::default();
+    let base = libretracks_core::effective_bpm_at(&song_of(&session), 8.0);
+    let view_of = |session: &super::DesktopSession, source: f64| {
+        libretracks_core::WarpMap::build(&song_of(session)).view_at_source(source)
+    };
+    // Verdes en 16 (+10) y 32 (−20), con rampa del primero al segundo.
+    for (source, bpm) in [(16.0, base + 10.0), (32.0, base - 20.0)] {
+        let view = view_of(&session, source);
+        session.insert_song_speed_point(view, Some(bpm), &audio).expect("verde");
+    }
+    let green16 = song_of(&session)
+        .tempo_markers
+        .iter()
+        .find(|marker| (marker.start_seconds - 16.0).abs() < 1e-3)
+        .unwrap()
+        .id
+        .clone();
+    session.set_song_tempo_marker_ramp(&green16, true, &audio).expect("rampa");
+
+    let speeds = |session: &super::DesktopSession| {
+        let map = libretracks_core::WarpMap::build(&song_of(session));
+        [10.0, 18.0, 24.0, 30.0, 36.0].map(|source| map.ratio_at_view(map.view_at_source(source)))
+    };
+    let greens = |session: &super::DesktopSession| {
+        song_of(session)
+            .tempo_markers
+            .iter()
+            .filter(|marker| marker.source_bpm.is_some())
+            .map(|marker| (marker.start_seconds, marker.bpm, marker.source_bpm, marker.ramp))
+            .collect::<Vec<_>>()
+    };
+    let (speed_before, greens_before) = (speeds(&session), greens(&session));
+
+    // Azul en 12 y en 24 (dentro de la rampa): solo el clic.
+    for source in [12.0, 24.0] {
+        let view = view_of(&session, source);
+        session.set_song_click_tempo_at(view, base + 7.0, &audio).expect("azul");
+    }
+    let speed_after = speeds(&session);
+    for (before, after) in speed_before.iter().zip(speed_after.iter()) {
+        assert!((before - after).abs() < 1e-6, "las pistas no cambian: {speed_before:?} → {speed_after:?}");
+    }
+    assert_eq!(greens(&session), greens_before, "los verdes se quedan igual");
+}

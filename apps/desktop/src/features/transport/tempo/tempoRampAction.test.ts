@@ -70,13 +70,10 @@ describe("tempoRampAction", () => {
     expect(d.refreshSongView).toHaveBeenCalledWith({ sync: true });
     expect(d.optimisticallyAppliedRevisionsRef.current.has(2)).toBe(true);
 
-    // Sin otro punto de velocidad después, en el carril la rampa llega a la
-    // marca siguiente (que pasará a ser de velocidad).
+    // Sin otro punto VERDE después no hay rampa de velocidad: una marca azul
+    // (solo clic) no sirve de llegada.
     const last = speed("b", 20, 120);
-    const toClick = tempoRampAction(last, deps([first, marker("click", 25, 130), last]));
-    expect(toClick.label).toContain('"from":"120","to":"130"');
-    expect(toClick.disabled).toBe(false);
-    const alone = tempoRampAction(last, deps([first, last]));
+    const alone = tempoRampAction(last, deps([first, marker("click", 25, 130), last]));
     expect(alone.label).toBe("transport.menu.speedRampNoNext");
     expect(alone.disabled).toBe(true);
   });
@@ -110,12 +107,11 @@ describe("songStartRampAction", () => {
     expect(setSongStartRamp).toHaveBeenCalledWith("r2", true);
   });
 
-  it("turns a point that only describes the recording into a speed point first", async () => {
-    setSongStartRamp.mockClear();
+  it("una marca azul (solo clic) no sirve de llegada: hace falta un punto verde", () => {
     const d = deps([marker("d", 130, 145)]);
-    await songStartRampAction(region, 135, false, d).onSelect();
-    expect(setSongTempoMarkerSpeed).toHaveBeenCalledWith("d", true);
-    expect(setSongStartRamp).toHaveBeenCalledWith("r2", true);
+    const action = songStartRampAction(region, 135, false, d);
+    expect(action.label).toBe("transport.menu.speedRampNoNext");
+    expect(action.disabled).toBe(true);
   });
 
   it("with nothing after the start there is nothing to ramp to", () => {
@@ -123,41 +119,3 @@ describe("songStartRampAction", () => {
   });
 });
 
-describe("rampa de velocidad desde un punto que solo describe la grabación", () => {
-  it("convierte los dos extremos en puntos de velocidad y pone la rampa", async () => {
-    setSongTempoMarkerSpeed.mockClear();
-    setSongTempoMarkerRamp.mockClear();
-    const describe = marker("d", 10, 135);
-    const after = marker("e", 30, 145);
-    const d = {
-      ...deps([describe, after]),
-      song: {
-        tempoMarkers: [describe, after],
-        regions: [{ id: "r", startSeconds: 0, endSeconds: 60 }],
-      } as unknown as SongView,
-    };
-    const action = tempoRampAction(describe, d, "lane");
-    expect(action.label).toContain("transport.menu.speedRamp");
-    expect(action.label).toContain('"from":"135","to":"145"');
-    await action.onSelect();
-    expect(setSongTempoMarkerSpeed).toHaveBeenCalledWith("d", true);
-    expect(setSongTempoMarkerSpeed).toHaveBeenCalledWith("e", true);
-    expect(setSongTempoMarkerRamp).toHaveBeenLastCalledWith("d", true);
-  });
-
-  it("no cruza al arranque de la canción siguiente", () => {
-    const describe = marker("d", 10, 135);
-    const nextSong = marker("n", 60, 145);
-    const d = {
-      ...deps([describe, nextSong]),
-      song: {
-        tempoMarkers: [describe, nextSong],
-        regions: [
-          { id: "r", startSeconds: 0, endSeconds: 60 },
-          { id: "s", startSeconds: 60, endSeconds: 120 },
-        ],
-      } as unknown as SongView,
-    };
-    expect(tempoRampAction(describe, d, "lane").disabled).toBe(true);
-  });
-});

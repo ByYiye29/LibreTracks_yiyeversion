@@ -12,7 +12,7 @@ import {
   setSongTempoMarkerSpeed,
 } from "../desktopApi";
 import { parseBpmDraft } from "../tempo/tempoFieldInput";
-import { formatTempoBpm, type TempoEnvelopePoint } from "../tempo/tempoEnvelope";
+import { formatTempoBpm, tempoEnvelopeBpmAt, tempoEnvelopePoints, type TempoEnvelopePoint } from "../tempo/tempoEnvelope";
 import { formatSemitoneLabel, type PitchEnvelopePoint } from "../tempo/pitchEnvelope";
 import { transposeKey, type SectionMarkerSummary } from "@libretracks/shared/models";
 import { songStartRampAction, tempoRampAction } from "../tempo/tempoRampAction";
@@ -48,9 +48,16 @@ export function createTempoLaneMenus(
     });
   }
 
-  /** Pone el tempo que suena desde un punto: el audio cambia de velocidad.
-   * Una marca que solo describía la grabación pasa a ser punto de velocidad. */
+  /** Cambia el tempo de un punto. VERDE (velocidad o arranque de canción): el
+   * audio de las pistas cambia de velocidad y el clic con él. AZUL (solo
+   * describe): solo el clic y la cuadrícula; las pistas no cambian. */
   async function tempoLaneSetBpm(point: TempoEnvelopePoint, bpm: number) {
+    if (point.kind === "describe") {
+      const d = getDeps();
+      await applyTempoLaneEdit(() => setSongClickTempoAt(point.seconds, bpm), null);
+      d.setStatus(d.t("transport.tempoLane.clickTempoStatus", { bpm: formatTempoBpm(bpm) }));
+      return;
+    }
     await applyTempoLaneEdit(() => {
       if (point.kind === "regionStart") {
         return setSongSpeedBpm({ regionId: point.regionId }, bpm);
@@ -111,6 +118,13 @@ export function createTempoLaneMenus(
     const { t } = d;
     const marker = point.marker;
     const actions: ContextMenuAction[] = [];
+    if (marker?.sourceBpm || point.kind === "regionStart") {
+      actions.push({
+        label: t("transport.tempoLane.greenPoint"),
+        disabled: true,
+        onSelect: () => undefined,
+      });
+    }
     if (marker?.sourceBpm) {
       actions.push({
         label: t("transport.tempoLane.speedPercent", {
@@ -121,7 +135,7 @@ export function createTempoLaneMenus(
       });
     } else if (point.kind === "describe") {
       actions.push({
-        label: t("transport.tempoLane.describesRecording"),
+        label: t("transport.tempoLane.bluePoint"),
         disabled: true,
         onSelect: () => undefined,
       });
@@ -150,10 +164,12 @@ export function createTempoLaneMenus(
     }
     if (marker) {
       if (point.kind !== "regionStart") {
-        actions.push(tempoRampAction(marker, { ...d, song: d.songRef.current }));
+        // Verde: rampa de velocidad hasta el siguiente verde. Azul: rampa
+        // solo del clic hasta la siguiente marca.
+        actions.push(tempoRampAction(marker, { ...d, song: d.songRef.current }, point.kind === "speed" ? "lane" : "ruler"));
       }
       actions.push({
-        label: t(marker.sourceBpm ? "transport.tempoLane.clearSpeed" : "transport.tempoLane.makeSpeed"),
+        label: t(marker.sourceBpm ? "transport.tempoLane.makeBlue" : "transport.tempoLane.makeGreen"),
         onSelect: () =>
           applyTempoLaneEdit(() => setSongTempoMarkerSpeed(marker.id, !marker.sourceBpm), null),
       });
@@ -173,9 +189,22 @@ export function createTempoLaneMenus(
     );
     return [
       {
-        label: insideSong ? t("transport.tempoLane.addPoint") : t("transport.tempoLane.outsideSong"),
+        label: insideSong ? t("transport.tempoLane.addGreenPoint") : t("transport.tempoLane.outsideSong"),
         disabled: !insideSong,
         onSelect: () => tempoLaneInsertPoint(seconds),
+      },
+      {
+        label: t("transport.tempoLane.addBluePoint"),
+        disabled: !insideSong,
+        onSelect: async () => {
+          const current = tempoEnvelopeBpmAt(tempoEnvelopePoints(d.songRef.current!), seconds) ?? 120;
+          const bpm = parseBpmDraft(
+            (await promptDialog(t("transport.tempoLane.clickTempoPrompt"), formatTempoBpm(current))) ?? "",
+          );
+          if (bpm === null) return;
+          await applyTempoLaneEdit(() => setSongClickTempoAt(seconds, bpm), null);
+          d.setStatus(t("transport.tempoLane.clickTempoStatus", { bpm: formatTempoBpm(bpm) }));
+        },
       },
       {
         label: t("transport.tempoLane.createMeter"),
@@ -301,9 +330,30 @@ export function createTempoLaneMenus(
     );
     if (!region) return [];
     const current = regionTransposeAtView(region, section.startSeconds);
-    return semitoneChoices(current, region.key ?? null, (value) =>
+    const fromHere = semitoneChoices(current, region.key ?? null, (value) =>
       void pitchLaneInsertPoint(section.startSeconds, value),
     ).map((action) => ({ ...action, section: d.t("transport.pitchLane.fromSection") }));
+    // Solo este fragmento: al acabar la sección vuelve el tono que había.
+    const end = sectionEndSeconds(d.songRef.current?.sectionMarkers ?? [], section, region.endSeconds);
+    const onlyHere = semitoneChoices(current, region.key ?? null, (value) =>
+      void pitchOnlyBetween(section.startSeconds, end, region, value),
+    ).map((action) => ({ ...action, section: d.t("transport.pitchLane.onlySection") }));
+    return [...onlyHere, ...fromHere];
+  }
+
+  /** Cambia el tono solo entre `from` y `to`: en `to` vuelve el tono que
+   * sonaba ahí antes (si `to` es el final de la canción, no hace falta). */
+  async function pitchOnlyBetween(
+    from: number,
+    to: number,
+    region: { endSeconds: number; transposeSemitones: number; pitchChanges?: { startSeconds: number; semitones: number }[] },
+    semitones: number,
+  ) {
+    const restore = regionTransposeAtView(region, to);
+    if (to < region.endSeconds - 1e-3) {
+      await applyTempoLaneEdit(() => applySongChangesAt(to, { semitones: restore }), null);
+    }
+    await pitchLaneInsertPoint(from, semitones);
   }
 
   return {
@@ -322,6 +372,19 @@ export function createTempoLaneMenus(
     tempoLanePointMenu,
     tempoLaneEmptyMenu,
   };
+}
+
+/** Dónde acaba una sección: en la siguiente marca de sección o al final de su
+ * canción. */
+function sectionEndSeconds(
+  sections: readonly SectionMarkerSummary[],
+  section: SectionMarkerSummary,
+  regionEnd: number,
+): number {
+  const next = sections
+    .filter((other) => other.startSeconds > section.startSeconds + 1e-3 && other.startSeconds < regionEnd)
+    .reduce((best, other) => Math.min(best, other.startSeconds), regionEnd);
+  return next;
 }
 
 /** La transposición que suena en un instante (segundos de vista). */
