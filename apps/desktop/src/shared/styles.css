@@ -7817,20 +7817,49 @@ body.lt-daw-song-reordering .lt-region-hotspot .lt-region-hotspot-name {
   cursor: not-allowed;
 }
 
+/* La línea de estado va por portal a <body>: fija y por encima de modales
+   (60), popovers (90), menús (120) y la guía (200/220), y se puede cerrar. */
 .lt-status-overlay {
-  position: absolute;
+  position: fixed;
   right: 1rem;
   bottom: 1rem;
-  z-index: 30;
-  max-width: min(28rem, calc(100vw - 6rem));
-  padding: 0.45rem 0.65rem;
-  border: 1px solid rgb(var(--lt-accent-rgb) / 0.12);
+  z-index: 300;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  max-width: min(32rem, calc(100vw - 2rem));
+  padding: 0.5rem 0.4rem 0.5rem 0.7rem;
+  border: 1px solid rgb(var(--lt-accent-rgb) / 0.22);
   border-radius: 2px;
-  background: rgb(var(--lt-c-0a0a0a, 10 10 10) / 0.7);
+  background: rgb(var(--lt-c-0a0a0a, 10 10 10) / 0.94);
   backdrop-filter: blur(14px);
-  box-shadow: 0 12px 32px rgb(var(--lt-shadow-rgb, 0 0 0) / calc(0.24 * var(--lt-shadow-alpha, 1)));
-  color: rgb(var(--lt-c-bacac5, 186 202 197) / 0.82);
-  pointer-events: none;
+  box-shadow: 0 12px 32px rgb(var(--lt-shadow-rgb, 0 0 0) / calc(0.4 * var(--lt-shadow-alpha, 1)));
+  color: rgb(var(--lt-c-bacac5, 186 202 197) / 0.95);
+}
+
+.lt-status-overlay-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.lt-status-overlay-close:hover,
+.lt-status-overlay-close:focus-visible {
+  opacity: 1;
+  background: rgb(var(--lt-accent-rgb) / 0.12);
+}
+
+.lt-status-overlay-close .material-symbols-outlined {
+  font-size: 16px;
 }
 
 /* Global "Preparing audio…" indicator. Ambient, non-blocking, real progress.
@@ -7954,11 +7983,15 @@ body.lt-daw-song-reordering .lt-region-hotspot .lt-region-hotspot-name {
   line-height: 1;
 }
 
-.lt-status-overlay span {
+.lt-status-overlay > span {
   display: block;
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
-  font: 600 10px/1.4 "Space Grotesk", sans-serif;
-  letter-spacing: 0.08em;
+  padding-top: 0.2rem;
+  font: 600 12px/1.45 "Space Grotesk", sans-serif;
+  letter-spacing: 0.03em;
+  overflow-wrap: anywhere;
 }
 
 .lt-context-menu {

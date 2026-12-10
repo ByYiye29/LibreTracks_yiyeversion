@@ -1,4 +1,5 @@
-import { memo } from "react";
+import { memo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -32,6 +33,17 @@ export const PreparationIndicators = memo(function PreparationIndicators({
     !pitchPrepareUiState.error &&
     pitchPrepareUiState.percent !== undefined;
   const pitchPercent = Math.max(0, Math.min(100, pitchPrepareUiState.percent ?? 0));
+  const statusLine =
+    pitchPrepareUiState.active && !pitchCard
+      ? `${pitchPrepareUiState.message}${
+          pitchPrepareUiState.error ? `: ${pitchPrepareUiState.error}` : ""
+        }`
+      : status;
+  // La X oculta ese aviso; uno distinto vuelve a salir. El cierre
+  // automático (~5 s, en TransportPanelContent) sigue igual: al vaciarse la
+  // línea se olvida lo descartado, y el mismo aviso puede volver más tarde.
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  if (statusLine === "" && dismissed !== null) setDismissed(null);
 
   return (
     <>
@@ -109,19 +121,27 @@ export const PreparationIndicators = memo(function PreparationIndicators({
         </div>
       ) : null}
 
-      {(pitchPrepareUiState.active && !pitchCard) || status !== "" ? (
-        <div className="lt-status-overlay" aria-live="polite">
-          <span>
-            {pitchPrepareUiState.active && !pitchCard
-              ? `${pitchPrepareUiState.message}${
-                  pitchPrepareUiState.error
-                    ? `: ${pitchPrepareUiState.error}`
-                    : ""
-                }`
-              : status}
-          </span>
-        </div>
-      ) : null}
+      {statusLine !== "" && statusLine !== dismissed
+        ? // Por portal y fijo: por encima de modales y editores (el editor de
+          // arreglos tapaba el error que él mismo provocaba).
+          createPortal(
+            <div className="lt-status-overlay" aria-live="polite">
+              <span>{statusLine}</span>
+              <button
+                type="button"
+                className="lt-status-overlay-close"
+                aria-label={t("common.close")}
+                title={t("common.close")}
+                onClick={() => setDismissed(statusLine)}
+              >
+                <span className="material-symbols-outlined" aria-hidden="true">
+                  close
+                </span>
+              </button>
+            </div>,
+            document.body,
+          )
+        : null}
     </>
   );
 });
