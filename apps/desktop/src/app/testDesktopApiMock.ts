@@ -1496,6 +1496,7 @@ export const testDesktopApiMock = {
     });
     return clone(buildSnapshot());
   },
+  setSongStartRamp: async (_regionId: string, _ramp: boolean) => clone(buildSnapshot()),
   deleteSongTempoMarker: async (markerId: string) => {
     replaceSong({
       ...state.song,

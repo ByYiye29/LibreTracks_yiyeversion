@@ -377,3 +377,51 @@ fn a_ruler_ramp_never_changes_the_speed_of_the_tracks() {
     assert!(close(ratio(55.0), 1.0));
     assert!(close(ratio(80.0), 1.2));
 }
+
+#[test]
+fn a_speed_ramp_can_start_at_the_start_of_a_song() {
+    // Como en el carril: el punto del arranque (135) con rampa hasta el punto
+    // de velocidad de 145. Una canción en 0 y otra que empieza después (en
+    // un setlist), con y sin una marca del clic por medio.
+    use crate::tempo_automation::{insert_speed_marker, set_region_start_ramp, set_speed_bpm};
+    let next_id = std::cell::Cell::new(0);
+    let id = |kind: &str| {
+        next_id.set(next_id.get() + 1);
+        format!("{kind}{}", next_id.get())
+    };
+    for (start, with_describe) in [(0.0, false), (0.0, true), (100.0, false), (100.0, true)] {
+        let mut markers = vec![];
+        if start > 0.0 {
+            markers.push(tempo(start, 135.0, false));
+        }
+        if with_describe {
+            markers.push(tempo(start + 15.0, 135.0, false));
+        }
+        let mut regions = vec![];
+        if start > 0.0 {
+            regions.push(region("antes", 0.0, start, Some(135.0)));
+        }
+        regions.push(region("r", start, start + 120.0, Some(135.0)));
+        let mut s = song(135.0, markers, regions);
+        insert_speed_marker(&mut s, start + 30.0, &id).unwrap();
+        set_speed_bpm(&mut s, start + 30.0, 145.0, &id).unwrap();
+        set_region_start_ramp(&mut s, "r", true, &id).unwrap();
+
+        let map = WarpMap::build(&s);
+        let ratio = |source: f64| map.ratio_at_view(map.view_at_source(source));
+        let target = 145.0 / 135.0;
+        let (r5, r15, r25) = (ratio(start + 5.0), ratio(start + 15.0), ratio(start + 25.0));
+        assert!(
+            r5 > 1.0 && r5 < r15 && r15 < r25 && r25 < target,
+            "arranque {start} {with_describe}: {r5} {r15} {r25}"
+        );
+        assert!((ratio(start + 29.999) - target).abs() < 1e-3);
+        assert!(close(ratio(start + 60.0), target));
+
+        set_region_start_ramp(&mut s, "r", false, &id).unwrap();
+        let map = WarpMap::build(&s);
+        let ratio = |source: f64| map.ratio_at_view(map.view_at_source(source));
+        assert!(close(ratio(start + 15.0), 1.0), "sin rampa, escalón");
+        assert!(close(ratio(start + 60.0), target));
+    }
+}

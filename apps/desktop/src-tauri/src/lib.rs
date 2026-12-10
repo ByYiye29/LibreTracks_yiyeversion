@@ -743,6 +743,7 @@ pub fn run() {
             commands::timeline::upsert_song_tempo_marker,
             commands::timeline::delete_song_tempo_marker,
             commands::timeline::set_song_tempo_marker_ramp,
+            commands::timeline::set_song_start_ramp,
             commands::timeline::insert_song_speed_point,
             commands::timeline::apply_song_changes_at,
             commands::timeline::set_song_click_tempo_at,

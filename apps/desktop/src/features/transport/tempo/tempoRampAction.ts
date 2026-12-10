@@ -5,7 +5,7 @@ import {
   type TransportSnapshot,
 } from "@libretracks/shared/models";
 
-import { setSongTempoMarkerRamp } from "../desktopApi";
+import { setSongStartRamp, setSongTempoMarkerRamp, setSongTempoMarkerSpeed } from "../desktopApi";
 import { formatClock } from "../helpers";
 import type { ContextMenuAction } from "../types";
 
@@ -98,6 +98,54 @@ export function tempoRampAction(
         deps.setStatus(
           t(ramp ? "transport.status.tempoRampOff" : "transport.status.tempoRampOn", {
             time: formatClock(marker.startSeconds),
+          }),
+        );
+      });
+    },
+  };
+}
+
+/**
+ * «Rampa de velocidad» desde el ARRANQUE de una canción (su punto en el
+ * carril de tempo): el audio pasa poco a poco del tempo con el que arranca al
+ * del siguiente punto de la canción. Si ese punto solo describe la grabación,
+ * primero pasa a ser de velocidad (si no, la rampa solo movería el clic).
+ */
+export function songStartRampAction(
+  region: { id: string; startSeconds: number; endSeconds: number },
+  startBpm: number,
+  ramp: boolean,
+  deps: TempoRampActionDeps,
+): ContextMenuAction {
+  const { t } = deps;
+  const inside = (deps.song?.tempoMarkers ?? [])
+    .filter(
+      (marker) =>
+        marker.startSeconds > region.startSeconds + 1e-3 &&
+        marker.startSeconds < region.endSeconds - 1e-3,
+    )
+    .sort((a, b) => a.startSeconds - b.startSeconds);
+  const next = inside.find(isSpeedPoint) ?? inside[0] ?? null;
+  return {
+    label: next
+      ? t("transport.menu.speedRamp", { from: formatBpm(startBpm), to: formatBpm(next.bpm) })
+      : t("transport.menu.speedRampNoNext"),
+    swatch: ramp ? "var(--lt-accent)" : undefined,
+    disabled: !next && !ramp,
+    onSelect: async () => {
+      await deps.runAction(async () => {
+        if (!ramp && next && !isSpeedPoint(next)) {
+          await setSongTempoMarkerSpeed(next.id, true);
+        }
+        const snapshot = await setSongStartRamp(region.id, !ramp);
+        if (deps.refreshSongView) {
+          deps.optimisticallyAppliedRevisionsRef?.current.add(snapshot.projectRevision);
+          await deps.refreshSongView({ sync: true });
+        }
+        deps.applyPlaybackSnapshot(snapshot);
+        deps.setStatus(
+          t(ramp ? "transport.status.tempoRampOff" : "transport.status.tempoRampOn", {
+            time: formatClock(region.startSeconds),
           }),
         );
       });

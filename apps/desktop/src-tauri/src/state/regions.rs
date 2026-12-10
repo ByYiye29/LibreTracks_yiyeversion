@@ -2043,6 +2043,40 @@ impl DesktopSession {
         Ok(self.snapshot())
     }
 
+    /// Rampa de velocidad desde el arranque de una canción hasta su primer
+    /// punto de velocidad (el punto del arranque en el carril de tempo).
+    pub fn set_song_start_ramp(
+        &mut self,
+        region_id: &str,
+        ramp: bool,
+        audio: &AudioController,
+    ) -> Result<TransportSnapshot, DesktopError> {
+        let mut song = self
+            .engine
+            .song()
+            .cloned()
+            .ok_or(DesktopError::NoSongLoaded)?;
+        let previous_song = song.clone();
+        libretracks_core::tempo_automation::set_region_start_ramp(
+            &mut song,
+            region_id,
+            ramp,
+            &super::tempo_automation::new_marker_id,
+        )
+        .map_err(super::tempo_automation::speed_error)?;
+        if song == previous_song {
+            return Ok(self.snapshot());
+        }
+        realign_regions_after_warp_tempo_change(&previous_song, &mut song);
+        let impact = if song_has_active_warp(&song) {
+            AudioChangeImpact::TimelineWindow
+        } else {
+            AudioChangeImpact::TransportOnly
+        };
+        self.persist_song_update_carrying_cues(song, audio, impact, true, UpdatePhase::Commit)?;
+        Ok(self.snapshot())
+    }
+
     pub fn update_song_time_signature(
         &mut self,
         signature: &str,

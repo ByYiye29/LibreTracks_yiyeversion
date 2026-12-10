@@ -259,6 +259,7 @@
     "set_song_region_key_changes",
     "set_song_region_tempo",
     "set_song_tempo_marker_ramp",
+    "set_song_start_ramp",
     "insert_song_speed_point",
     "apply_song_changes_at",
     "set_song_click_tempo_at",

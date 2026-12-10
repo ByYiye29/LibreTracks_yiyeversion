@@ -136,6 +136,7 @@ pub fn access(command: &str) -> Option<ProxyAccess> {
         | "set_song_region_key_changes"
         | "set_song_region_tempo"
         | "set_song_tempo_marker_ramp"
+        | "set_song_start_ramp"
         | "insert_song_speed_point"
         | "apply_song_changes_at"
         | "set_song_click_tempo_at"
@@ -331,6 +332,7 @@ pub const PROXIED_COMMANDS: &[&str] = &[
     "set_song_region_key_changes",
     "set_song_region_tempo",
     "set_song_tempo_marker_ramp",
+    "set_song_start_ramp",
     "insert_song_speed_point",
     "apply_song_changes_at",
     "set_song_click_tempo_at",
@@ -1289,6 +1291,14 @@ pub async fn dispatch(app: &AppHandle, command: &str, args: Value) -> Result<Val
             let app = app.clone();
             tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
                 into_value_result(crate::commands::timeline::set_song_tempo_marker_ramp(arg(&args, "markerId")?, arg(&args, "ramp")?, app.state()))
+            })
+            .await
+            .map_err(|error| error.to_string())?
+        }
+        "set_song_start_ramp" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
+                into_value_result(crate::commands::timeline::set_song_start_ramp(arg(&args, "regionId")?, arg(&args, "ramp")?, app.state()))
             })
             .await
             .map_err(|error| error.to_string())?

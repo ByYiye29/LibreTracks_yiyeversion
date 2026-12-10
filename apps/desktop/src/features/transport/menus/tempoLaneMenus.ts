@@ -15,7 +15,7 @@ import { parseBpmDraft } from "../tempo/tempoFieldInput";
 import { formatTempoBpm, type TempoEnvelopePoint } from "../tempo/tempoEnvelope";
 import { formatSemitoneLabel, type PitchEnvelopePoint } from "../tempo/pitchEnvelope";
 import { transposeKey, type SectionMarkerSummary } from "@libretracks/shared/models";
-import { tempoRampAction } from "../tempo/tempoRampAction";
+import { songStartRampAction, tempoRampAction } from "../tempo/tempoRampAction";
 import type { ContextMenuAction } from "../types";
 import { useTimelineUIStore } from "../uiStore";
 import type { TimelineMenuDeps } from "./timelineMenus";
@@ -136,8 +136,22 @@ export function createTempoLaneMenus(
         await tempoLaneSetBpm(point, nextBpm);
       },
     });
+    if (point.kind === "regionStart") {
+      // El arranque de la canción también puede subir (o bajar) poco a poco
+      // la velocidad hasta el siguiente punto, como cualquier punto.
+      actions.push(
+        songStartRampAction(
+          { id: point.regionId, startSeconds: point.regionStartSeconds, endSeconds: point.regionEndSeconds },
+          point.bpm,
+          point.ramp,
+          { ...d, song: d.songRef.current },
+        ),
+      );
+    }
     if (marker) {
-      actions.push(tempoRampAction(marker, { ...d, song: d.songRef.current }));
+      if (point.kind !== "regionStart") {
+        actions.push(tempoRampAction(marker, { ...d, song: d.songRef.current }));
+      }
       actions.push({
         label: t(marker.sourceBpm ? "transport.tempoLane.clearSpeed" : "transport.tempoLane.makeSpeed"),
         onSelect: () =>

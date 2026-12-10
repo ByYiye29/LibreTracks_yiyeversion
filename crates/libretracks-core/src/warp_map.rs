@@ -400,7 +400,42 @@ fn push_region_segments(
             .find(|marker| (marker.start_seconds - seconds).abs() <= EPS)
     };
 
-    let chains = speed_ramp_chains(&inside);
+    let mut chains = speed_ramp_chains(&inside);
+    // Rampa desde el arranque de la canción (`set_region_start_ramp`): la
+    // marca de tempo del arranque con rampa, hasta el primer punto de
+    // velocidad. Arranca con el ritmo de la canción.
+    if let Some(start_marker) = markers
+        .iter()
+        .copied()
+        .find(|marker| (marker.start_seconds - start).abs() <= EPS && marker.ramp)
+    {
+        let first_speed = inside
+            .iter()
+            .copied()
+            .find(|marker| marker.source_bpm.is_some_and(valid_bpm));
+        if let Some(next) = first_speed {
+            let end_source = next.source_bpm.unwrap_or(1.0);
+            let start_source = start_marker.bpm / base_ratio;
+            if valid_bpm(start_marker.bpm)
+                && valid_bpm(next.bpm)
+                && valid_bpm(start_source)
+                && next.start_seconds > start + EPS
+            {
+                chains.insert(
+                    0,
+                    SpeedRampChain {
+                        start,
+                        end: next.start_seconds,
+                        start_bpm: start_marker.bpm,
+                        start_source_bpm: start_source,
+                        end_source_bpm: end_source,
+                        start_ratio: base_ratio,
+                        end_ratio: next.bpm / end_source,
+                    },
+                );
+            }
+        }
+    }
     let chain_at = |seconds: f64| {
         chains
             .iter()

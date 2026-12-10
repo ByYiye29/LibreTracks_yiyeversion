@@ -3,9 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import type { SongView, TempoMarkerSummary } from "@libretracks/shared/models";
 
 const setSongTempoMarkerRamp = vi.fn(async () => ({ projectRevision: 2 }) as never);
-vi.mock("../desktopApi", () => ({ setSongTempoMarkerRamp }));
+const setSongStartRamp = vi.fn(async () => ({ projectRevision: 3 }) as never);
+const setSongTempoMarkerSpeed = vi.fn(async () => ({ projectRevision: 2 }) as never);
+vi.mock("../desktopApi", () => ({ setSongTempoMarkerRamp, setSongStartRamp, setSongTempoMarkerSpeed }));
 
-const { tempoRampAction } = await import("./tempoRampAction");
+const { songStartRampAction, tempoRampAction } = await import("./tempoRampAction");
 
 const marker = (id: string, startSeconds: number, bpm: number, ramp = false) =>
   ({ id, startSeconds, bpm, ramp }) as TempoMarkerSummary;
@@ -84,5 +86,32 @@ describe("tempoRampAction", () => {
     const clickRamp = tempoRampAction(click, deps([click, marker("d", 20, 120)]), "ruler");
     expect(clickRamp.label).toContain("transport.menu.tempoRamp");
     expect(clickRamp.disabled).toBe(false);
+  });
+});
+
+describe("songStartRampAction", () => {
+  const region = { id: "r2", startSeconds: 100, endSeconds: 300 };
+
+  it("ramps the speed from the start of a song to its next speed point", async () => {
+    const speed = { ...marker("v", 130, 145), sourceBpm: 135 } as TempoMarkerSummary;
+    const d = deps([marker("otra", 50, 120), speed]);
+    const action = songStartRampAction(region, 135, false, d);
+    expect(action.label).toContain('"from":"135","to":"145"');
+    expect(action.disabled).toBe(false);
+    await action.onSelect();
+    expect(setSongTempoMarkerSpeed).not.toHaveBeenCalled();
+    expect(setSongStartRamp).toHaveBeenCalledWith("r2", true);
+  });
+
+  it("turns a point that only describes the recording into a speed point first", async () => {
+    setSongStartRamp.mockClear();
+    const d = deps([marker("d", 130, 145)]);
+    await songStartRampAction(region, 135, false, d).onSelect();
+    expect(setSongTempoMarkerSpeed).toHaveBeenCalledWith("d", true);
+    expect(setSongStartRamp).toHaveBeenCalledWith("r2", true);
+  });
+
+  it("with nothing after the start there is nothing to ramp to", () => {
+    expect(songStartRampAction(region, 135, false, deps([])).disabled).toBe(true);
   });
 });

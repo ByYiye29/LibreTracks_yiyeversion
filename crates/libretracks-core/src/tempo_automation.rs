@@ -325,6 +325,78 @@ pub fn set_marker_ramp(song: &mut Song, marker_id: &str, ramp: bool) -> Result<(
     retarget_describing_markers(song, &region.id, &recorded)
 }
 
+/// Rampa de velocidad desde el ARRANQUE de una canción hasta su primer punto
+/// de velocidad: el audio pasa poco a poco del tempo con el que arranca al de
+/// ese punto (lo que hace `set_marker_ramp` desde un punto de velocidad, pero
+/// el arranque no es una marca de velocidad). La rampa se guarda en la marca
+/// de tempo del arranque; si no la hay, se crea con el tempo que suena ahí.
+/// Las marcas que describen la grabación de por medio deslizan con ella.
+pub fn set_region_start_ramp(
+    song: &mut Song,
+    region_id: &str,
+    ramp: bool,
+    new_id: &dyn Fn(&str) -> String,
+) -> Result<(), SpeedEditError> {
+    let index = song
+        .regions
+        .iter()
+        .position(|region| region.id == region_id)
+        .ok_or(SpeedEditError::OutsideSong)?;
+    ensure_region_warp(song, index);
+    let region = song.regions[index].clone();
+    let recorded = recorded_tempos(song, &region);
+    let start = region.start_seconds;
+    let bpm = effective_bpm_at(song, start);
+    match song
+        .tempo_markers
+        .iter_mut()
+        .find(|marker| (marker.start_seconds - start).abs() < EPS)
+    {
+        Some(marker) => marker.ramp = ramp,
+        None => {
+            if !bpm_in_range(bpm) {
+                return Err(SpeedEditError::BpmOutOfRange);
+            }
+            song.tempo_markers.push(TempoMarker {
+                id: new_id("start"),
+                start_seconds: start,
+                bpm,
+                ramp,
+                source_bpm: None,
+            });
+            sort_markers(song);
+        }
+    }
+    // Las marcas descriptivas hasta el primer punto de velocidad deslizan con
+    // la rampa (o dejan de hacerlo).
+    let mut inside: Vec<(f64, String, bool)> = song
+        .tempo_markers
+        .iter()
+        .filter(|marker| in_region(&region, marker.start_seconds))
+        .map(|marker| {
+            (
+                marker.start_seconds,
+                marker.id.clone(),
+                marker.source_bpm.is_some_and(|value| value.is_finite() && value > 0.0),
+            )
+        })
+        .collect();
+    inside.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let sliding: Vec<String> = inside
+        .iter()
+        .take_while(|(_, _, speed)| !speed)
+        .map(|(_, id, _)| id.clone())
+        .collect();
+    if inside.iter().any(|(_, _, speed)| *speed) {
+        for marker in song.tempo_markers.iter_mut() {
+            if sliding.contains(&marker.id) {
+                marker.ramp = ramp;
+            }
+        }
+    }
+    retarget_describing_markers(song, &region.id, &recorded)
+}
+
 /// Quita el cambio de velocidad de una marca: vuelve a describir la
 /// grabación y el audio sigue al ritmo que traía. Su tempo grabado se
 /// conserva (su `bpm` se recoloca como el de cualquier marca descriptiva).

@@ -1234,6 +1234,15 @@ export async function setSongTempoMarkerRamp(
   return invokeCommand<TransportSnapshot>("set_song_tempo_marker_ramp", { markerId, ramp });
 }
 
+/** Rampa de velocidad desde el arranque de una canción hasta su primer punto
+ * de velocidad: el audio acelera o frena poco a poco. */
+export async function setSongStartRamp(
+  regionId: string,
+  ramp: boolean,
+): Promise<TransportSnapshot> {
+  return invokeCommand<TransportSnapshot>("set_song_start_ramp", { regionId, ramp });
+}
+
 /** Dónde se edita la velocidad: un punto (marca de velocidad) o el arranque
  * de una canción (región). */
 export type SpeedPointRef = { markerId: string } | { regionId: string };

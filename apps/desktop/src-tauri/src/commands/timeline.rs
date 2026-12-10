@@ -1254,6 +1254,23 @@ pub fn upsert_song_tempo_marker(
         .map_err(|error| error.to_string())
 }
 
+/// Rampa de velocidad desde el arranque de una canción hasta su primer punto
+/// de velocidad.
+#[tauri::command(async)]
+pub fn set_song_start_ramp(
+    region_id: String,
+    ramp: bool,
+    state: State<'_, DesktopState>,
+) -> Result<TransportSnapshot, String> {
+    let mut session = state
+        .session
+        .lock()
+        .map_err(|_| DesktopError::StatePoisoned.to_string())?;
+    session
+        .set_song_start_ramp(&region_id, ramp, &state.audio)
+        .map_err(|error| error.to_string())
+}
+
 #[tauri::command(async)]
 pub fn set_song_tempo_marker_ramp(
     marker_id: String,
