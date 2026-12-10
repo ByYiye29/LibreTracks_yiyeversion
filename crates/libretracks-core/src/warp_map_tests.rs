@@ -309,3 +309,71 @@ fn a_ramp_inside_a_clip_is_drawn_in_several_straight_pieces() {
 fn song_without_markers() -> Song {
     song(120.0, vec![], vec![region("r", 0.0, 60.0, Some(100.0))])
 }
+
+#[test]
+fn a_speed_ramp_crosses_the_marks_that_describe_the_recording() {
+    // Grabada a 100 constante. Puntos de velocidad en 30 (a 100) y en 60
+    // (a 120), con una marca del clic en 45 por medio: la rampa del punto de
+    // 30 acelera el AUDIO hasta el de 60, no solo el clic.
+    use crate::tempo_automation::{insert_speed_marker, set_marker_ramp, set_speed_bpm};
+    let next_id = std::cell::Cell::new(0);
+    let id = |kind: &str| {
+        next_id.set(next_id.get() + 1);
+        format!("{kind}{}", next_id.get())
+    };
+    for with_describe in [false, true] {
+        let markers = if with_describe { vec![tempo(45.0, 100.0, false)] } else { vec![] };
+        let mut s = song(100.0, markers, vec![region("r", 0.0, 120.0, Some(100.0))]);
+        let first = insert_speed_marker(&mut s, 30.0, &id).unwrap().unwrap();
+        insert_speed_marker(&mut s, 60.0, &id).unwrap();
+        set_speed_bpm(&mut s, 60.0, 120.0, &id).unwrap();
+        set_marker_ramp(&mut s, &first, true).unwrap();
+
+        let map = WarpMap::build(&s);
+        let ratio = |source: f64| map.ratio_at_view(map.view_at_source(source));
+        assert!(close(ratio(20.0), 1.0));
+        // Sube poco a poco: más rápido cuanto más avanza, sin saltos.
+        let (r35, r45, r55) = (ratio(35.0), ratio(45.0), ratio(55.0));
+        assert!(r35 > 1.0 && r35 < r45 && r45 < r55 && r55 < 1.2, "{r35} {r45} {r55}");
+        assert!((ratio(45.0 - 1e-4) - ratio(45.0 + 1e-4)).abs() < 1e-3);
+        assert!((ratio(59.999) - 1.2).abs() < 1e-3);
+        assert!(close(ratio(80.0), 1.2));
+
+        if with_describe {
+            // La marca del clic desliza con la rampa y conserva su tempo
+            // grabado (100): suena al tempo de la rampa en ese punto.
+            let mark = s.tempo_markers.iter().find(|m| m.id == "t45").unwrap();
+            assert!(mark.ramp);
+            assert!((mark.bpm - 100.0 * r45).abs() < 0.5, "{}", mark.bpm);
+        }
+
+        // Apagarla devuelve el escalón de siempre: 100 hasta el punto de 60.
+        set_marker_ramp(&mut s, &first, false).unwrap();
+        let map = WarpMap::build(&s);
+        let ratio = |source: f64| map.ratio_at_view(map.view_at_source(source));
+        assert!(close(ratio(50.0), 1.0));
+        assert!(close(ratio(80.0), 1.2));
+        if with_describe {
+            let mark = s.tempo_markers.iter().find(|m| m.id == "t45").unwrap();
+            assert!(!mark.ramp);
+            assert!((mark.bpm - 100.0).abs() < 1e-6);
+        }
+    }
+}
+
+#[test]
+fn a_ruler_ramp_never_changes_the_speed_of_the_tracks() {
+    // Una marca del clic con rampa que termina en un punto de velocidad: el
+    // clic desliza (la grabación acelera ahí), el ritmo del audio no cambia
+    // hasta el punto.
+    let song = song(
+        100.0,
+        vec![tempo(30.0, 100.0, true), speed(60.0, 120.0, 100.0, false)],
+        vec![region("r", 0.0, 120.0, Some(100.0))],
+    );
+    let map = WarpMap::build(&song);
+    let ratio = |source: f64| map.ratio_at_view(map.view_at_source(source));
+    assert!(close(ratio(40.0), 1.0));
+    assert!(close(ratio(55.0), 1.0));
+    assert!(close(ratio(80.0), 1.2));
+}

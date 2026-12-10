@@ -15,7 +15,29 @@ export type TempoRampActionDeps = {
   runAction: (work: () => Promise<void>) => Promise<void>;
   applyPlaybackSnapshot: (snapshot: TransportSnapshot | null) => void;
   setStatus: (message: string) => void;
+  /** Rehace la vista de la canción: una rampa de velocidad estira el audio
+   * (los clips se mueven), no solo el clic. */
+  refreshSongView?: (options: { sync: boolean }) => Promise<unknown> | unknown;
+  optimisticallyAppliedRevisionsRef?: { current: Set<number> };
 };
+
+/** Un punto de velocidad: su rampa acelera o frena el audio (no solo el clic). */
+function isSpeedPoint(marker: TempoMarkerSummary): boolean {
+  return typeof marker.sourceBpm === "number" && marker.sourceBpm > 0;
+}
+
+/** El siguiente punto de velocidad: donde acaba la rampa de velocidad de
+ * `marker` (las marcas del clic de por medio no la cortan). */
+export function nextSpeedPoint(
+  song: SongView | null,
+  marker: TempoMarkerSummary,
+): TempoMarkerSummary | null {
+  return (
+    (song?.tempoMarkers ?? [])
+      .filter((other) => other.startSeconds > marker.startSeconds + 1e-6 && isSpeedPoint(other))
+      .sort((a, b) => a.startSeconds - b.startSeconds)[0] ?? null
+  );
+}
 
 /** The tempo marker right after `marker`, the one a ramp from it ends on. */
 export function nextTempoMarker(
@@ -37,19 +59,41 @@ export function nextTempoMarker(
 export function tempoRampAction(
   marker: TempoMarkerSummary,
   deps: TempoRampActionDeps,
+  /** Desde dónde se pide: los puntos del carril de velocidad ("lane") o los
+   * marcadores de la regla ("ruler"). La rampa que cambia la velocidad de las
+   * pistas solo se hace desde los puntos; la de la regla es solo del clic. */
+  from: "lane" | "ruler" = "lane",
 ): ContextMenuAction {
   const { t } = deps;
-  const next = nextTempoMarker(deps.song, marker);
+  const speed = isSpeedPoint(marker);
+  if (speed && from === "ruler") {
+    return {
+      label: t("transport.menu.speedRampFromLane"),
+      swatch: marker.ramp ? "var(--lt-accent)" : undefined,
+      disabled: true,
+      onSelect: () => undefined,
+    };
+  }
+  const next = speed ? nextSpeedPoint(deps.song, marker) : nextTempoMarker(deps.song, marker);
   const ramp = marker.ramp === true;
-  return {
-    label: next
+  const label = speed
+    ? next
+      ? t("transport.menu.speedRamp", { from: formatBpm(marker.bpm), to: formatBpm(next.bpm) })
+      : t("transport.menu.speedRampNoNext")
+    : next
       ? t("transport.menu.tempoRamp", { from: formatBpm(marker.bpm), to: formatBpm(next.bpm) })
-      : t("transport.menu.tempoRampNoNext"),
+      : t("transport.menu.tempoRampNoNext");
+  return {
+    label,
     swatch: ramp ? "var(--lt-accent)" : undefined,
     disabled: !next && !ramp,
     onSelect: async () => {
       await deps.runAction(async () => {
         const snapshot = await setSongTempoMarkerRamp(marker.id, !ramp);
+        if (speed && deps.refreshSongView) {
+          deps.optimisticallyAppliedRevisionsRef?.current.add(snapshot.projectRevision);
+          await deps.refreshSongView({ sync: true });
+        }
         deps.applyPlaybackSnapshot(snapshot);
         deps.setStatus(
           t(ramp ? "transport.status.tempoRampOff" : "transport.status.tempoRampOn", {

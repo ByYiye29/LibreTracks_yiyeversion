@@ -797,7 +797,7 @@ export function createTimelineMenus(getDeps: () => TimelineMenuDeps) {
           });
         },
       },
-      tempoRampAction(marker, { ...d, song: d.songRef.current }),
+      tempoRampAction(marker, { ...d, song: d.songRef.current }, "ruler"),
       {
         label: t("transport.menu.deleteMarker"),
         onSelect: async () => {

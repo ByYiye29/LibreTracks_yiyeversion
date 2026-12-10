@@ -400,6 +400,13 @@ fn push_region_segments(
             .find(|marker| (marker.start_seconds - seconds).abs() <= EPS)
     };
 
+    let chains = speed_ramp_chains(&inside);
+    let chain_at = |seconds: f64| {
+        chains
+            .iter()
+            .find(|chain| seconds >= chain.start - EPS && seconds < chain.end - EPS)
+    };
+
     let mut view = start + shift;
     // Ritmo con el que acabó el tramo anterior: una marca que solo describe
     // la grabación lo conserva.
@@ -408,6 +415,34 @@ fn push_region_segments(
         let (a, b) = (pair[0], pair[1]);
         if b - a <= 0.0 {
             continue;
+        }
+        // Dentro de una rampa de velocidad (de un punto de velocidad al
+        // siguiente), el ritmo pasa del de un punto al del otro aunque haya
+        // marcas que describen la grabación por medio: en cada una, el ritmo
+        // de la recta; el tempo que suena desliza de marca en marca.
+        if let Some(chain) = chain_at(a) {
+            let t0 = marker_at(a).map_or(chain.start_bpm, |marker| marker.bpm);
+            let t1 = marker_at(b).map_or(t0, |marker| marker.bpm);
+            let (r0, r1) = (chain.ratio_at(a), chain.ratio_at(b));
+            if valid_bpm(t0) && valid_bpm(t1) && valid_bpm(r0) && valid_bpm(r1) {
+                let s0 = if (a - chain.start).abs() <= EPS { chain.start_source_bpm } else { t0 / r0 };
+                let s1 = if (b - chain.end).abs() <= EPS { chain.end_source_bpm } else { t1 / r1 };
+                let source_span = TempoSpan { start: a, end: b, start_bpm: s0, end_bpm: s1 };
+                let quarters = source_span.quarters_between(a, b);
+                let view_length = 120.0 * quarters / (t0 + t1);
+                out.push(WarpSegment {
+                    source_start: a,
+                    source_end: b,
+                    view_start: view,
+                    view_end: view + view_length,
+                    target: TempoSpan { start: view, end: view + view_length, start_bpm: t0, end_bpm: t1 },
+                    source: source_span,
+                    uniform: false,
+                });
+                view += view_length;
+                ratio_in_force = t1 / s1;
+                continue;
+            }
         }
         let span = span_at(spans, song.bpm, a);
         let mut t0 = span.bpm_at(a);
@@ -426,17 +461,12 @@ fn push_region_segments(
             }
         };
         let s0 = if valid_bpm(s0) { s0 } else { t0 };
-        // Una rampa que termina en una marca de velocidad desliza también el
-        // tempo de la grabación hasta el suyo; si no, conserva el ritmo.
-        let s1 = if span.is_ramp() {
-            let ends_at_speed_marker = (span.end - b).abs() <= EPS;
-            match marker_at(b).and_then(|marker| marker.source_bpm) {
-                Some(bpm) if ends_at_speed_marker && valid_bpm(bpm) => bpm,
-                _ => t1 * s0 / t0,
-            }
-        } else {
-            s0
-        };
+        // Fuera de una rampa de velocidad (que sale de un PUNTO de velocidad,
+        // ver `speed_ramp_chains`), una rampa es solo del clic: la grabación
+        // acelera con ella y el ritmo del audio no cambia, aunque termine en
+        // un punto de velocidad. Las rampas de los marcadores de la regla
+        // nunca cambian la velocidad de las pistas.
+        let s1 = if span.is_ramp() { t1 * s0 / t0 } else { s0 };
 
         let source_span = TempoSpan {
             start: a,
@@ -464,6 +494,92 @@ fn push_region_segments(
         view += view_length;
         ratio_in_force = t1 / s1;
     }
+}
+
+/// Una rampa de velocidad: de un punto de velocidad con rampa al siguiente
+/// punto de velocidad de la canción (las marcas descriptivas de por medio no
+/// la cortan). Sin punto de velocidad después, no hay rampa de velocidad (la
+/// rampa solo mueve el clic hasta la marca siguiente, como siempre).
+#[derive(Debug, Clone, Copy)]
+struct SpeedRampChain {
+    start: f64,
+    end: f64,
+    start_bpm: f64,
+    start_source_bpm: f64,
+    end_source_bpm: f64,
+    start_ratio: f64,
+    end_ratio: f64,
+}
+
+impl SpeedRampChain {
+    /// El ritmo en ese segundo de fuente: recta entre los de los dos puntos.
+    fn ratio_at(&self, seconds: f64) -> f64 {
+        let length = self.end - self.start;
+        if !(length > 0.0) {
+            return self.end_ratio;
+        }
+        let progress = ((seconds - self.start) / length).clamp(0.0, 1.0);
+        self.start_ratio + (self.end_ratio - self.start_ratio) * progress
+    }
+}
+
+/// Las rampas de velocidad de una región, con sus marcas (`inside`, en orden).
+fn speed_ramp_chains(inside: &[&TempoMarker]) -> Vec<SpeedRampChain> {
+    let speed_bpm = |marker: &TempoMarker| marker.source_bpm.filter(|bpm| valid_bpm(*bpm));
+    let mut chains = Vec::new();
+    for (index, marker) in inside.iter().enumerate() {
+        let Some(start_source) = speed_bpm(marker) else {
+            continue;
+        };
+        if !marker.ramp || !valid_bpm(marker.bpm) {
+            continue;
+        }
+        let next = inside[index + 1..].iter().find(|other| speed_bpm(other).is_some());
+        let Some(next) = next else {
+            continue;
+        };
+        let end_source = speed_bpm(next).unwrap_or(start_source);
+        if !valid_bpm(next.bpm) || next.start_seconds <= marker.start_seconds + EPS {
+            continue;
+        }
+        chains.push(SpeedRampChain {
+            start: marker.start_seconds,
+            end: next.start_seconds,
+            start_bpm: marker.bpm,
+            start_source_bpm: start_source,
+            end_source_bpm: end_source,
+            start_ratio: marker.bpm / start_source,
+            end_ratio: next.bpm / end_source,
+        });
+    }
+    chains
+}
+
+/// Las marcas que describen la grabación dentro de la rampa de velocidad que
+/// empieza en `marker_id` (de ese punto al siguiente de velocidad). Vacío si
+/// no es un punto de velocidad o no tiene otro después en su canción.
+pub fn describing_markers_in_speed_ramp(song: &Song, marker_id: &str) -> Vec<String> {
+    let Some(marker) = song.tempo_markers.iter().find(|marker| marker.id == marker_id) else {
+        return Vec::new();
+    };
+    if !marker.source_bpm.is_some_and(valid_bpm) {
+        return Vec::new();
+    }
+    let Some(region) = song.regions.iter().find(|region| {
+        marker.start_seconds > region.start_seconds + EPS && marker.start_seconds < region.end_seconds - EPS
+    }) else {
+        return Vec::new();
+    };
+    let mut after: Vec<&TempoMarker> = song
+        .tempo_markers
+        .iter()
+        .filter(|other| other.start_seconds > marker.start_seconds + EPS && other.start_seconds < region.end_seconds - EPS)
+        .collect();
+    after.sort_by(|a, b| a.start_seconds.total_cmp(&b.start_seconds));
+    let Some(end) = after.iter().position(|other| other.source_bpm.is_some_and(valid_bpm)) else {
+        return Vec::new();
+    };
+    after[..end].iter().map(|other| other.id.clone()).collect()
 }
 
 /// Un tramo con el mismo ritmo de principio a fin (`ratio` = segundos de

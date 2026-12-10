@@ -48,4 +48,41 @@ describe("tempoRampAction", () => {
     expect(action.label).toBe("transport.menu.tempoRampNoNext");
     expect(action.disabled).toBe(true);
   });
+
+  it("en un punto de velocidad, la rampa llega al siguiente punto de velocidad y estira el audio", async () => {
+    const speed = (id: string, at: number, bpm: number) =>
+      ({ id, startSeconds: at, bpm, sourceBpm: 100 }) as TempoMarkerSummary;
+    const first = speed("a", 10, 100);
+    const d = {
+      ...deps([first, marker("click", 15, 100), speed("b", 20, 120)]),
+      refreshSongView: vi.fn(async () => undefined),
+      optimisticallyAppliedRevisionsRef: { current: new Set<number>() },
+    };
+    const action = tempoRampAction(first, d);
+    // Salta la marca del clic de por medio: hasta el punto de 120.
+    expect(action.label).toContain("transport.menu.speedRamp");
+    expect(action.label).toContain('"from":"100","to":"120"');
+    await action.onSelect();
+    expect(setSongTempoMarkerRamp).toHaveBeenLastCalledWith("a", true);
+    expect(d.refreshSongView).toHaveBeenCalledWith({ sync: true });
+    expect(d.optimisticallyAppliedRevisionsRef.current.has(2)).toBe(true);
+
+    const last = speed("b", 20, 120);
+    const alone = tempoRampAction(last, deps([first, marker("click", 25, 120), last]));
+    expect(alone.label).toBe("transport.menu.speedRampNoNext");
+    expect(alone.disabled).toBe(true);
+  });
+
+  it("desde la regla, un punto de velocidad no hace rampa: eso es desde los puntos del carril", async () => {
+    const point = { id: "a", startSeconds: 10, bpm: 100, sourceBpm: 100 } as TempoMarkerSummary;
+    const next = { id: "b", startSeconds: 20, bpm: 120, sourceBpm: 100 } as TempoMarkerSummary;
+    const fromRuler = tempoRampAction(point, deps([point, next]), "ruler");
+    expect(fromRuler.label).toBe("transport.menu.speedRampFromLane");
+    expect(fromRuler.disabled).toBe(true);
+    // Un marcador del clic en la regla sigue con su rampa de siempre.
+    const click = marker("c", 10, 60);
+    const clickRamp = tempoRampAction(click, deps([click, marker("d", 20, 120)]), "ruler");
+    expect(clickRamp.label).toContain("transport.menu.tempoRamp");
+    expect(clickRamp.disabled).toBe(false);
+  });
 });

@@ -2020,13 +2020,17 @@ impl DesktopSession {
         let previous_song = song.clone();
         let marker = song
             .tempo_markers
-            .iter_mut()
+            .iter()
             .find(|marker| marker.id == marker_id)
             .ok_or_else(|| DesktopError::AudioCommand("tempo marker not found".into()))?;
         if marker.ramp == ramp {
             return Ok(self.snapshot());
         }
-        marker.ramp = ramp;
+        // En un punto de velocidad, rampa de VELOCIDAD hasta el siguiente
+        // punto (el audio acelera o frena poco a poco), cruzando las marcas
+        // del clic que haya por medio.
+        libretracks_core::tempo_automation::set_marker_ramp(&mut song, marker_id, ramp)
+            .map_err(super::tempo_automation::speed_error)?;
         realign_regions_after_warp_tempo_change(&previous_song, &mut song);
 
         let impact = if song_has_active_warp(&song) {

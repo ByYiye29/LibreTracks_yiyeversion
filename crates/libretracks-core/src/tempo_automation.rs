@@ -290,6 +290,41 @@ pub fn follow_original_tempo(
     Ok(())
 }
 
+/// Enciende o apaga la rampa de una marca de tempo. En un punto de velocidad
+/// es una rampa de VELOCIDAD: el audio pasa poco a poco de su tempo al del
+/// siguiente punto de velocidad, aunque haya marcas que describen la
+/// grabación por medio (esas marcas pasan a deslizar con ella y se recolocan
+/// para conservar su tempo grabado). En una marca descriptiva, como siempre:
+/// solo el clic (la grabación ya acelera ahí).
+pub fn set_marker_ramp(song: &mut Song, marker_id: &str, ramp: bool) -> Result<(), SpeedEditError> {
+    let marker = song
+        .tempo_markers
+        .iter()
+        .find(|marker| marker.id == marker_id)
+        .cloned()
+        .ok_or(SpeedEditError::MarkerNotFound)?;
+    let region = song
+        .regions
+        .iter()
+        .find(|region| in_region(region, marker.start_seconds))
+        .cloned();
+    let speed_point = marker.source_bpm.is_some_and(|bpm| bpm.is_finite() && bpm > 0.0);
+    let (Some(region), true) = (region, speed_point) else {
+        if let Some(found) = song.tempo_markers.iter_mut().find(|m| m.id == marker_id) {
+            found.ramp = ramp;
+        }
+        return Ok(());
+    };
+    let recorded = recorded_tempos(song, &region);
+    let inside = crate::warp_map::describing_markers_in_speed_ramp(song, marker_id);
+    for candidate in song.tempo_markers.iter_mut() {
+        if candidate.id == marker_id || inside.contains(&candidate.id) {
+            candidate.ramp = ramp;
+        }
+    }
+    retarget_describing_markers(song, &region.id, &recorded)
+}
+
 /// Quita el cambio de velocidad de una marca: vuelve a describir la
 /// grabación y el audio sigue al ritmo que traía. Su tempo grabado se
 /// conserva (su `bpm` se recoloca como el de cualquier marca descriptiva).
