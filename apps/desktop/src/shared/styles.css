@@ -16266,8 +16266,16 @@ html.lt-mobile .lt-setlist-mixer.is-short > .lt-setlist-mixer-header > .lt-setli
   bottom: 16px;
   z-index: 70;
   display: grid;
+  /* Una sola columna que no crece con el contenido: un título largo (los de
+     TikTok con hashtags) se corta con «…» en vez de sacar el panel de la
+     pantalla. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   width: min(360px, calc(100vw - 32px));
+}
+
+.lt-separator-dock > * {
+  min-width: 0;
 }
 
 .lt-separator-notice,
@@ -16289,6 +16297,8 @@ html.lt-mobile .lt-setlist-mixer.is-short > .lt-setlist-mixer-header > .lt-setli
 
 .lt-separator-notice span {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* Motivo del error, bajo el aviso: sin él el usuario no sabe qué hacer. */
@@ -16308,6 +16318,7 @@ html.lt-mobile .lt-setlist-mixer.is-short > .lt-setlist-mixer-header > .lt-setli
 }
 
 .lt-separator-dock-item {
+  min-width: 0;
   padding: 8px 10px;
 }
 
@@ -16316,6 +16327,7 @@ html.lt-mobile .lt-setlist-mixer.is-short > .lt-setlist-mixer-header > .lt-setli
   align-items: center;
   gap: 6px;
   width: 100%;
+  min-width: 0;
   border: 0;
   background: transparent;
   color: inherit;
@@ -16325,6 +16337,7 @@ html.lt-mobile .lt-setlist-mixer.is-short > .lt-setlist-mixer-header > .lt-setli
 
 .lt-separator-dock-title {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
   font-weight: 600;
   text-overflow: ellipsis;
@@ -16332,7 +16345,9 @@ html.lt-mobile .lt-setlist-mixer.is-short > .lt-setlist-mixer-header > .lt-setli
 }
 
 .lt-separator-dock-status {
+  flex-shrink: 0;
   font-size: 12px;
+  white-space: nowrap;
   opacity: 0.8;
 }
 
