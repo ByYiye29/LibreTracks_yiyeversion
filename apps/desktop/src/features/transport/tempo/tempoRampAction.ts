@@ -74,6 +74,9 @@ export function tempoRampAction(
       onSelect: () => undefined,
     };
   }
+  if (from === "lane" && (!speed || !nextSpeedPoint(deps.song, marker))) {
+    return laneSpeedRampAction(marker, deps);
+  }
   const next = speed ? nextSpeedPoint(deps.song, marker) : nextTempoMarker(deps.song, marker);
   const ramp = marker.ramp === true;
   const label = speed
@@ -100,6 +103,46 @@ export function tempoRampAction(
             time: formatClock(marker.startSeconds),
           }),
         );
+      });
+    },
+  };
+}
+
+/**
+ * Rampa de VELOCIDAD desde un punto del carril que todavía no la puede hacer
+ * sola: una marca que solo describe la grabación (su rampa movería solo el
+ * clic) o un punto de velocidad sin otro de velocidad después. Los dos
+ * extremos pasan a ser puntos de velocidad (sin cambiar lo que suena) y luego
+ * se pone la rampa: las pistas aceleran o frenan poco a poco.
+ */
+function laneSpeedRampAction(marker: TempoMarkerSummary, deps: TempoRampActionDeps): ContextMenuAction {
+  const { t } = deps;
+  // Solo dentro de su canción: la rampa no cruza al arranque de la siguiente.
+  const region = (deps.song?.regions ?? []).find(
+    (candidate) => marker.startSeconds >= candidate.startSeconds - 1e-6 && marker.startSeconds < candidate.endSeconds,
+  );
+  const sameSong = (other: TempoMarkerSummary | null) =>
+    other && (!region || other.startSeconds < region.endSeconds - 1e-3) ? other : null;
+  const next = sameSong(nextSpeedPoint(deps.song, marker)) ?? sameSong(nextTempoMarker(deps.song, marker));
+  return {
+    label: next
+      ? t("transport.menu.speedRamp", { from: formatBpm(marker.bpm), to: formatBpm(next.bpm) })
+      : t("transport.menu.speedRampNoNext"),
+    disabled: !next,
+    onSelect: async () => {
+      if (!next) return;
+      await deps.runAction(async () => {
+        if (!isSpeedPoint(marker)) await setSongTempoMarkerSpeed(marker.id, true);
+        if (!isSpeedPoint(next)) await setSongTempoMarkerSpeed(next.id, true);
+        // Una rampa del clic que ya tenía se rehace como rampa de velocidad.
+        if (marker.ramp) await setSongTempoMarkerRamp(marker.id, false);
+        const snapshot = await setSongTempoMarkerRamp(marker.id, true);
+        if (deps.refreshSongView) {
+          deps.optimisticallyAppliedRevisionsRef?.current.add(snapshot.projectRevision);
+          await deps.refreshSongView({ sync: true });
+        }
+        deps.applyPlaybackSnapshot(snapshot);
+        deps.setStatus(t("transport.status.tempoRampOn", { time: formatClock(marker.startSeconds) }));
       });
     },
   };

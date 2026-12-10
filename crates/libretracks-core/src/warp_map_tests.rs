@@ -425,3 +425,32 @@ fn a_speed_ramp_can_start_at_the_start_of_a_song() {
         assert!(close(ratio(start + 60.0), target));
     }
 }
+
+#[test]
+fn a_speed_ramp_reaches_a_point_where_the_recording_changes_tempo() {
+    // Grabada a 135 hasta 30 y a 145 desde ahí (la marca de 30 describía la
+    // grabación y pasó a ser punto de velocidad, con su tempo grabado 145).
+    // La rampa desde el arranque o desde un punto de 10 acelera el AUDIO
+    // hasta 145, sin quedarse plana a 135, y desde 30 sigue a 145 sin salto.
+    use crate::tempo_automation::{set_marker_ramp, set_region_start_ramp};
+    let id = |kind: &str| format!("{kind}x");
+    for from_start in [true, false] {
+        let mut markers = vec![speed(30.0, 145.0, 145.0, false)];
+        if !from_start {
+            markers.push(speed(10.0, 135.0, 135.0, false));
+        }
+        let mut s = song(135.0, markers, vec![region("r", 0.0, 120.0, Some(135.0))]);
+        if from_start {
+            set_region_start_ramp(&mut s, "r", true, &id).unwrap();
+        } else {
+            let first = s.tempo_markers.iter().find(|m| m.start_seconds == 10.0).unwrap().id.clone();
+            set_marker_ramp(&mut s, &first, true).unwrap();
+        }
+        let map = WarpMap::build(&s);
+        let ratio = |source: f64| map.ratio_at_view(map.view_at_source(source));
+        let (r12, r20, r29) = (ratio(12.0), ratio(20.0), ratio(29.99));
+        assert!(r12 < r20 && r20 < r29, "{from_start}: {r12} {r20} {r29}");
+        assert!((r29 - 145.0 / 135.0).abs() < 1e-3, "{from_start}: {r29}");
+        assert!(close(ratio(60.0), 1.0), "desde 30 la grabación ya va a 145");
+    }
+}

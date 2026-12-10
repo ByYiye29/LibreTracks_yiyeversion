@@ -414,8 +414,8 @@ fn push_region_segments(
             .copied()
             .find(|marker| marker.source_bpm.is_some_and(valid_bpm));
         if let Some(next) = first_speed {
-            let end_source = next.source_bpm.unwrap_or(1.0);
             let start_source = start_marker.bpm / base_ratio;
+            let end_source = source_before(&inside, start, next, start_source);
             if valid_bpm(start_marker.bpm)
                 && valid_bpm(next.bpm)
                 && valid_bpm(start_source)
@@ -573,7 +573,7 @@ fn speed_ramp_chains(inside: &[&TempoMarker]) -> Vec<SpeedRampChain> {
         let Some(next) = next else {
             continue;
         };
-        let end_source = speed_bpm(next).unwrap_or(start_source);
+        let end_source = source_before(inside, marker.start_seconds, next, start_source);
         if !valid_bpm(next.bpm) || next.start_seconds <= marker.start_seconds + EPS {
             continue;
         }
@@ -588,6 +588,25 @@ fn speed_ramp_chains(inside: &[&TempoMarker]) -> Vec<SpeedRampChain> {
         });
     }
     chains
+}
+
+/// El tempo GRABADO justo antes del punto `next` donde acaba una rampa de
+/// velocidad que sale de `from`. Sin marcas que describan la grabación por
+/// medio, es el del punto de salida: la grabación no cambia de tempo antes de
+/// `next`. Si `next` marca un cambio de la grabación (p. ej. pasa de 135 a 145
+/// justo ahí), la rampa acelera el audio hasta su tempo en vez de quedarse
+/// plana. Con marcas por medio, el de `next`, como siempre.
+fn source_before(inside: &[&TempoMarker], from: f64, next: &TempoMarker, start_source: f64) -> f64 {
+    let describes_between = inside.iter().any(|other| {
+        other.start_seconds > from + EPS
+            && other.start_seconds < next.start_seconds - EPS
+            && !other.source_bpm.is_some_and(valid_bpm)
+    });
+    if describes_between {
+        next.source_bpm.filter(|bpm| valid_bpm(*bpm)).unwrap_or(start_source)
+    } else {
+        start_source
+    }
 }
 
 /// Las marcas que describen la grabación dentro de la rampa de velocidad que
