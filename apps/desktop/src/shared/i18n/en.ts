@@ -1312,6 +1312,16 @@ const en = {
       analyze: "Analyze song",
       analyzingShort: "Analyzing…",
       analyzing: "Analyzing what plays in the song… {{percent}}%",
+      analysisSteps: {
+        step: "Step {{step}} of 2 · ",
+        uploading: "Uploading the song… {{percent}}%",
+        uploadingSize: "Uploading the song… {{percent}}% ({{sent}} of {{total}} MB)",
+        uploadHint: "Depends on your internet: a large WAV takes several minutes on a slow upload. FLAC or MP3 is smaller and uploads sooner.",
+        retrying: "The upload was cut off: retrying ({{attempt}} of {{total}})…",
+        preparing: "Preparing the song on the separator…",
+        preparingHint: "It converts it and waits for the GPU (if another separation is finishing, it starts right after).",
+      },
+      uploadingPercent: "Uploading… {{percent}}%",
       startSelected_one: "Split {{count}} track",
       startSelected_other: "Split {{count}} tracks",
       choice: {

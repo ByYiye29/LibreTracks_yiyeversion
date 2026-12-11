@@ -68,6 +68,35 @@ afterEach(() => {
 });
 
 describe("elegir pistas antes de separar", () => {
+  it("muestra en qué paso va el análisis: preparando y luego analizando con su porcentaje", async () => {
+    const answers = [
+      json({ id: "a1", status: "queued", progress: 0 }),
+      json({ id: "a1", status: "running", progress: 0.4 }),
+      json({ id: "a1", status: "done", progress: 1, groups }),
+    ];
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/info")) return json({ version: "2.1", device: "GPU", precision: "fp16" });
+      if (url.endsWith("/api/v1/analyses") && init?.method === "POST") return json({ id: "a1", status: "queued" });
+      if (url.endsWith("/api/v1/analyses/a1")) return answers.shift() ?? json({ id: "a1", status: "done", progress: 1, groups });
+      return new Response("{}", { status: 404 });
+    });
+    act(() =>
+      useSeparatorStore.getState().showWith({ file: new Blob(["audio"]), fileName: "Justicia.wav", title: "Justicia" }),
+    );
+    render(<SeparatorModal onImportPackage={() => {}} />);
+    await waitFor(() => expect(screen.getByText(/transport\.separator\.connected/)).toBeTruthy());
+    fireEvent.click(screen.getByText("transport.separator.analyze"));
+
+    await waitFor(() => expect(screen.getByText(/transport\.separator\.analysisSteps\.preparing$/)).toBeTruthy());
+    expect(screen.getByRole("progressbar").className).toContain("is-indeterminate");
+    await waitFor(() => expect(screen.getByText(/transport\.separator\.analyzing \{"percent":40\}/)).toBeTruthy(), {
+      timeout: 4000,
+    });
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("40");
+    await waitFor(() => expect(screen.getByText("Bombo")).toBeTruthy(), { timeout: 4000 });
+  });
+
   it("analiza, muestra los grupos y separa solo lo marcado sin volver a subir la canción", async () => {
     const start = vi.fn(() => "sep-1");
     useSeparatorJobs.setState({ start });

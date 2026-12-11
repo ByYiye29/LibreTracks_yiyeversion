@@ -2845,6 +2845,33 @@ html.lt-ios body {
   }
 }
 
+/* Paso sin porcentaje (el separador prepara la canción): barra tenue con brillo. */
+.lt-render-progress.is-indeterminate .lt-render-progress-fill {
+  position: relative;
+  overflow: hidden;
+  opacity: 0.45;
+}
+
+.lt-render-progress.is-indeterminate .lt-render-progress-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgb(var(--lt-c-ffffff, 255 255 255) / 0.5) 50%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+  animation: busy-overlay-progress-sheen 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lt-render-progress.is-indeterminate .lt-render-progress-fill::after {
+    animation: none;
+  }
+}
+
 .lt-song-analysis-callout {
   display: grid;
   gap: 0.5rem;

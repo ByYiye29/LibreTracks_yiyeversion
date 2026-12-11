@@ -58,10 +58,14 @@ describe("separación en segundo plano", () => {
     expect(useSeparatorJobs.getState().notice).toEqual({ localId: id, title: "Grande es tu fidelidad", kind: "ready" });
   });
 
-  it("si el separador no responde al subir, queda en error con aviso", async () => {
-    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  it("si el separador no responde al subir, lo reintenta y luego queda en error con aviso", async () => {
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
     const id = useSeparatorJobs.getState().start(new Blob(["x"]), "a.mp3", "A", DEFAULT_SEPARATOR_PREFS);
     await vi.advanceTimersByTimeAsync(0);
+    expect(useSeparatorJobs.getState().items.find((candidate) => candidate.localId === id)!.phase).toBe("uploading");
+    // 3 intentos: esperas de 2 s y 4 s entre ellos.
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
     const item = useSeparatorJobs.getState().items.find((candidate) => candidate.localId === id)!;
     expect(item.phase).toBe("error");
     expect(item.errorKind).toBe("network");

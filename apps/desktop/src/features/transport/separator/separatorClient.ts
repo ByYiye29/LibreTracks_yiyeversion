@@ -157,6 +157,76 @@ export class SeparatorError extends Error {
   }
 }
 
+/** Avance de una subida: bytes enviados y total. */
+export type UploadProgress = (sent: number, total: number) => void;
+
+/** Lee `detail` de una respuesta de error del separador. */
+function errorDetail(status: number, text: string): string {
+  try {
+    const body = JSON.parse(text) as { detail?: unknown };
+    if (typeof body.detail === "string") return body.detail;
+  } catch {
+    // sin cuerpo JSON
+  }
+  return `HTTP ${status}`;
+}
+
+/**
+ * POST de un formulario con el avance de la subida (fetch no lo da). Con una
+ * canción grande y una conexión lenta, subirla puede tardar minutos: así la
+ * ventana muestra cuánto va en vez de quedarse en 0 %.
+ */
+export function postWithProgress<T>(
+  url: string,
+  body: FormData,
+  token: string | undefined,
+  onProgress: UploadProgress,
+  signal?: AbortSignal,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const abort = () => xhr.abort();
+    const done = () => signal?.removeEventListener("abort", abort);
+    xhr.open("POST", url);
+    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(event.loaded, event.total);
+    };
+    xhr.onload = () => {
+      done();
+      if (xhr.status < 200 || xhr.status >= 300) {
+        reject(new SeparatorError(errorDetail(xhr.status, xhr.responseText), xhr.status));
+        return;
+      }
+      try {
+        resolve(JSON.parse(xhr.responseText) as T);
+      } catch (error) {
+        reject(new SeparatorError(String(error), xhr.status));
+      }
+    };
+    xhr.onerror = () => {
+      done();
+      reject(new SeparatorError("TypeError: Failed to fetch", 0));
+    };
+    xhr.ontimeout = xhr.onerror;
+    xhr.onabort = () => {
+      done();
+      reject(new DOMException("Aborted", "AbortError"));
+    };
+    if (signal?.aborted) {
+      reject(new DOMException("Aborted", "AbortError"));
+      return;
+    }
+    signal?.addEventListener("abort", abort);
+    xhr.send(body);
+  });
+}
+
+/** Una subida cortada (sin respuesta, o el servidor recibió el archivo a medias) se reintenta. */
+const UPLOAD_ATTEMPTS = 3;
+const retryableUpload = (error: unknown) =>
+  error instanceof SeparatorError && (error.status === 0 || error.status === 400);
+
 export class SeparatorClient {
   constructor(
     readonly baseUrl: string,
@@ -190,6 +260,33 @@ export class SeparatorClient {
     return (await response.json()) as T;
   }
 
+  /**
+   * Sube un formulario con su avance. Si la subida se corta, la repite (hasta
+   * 3 intentos) y avisa con `onRetry`. Sin `onProgress` (o en las pruebas) va
+   * por `fetch`.
+   */
+  private async upload<T>(
+    path: string,
+    form: FormData,
+    signal?: AbortSignal,
+    onProgress?: UploadProgress,
+    onRetry?: (attempt: number) => void,
+  ): Promise<T> {
+    const useXhr = Boolean(onProgress) && typeof XMLHttpRequest !== "undefined" && import.meta.env.MODE !== "test";
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return useXhr && onProgress
+          ? await postWithProgress<T>(this.url(path), form, this.token, onProgress, signal)
+          : await this.request<T>(path, { method: "POST", body: form, signal });
+      } catch (error) {
+        if (signal?.aborted || attempt >= UPLOAD_ATTEMPTS || !retryableUpload(error)) throw error;
+        onRetry?.(attempt + 1);
+        await new Promise((resolve) => setTimeout(resolve, 2000 * attempt));
+        if (signal?.aborted) throw error;
+      }
+    }
+  }
+
   info(signal?: AbortSignal): Promise<SeparatorInfo> {
     return this.request("/info", { signal });
   }
@@ -205,12 +302,14 @@ export class SeparatorClient {
     preset: SeparatorPreset,
     options: SeparatorJobOptions,
     signal?: AbortSignal,
+    onProgress?: UploadProgress,
+    onRetry?: (attempt: number) => void,
   ): Promise<{ id: string }> {
     const form = new FormData();
     form.append("file", file, fileName);
     form.append("preset", preset);
     form.append("options", JSON.stringify(options));
-    return this.request("/jobs", { method: "POST", body: form, signal });
+    return this.upload("/jobs", form, signal, onProgress, onRetry);
   }
 
   /** Separa la canción de un análisis previo (ya está en el separador: no se sube otra vez). */
@@ -228,11 +327,18 @@ export class SeparatorClient {
   }
 
   /** Sube la canción para analizar qué suena antes de elegir pistas. */
-  createAnalysis(file: Blob, fileName: string, mode: SeparatorMode, signal?: AbortSignal): Promise<{ id: string }> {
+  createAnalysis(
+    file: Blob,
+    fileName: string,
+    mode: SeparatorMode,
+    signal?: AbortSignal,
+    onProgress?: UploadProgress,
+    onRetry?: (attempt: number) => void,
+  ): Promise<{ id: string }> {
     const form = new FormData();
     form.append("file", file, fileName);
     form.append("mode", mode);
-    return this.request("/analyses", { method: "POST", body: form, signal });
+    return this.upload("/analyses", form, signal, onProgress, onRetry);
   }
 
   getAnalysis(id: string, signal?: AbortSignal): Promise<SeparatorAnalysis> {

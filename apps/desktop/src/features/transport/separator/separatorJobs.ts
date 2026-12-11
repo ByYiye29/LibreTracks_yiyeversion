@@ -42,6 +42,8 @@ export type BackgroundSeparation = {
   errorKind: string | null;
   /** Carpeta donde se guardaron las pistas como archivos. */
   savedTo?: string | null;
+  /** 0..100 de la subida mientras `phase` es "uploading". */
+  uploadPercent?: number;
   createdAt: number;
 };
 
@@ -244,7 +246,12 @@ async function upload(
           { ...options, ...chosen.selection },
           controller.signal,
         )
-      : await client.createJob(file, fileName, prefs.preset, options, controller.signal);
+      : await client.createJob(file, fileName, prefs.preset, options, controller.signal, (sent, total) => {
+          // Solo al cambiar el número entero: no repintar ni guardar en cada trozo.
+          const percent = total ? Math.floor((sent / total) * 100) : 0;
+          const current = get().items.find((candidate) => candidate.localId === localId);
+          if (current?.phase === "uploading" && current.uploadPercent !== percent) patch(localId, { uploadPercent: percent });
+        });
     if (isCanceled(get, localId) || controller.signal.aborted) {
       // Se detuvo justo cuando el servidor ya lo tenía: pararlo allí también.
       void cancelOnServer(prefs.url, prefs.token, created.id);

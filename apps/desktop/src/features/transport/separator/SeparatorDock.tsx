@@ -265,7 +265,9 @@ function DockItem({
 
   const status =
     item.phase === "uploading"
-      ? t("transport.separator.uploading")
+      ? item.uploadPercent !== undefined
+        ? t("transport.separator.uploadingPercent", { percent: item.uploadPercent })
+        : t("transport.separator.uploading")
       : item.phase === "processing"
         ? `${percent}%`
         : item.phase === "ready"

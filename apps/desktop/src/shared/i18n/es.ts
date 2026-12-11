@@ -1329,6 +1329,16 @@ const es = {
       analyze: "Analizar canción",
       analyzingShort: "Analizando…",
       analyzing: "Analizando qué suena en la canción… {{percent}}%",
+      analysisSteps: {
+        step: "Paso {{step}} de 2 · ",
+        uploading: "Subiendo la canción… {{percent}}%",
+        uploadingSize: "Subiendo la canción… {{percent}}% ({{sent}} de {{total}} MB)",
+        uploadHint: "Depende de tu internet: un WAV grande tarda varios minutos con una subida lenta. En FLAC o MP3 pesa menos y sube antes.",
+        retrying: "La subida se cortó: reintentando ({{attempt}} de {{total}})…",
+        preparing: "Preparando la canción en el separador…",
+        preparingHint: "La convierte y espera la GPU (si está terminando otra separación, empieza al acabar).",
+      },
+      uploadingPercent: "Subiendo… {{percent}}%",
       startSelected_one: "Separar {{count}} pista",
       startSelected_other: "Separar {{count}} pistas",
       choice: {

@@ -53,7 +53,17 @@ type Phase = { kind: "setup"; notice: string | null };
 /** Análisis previo para elegir pistas. */
 type Analysis =
   | { state: "idle" }
-  | { state: "running"; progress: number }
+  | {
+      state: "running";
+      /** upload: subiendo la canción; prepare: el separador la prepara o espera la GPU; analyze: analizando. */
+      step: "upload" | "prepare" | "analyze";
+      /** 0..1 del paso en curso. */
+      progress: number;
+      sent?: number;
+      total?: number;
+      /** Intento de subida en curso (2 o 3) si la anterior se cortó. */
+      retry?: number;
+    }
   | { state: "done"; data: SeparatorAnalysis; checks: Record<string, boolean> }
   | { state: "fail"; message: string };
 
@@ -216,10 +226,26 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
     analysisAbort.current?.abort();
     const controller = new AbortController();
     analysisAbort.current = controller;
-    setAnalysis({ state: "running", progress: 0 });
+    setAnalysis({ state: "running", step: "upload", progress: 0, total: file.blob.size });
     let failures = 0;
+    let retry: number | undefined;
     try {
-      const { id } = await client.createAnalysis(file.blob, file.name, prefs.mode, controller.signal);
+      const { id } = await client.createAnalysis(
+        file.blob,
+        file.name,
+        prefs.mode,
+        controller.signal,
+        (sent, total) => {
+          if (alive.current && !controller.signal.aborted) {
+            setAnalysis({ state: "running", step: "upload", progress: total ? sent / total : 0, sent, total, retry });
+          }
+        },
+        (attempt) => {
+          retry = attempt;
+          if (alive.current) setAnalysis({ state: "running", step: "upload", progress: 0, total: file.blob.size, retry });
+        },
+      );
+      if (alive.current && !controller.signal.aborted) setAnalysis({ state: "running", step: "prepare", progress: 0 });
       for (;;) {
         if (!alive.current || controller.signal.aborted) return;
         try {
@@ -237,7 +263,11 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
             });
             return;
           }
-          setAnalysis({ state: "running", progress: result.progress ?? 0 });
+          setAnalysis(
+            result.status === "running"
+              ? { state: "running", step: "analyze", progress: result.progress ?? 0 }
+              : { state: "running", step: "prepare", progress: 0 },
+          );
         } catch (error) {
           // Un corte puntual del enlace no tira el análisis.
           failures += 1;
@@ -630,11 +660,7 @@ function SeparatorDialog({ onClose }: { onClose: () => void }) {
             {prefs.choose && analysis.state !== "idle" ? (
               <fieldset className="lt-render-section">
                 <legend className="lt-settings-field-label">{t("transport.separator.choice.title")}</legend>
-                {analysis.state === "running" ? (
-                  <p className="lt-render-status" aria-live="polite">
-                    {t("transport.separator.analyzing", { percent: Math.round(analysis.progress * 100) })}
-                  </p>
-                ) : null}
+                {analysis.state === "running" ? <AnalysisProgress analysis={analysis} /> : null}
                 {analysis.state === "fail" ? <p className="lt-render-warning">{analysis.message}</p> : null}
                 {analysis.state === "done" && analysis.data.groups ? (
                   <SeparatorChoice
@@ -762,4 +788,50 @@ function rememberFileChoice(choice: SeparatorFileChoice) {
   } catch {
     // sin almacenamiento: la próxima vez parte de FLAC sí, mono no
   }
+}
+
+const MB = 1024 * 1024;
+
+/** Paso del análisis con su barra: subida (con MB), preparación y análisis. */
+function AnalysisProgress({ analysis }: { analysis: Extract<Analysis, { state: "running" }> }) {
+  const { t } = useTranslation();
+  const percent = Math.round(analysis.progress * 100);
+  const label =
+    analysis.step === "upload"
+      ? analysis.sent !== undefined && analysis.total
+        ? t("transport.separator.analysisSteps.uploadingSize", {
+            percent,
+            sent: (analysis.sent / MB).toFixed(0),
+            total: (analysis.total / MB).toFixed(0),
+          })
+        : t("transport.separator.analysisSteps.uploading", { percent })
+      : analysis.step === "prepare"
+        ? t("transport.separator.analysisSteps.preparing")
+        : t("transport.separator.analyzing", { percent });
+  // Al preparar no hay porcentaje: barra llena y tenue con brillo, sin inventar un número.
+  const width = analysis.step === "prepare" ? 100 : Math.max(3, percent);
+  return (
+    <div className="lt-separator-progress" aria-live="polite">
+      <p className="lt-render-status">
+        {t("transport.separator.analysisSteps.step", { step: analysis.step === "upload" ? 1 : 2 })}
+        {label}
+      </p>
+      <div
+        className={`lt-render-progress${analysis.step === "prepare" ? " is-indeterminate" : ""}`}
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={analysis.step === "prepare" ? undefined : percent}
+      >
+        <div className="lt-render-progress-fill" style={{ width: `${width}%` }} />
+      </div>
+      {analysis.retry ? (
+        <p className="lt-render-hint">{t("transport.separator.analysisSteps.retrying", { attempt: analysis.retry, total: 3 })}</p>
+      ) : analysis.step === "upload" ? (
+        <p className="lt-render-hint">{t("transport.separator.analysisSteps.uploadHint")}</p>
+      ) : analysis.step === "prepare" ? (
+        <p className="lt-render-hint">{t("transport.separator.analysisSteps.preparingHint")}</p>
+      ) : null}
+    </div>
+  );
 }
