@@ -38,7 +38,7 @@ import { SongSectionEditLayer } from "./SongSectionEditLayer";
 import { SongLanes } from "./lanes/SongLanes";
 import { createSectionEditHandlers, type SectionEditDeps } from "./sectionEditHandlers";
 import { useTimelineUIStore } from "../uiStore";
-import { resolveSetlistSongId } from "./songMapModel";
+import { useShownSetlistSong } from "./followPlayingSong";
 import { activateSetlistSong } from "./setlistActivation";
 import { resolveSongSeekSeconds } from "./sectionScrubModel";
 import { snapPerformanceSeconds } from "../performance/performanceSnap";
@@ -183,14 +183,7 @@ function SetlistViewComponent({
   const lyricsInLayout = lyricsPane || (lyricsOpen && (layout === "wide" || layout === "medium"));
   const lyricsAlone = !waveEditing && FEATURE_FLAGS.lyrics && lyricsExpanded && !lyricsInLayout;
   // The song the map, overview and mixer are about (00 §5 "Selección").
-  const lastShownRegionIdRef = useRef<string | null>(null);
-  const shownRegionId = resolveSetlistSongId(
-    regions,
-    selectedRegionId,
-    lastShownRegionIdRef.current,
-    activeRegionId,
-  );
-  lastShownRegionIdRef.current = shownRegionId;
+  const shownRegionId = useShownSetlistSong(regions, selectedRegionId, activeRegionId, onSelectRegion);
   const shownRegion = regions.find((region) => region.id === shownRegionId) ?? null;
   // ←/→/Enter/↑/↓ in performance (paso 19).
   useSetlistKeyboardBridge({ regions, shownRegion, performance, onSelectRegion, onCueSong, onPlaySong });

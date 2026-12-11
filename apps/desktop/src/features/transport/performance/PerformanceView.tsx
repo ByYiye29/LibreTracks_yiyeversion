@@ -11,7 +11,7 @@ import { SetlistMasterStrip, SetlistPadsPanel } from "../setlist/SetlistMixer";
 import { Zone } from "../setlist/SetlistZone";
 import { SongMap } from "../setlist/SongMap";
 import { SongOverviewStrip } from "../setlist/SongOverviewStrip";
-import { resolveSetlistSongId } from "../setlist/songMapModel";
+import { useShownSetlistSong } from "../setlist/followPlayingSong";
 import { computeSongTrackContent } from "../setlist/songTrackContent";
 import { useSetlistLayout, type SetlistLayoutClass } from "../setlist/useSetlistLayout";
 import type { PerformanceBindings, SongViewBindings } from "../songs/songViewBindings";
@@ -112,9 +112,8 @@ function PerformanceViewComponent({
   const setSheet = usePerformanceStore((state) => state.setSheet);
   const filterActiveSong = useMixerFilterStore((state) => state.filterActiveSong);
 
-  const lastShownRegionIdRef = useRef<string | null>(null);
-  const shownRegionId = resolveSetlistSongId(regions, selectedRegionId, lastShownRegionIdRef.current, activeRegionId);
-  lastShownRegionIdRef.current = shownRegionId;
+  // La elegida; en un medley o con «continuar», sigue sola a la que suena.
+  const shownRegionId = useShownSetlistSong(regions, selectedRegionId, activeRegionId, onSelectRegion);
   const shownRegion = regions.find((region) => region.id === shownRegionId) ?? null;
   const song = performance.song;
   // The waveform's zoom window, shared with the lanes and the zoom buttons.
