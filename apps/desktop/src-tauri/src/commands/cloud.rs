@@ -133,6 +133,15 @@ fn describe(error: CloudError) -> String {
 }
 
 fn provider_from(key: &str) -> Result<CloudProvider, String> {
+    if key == SYNOLOGY_KEY {
+        // El NAS no entra con el navegador: dirección, usuario y contraseña en
+        // el panel de la nube (y solo en la versión personal).
+        return Err(if personal_build() {
+            "Synology no está conectado: conéctalo en el panel de la nube con la dirección del NAS, el usuario y la contraseña".to_string()
+        } else {
+            "Synology no está disponible en esta versión".to_string()
+        });
+    }
     CloudProvider::from_key(key).ok_or_else(|| format!("unknown cloud provider: {key}"))
 }
 

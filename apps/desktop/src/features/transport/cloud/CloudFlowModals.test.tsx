@@ -121,4 +121,21 @@ describe("selector de importar", () => {
     fireEvent.click(screen.getByText("Dropbox"));
     expect(resolve).toHaveBeenCalledWith(expect.objectContaining({ id: "id:1", provider: "dropbox" }));
   });
+
+  it("elegir Synology sin conectar abre el panel (el NAS no entra con el navegador)", () => {
+    const resolve = vi.fn();
+    const connect = vi.fn();
+    useCloudStore.setState({
+      statuses: [{ provider: "synology", name: "Synology", configured: true, connected: false }],
+      refreshStatus: async () => {},
+      connect,
+      pendingChoice: { intent: "export", kind: "session", resolve },
+    } as never);
+    render(<CloudFlowModals />);
+    fireEvent.click(screen.getByText("transport.cloud.cloudExportPick"));
+    fireEvent.click(screen.getByText("Synology"));
+    expect(connect).not.toHaveBeenCalled();
+    expect(resolve).toHaveBeenCalledWith(null);
+    expect(useCloudStore.getState().isPanelOpen).toBe(true);
+  });
 });

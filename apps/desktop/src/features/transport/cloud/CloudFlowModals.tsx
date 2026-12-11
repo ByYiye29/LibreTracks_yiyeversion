@@ -169,7 +169,9 @@ function StorageChoiceModal() {
                     onClick={() => {
                       if (status.connected) {
                         pending.resolve(status.provider);
-                      } else if (!status.configured) {
+                      } else if (!status.configured || status.provider === "synology") {
+                        // El NAS no se conecta con el navegador: se piden su
+                        // dirección, usuario y contraseña en el panel.
                         pending.resolve(null);
                         openPanel();
                       } else {
