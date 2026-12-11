@@ -653,6 +653,7 @@ pub fn run() {
             commands::timeline::create_empty_song,
             commands::timeline::update_song_region,
             commands::timeline::move_song_region,
+            commands::timeline::trim_song_region,
             commands::timeline::reorder_song_region,
             commands::timeline::capture_song_structure,
             commands::timeline::save_song_arrangement,

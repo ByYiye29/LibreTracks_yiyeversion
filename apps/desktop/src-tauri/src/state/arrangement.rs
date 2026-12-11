@@ -5,7 +5,9 @@
 
 use std::collections::HashSet;
 
-use libretracks_core::{source_seconds_at_view, ChannelMode, Song, Track, TrackKind};
+use libretracks_core::{
+    source_seconds_at_view, warp_timeline_seconds_at, ChannelMode, Song, Track, TrackKind,
+};
 
 use crate::audio::engine::AudioController;
 use crate::infra::error::DesktopError;
@@ -335,24 +337,33 @@ impl DesktopSession {
             .cloned()
             .ok_or(DesktopError::NoSongLoaded)?;
         let song_dir = self.song_dir.clone().ok_or(DesktopError::NoSongLoaded)?;
+        // La ventana llega en segundos de VISTA (los de `ClipSummary`, ya
+        // estirados por la velocidad de la canción). El clip se guarda en
+        // segundos de la grabación: se convierte aquí. Sin convertir, en una
+        // canción con la velocidad cambiada recortar un borde movía el audio
+        // de sitio. El borde que no se toca se queda exactamente donde estaba.
+        let view_song = song.clone();
         for (clip_id, timeline_start_seconds, source_start_seconds, duration_seconds) in windows {
             let clip = song
                 .clips
                 .iter_mut()
                 .find(|clip| &clip.id == clip_id)
                 .ok_or_else(|| DesktopError::ClipNotFound(clip_id.to_string()))?;
-
-            validate_clip_window(
-                &song_dir,
-                &clip.file_path,
+            let (start, source_start, duration) = clip_window_from_view(
+                &view_song,
+                clip.timeline_start_seconds,
+                clip.source_start_seconds,
+                clip.duration_seconds,
                 *timeline_start_seconds,
                 *source_start_seconds,
                 *duration_seconds,
-            )?;
+            );
 
-            clip.timeline_start_seconds = normalize_timeline_start_seconds(*timeline_start_seconds);
-            clip.source_start_seconds = source_start_seconds.max(0.0);
-            clip.duration_seconds = *duration_seconds;
+            validate_clip_window(&song_dir, &clip.file_path, start, source_start, duration)?;
+
+            clip.timeline_start_seconds = normalize_timeline_start_seconds(start);
+            clip.source_start_seconds = source_start.max(0.0);
+            clip.duration_seconds = duration;
             super::timeline_math::clamp_clip_fades(clip);
         }
         refresh_song_duration(&mut song);
@@ -1478,6 +1489,41 @@ impl DesktopSession {
     }
 }
 
+/// Una ventana de recorte en segundos de vista (`view_start`, `view_duration`)
+/// pasada a la del clip en segundos de la grabación: `(inicio, inicio en el
+/// audio, duración)`. `view_source_start` es el inicio en el audio que calculó
+/// la vista (el de antes más lo que avanzó el borde EN LA VISTA): se corrige
+/// con lo que avanzó en la grabación, que es lo que avanza el audio. El borde
+/// que no cambió se conserva tal cual.
+pub(super) fn clip_window_from_view(
+    song: &Song,
+    start: f64,
+    _source_start: f64,
+    duration: f64,
+    view_start: f64,
+    view_source_start: f64,
+    view_duration: f64,
+) -> (f64, f64, f64) {
+    const SAME_EDGE: f64 = 1e-6;
+    let end = start + duration;
+    let old_view_start = warp_timeline_seconds_at(song, start);
+    let old_view_end = warp_timeline_seconds_at(song, end);
+    let view_end = view_start + view_duration;
+    let new_start = if (view_start - old_view_start).abs() <= SAME_EDGE {
+        start
+    } else {
+        source_seconds_at_view(song, view_start)
+    };
+    let new_end = if (view_end - old_view_end).abs() <= SAME_EDGE {
+        end
+    } else {
+        source_seconds_at_view(song, view_end)
+    };
+    let view_moved = view_start - old_view_start;
+    let source_moved = new_start - start;
+    (new_start, view_source_start + (source_moved - view_moved), new_end - new_start)
+}
+
 /// Most aliases a track may carry, and the longest one. Only a sanity bound on
 /// what the frontend sends: real lists are a handful of short words.
 const MAX_MATCH_ALIASES: usize = 64;
@@ -1548,3 +1594,7 @@ pub struct ClipFadeCurveUpdate {
     #[serde(default)]
     pub fade_out_curve: Option<libretracks_core::FadeCurve>,
 }
+
+#[cfg(test)]
+#[path = "clip_window_tests.rs"]
+mod clip_window_tests;

@@ -112,6 +112,7 @@ pub fn access(command: &str) -> Option<ProxyAccess> {
         | "move_midi_clip"
         | "move_ruler_markers"
         | "move_song_region"
+        | "trim_song_region"
         | "move_track"
         | "move_video_clip"
         | "redo_action"
@@ -308,6 +309,7 @@ pub const PROXIED_COMMANDS: &[&str] = &[
     "move_midi_clip",
     "move_ruler_markers",
     "move_song_region",
+    "trim_song_region",
     "move_track",
     "move_video_clip",
     "redo_action",
@@ -1099,6 +1101,14 @@ pub async fn dispatch(app: &AppHandle, command: &str, args: Value) -> Result<Val
             let app = app.clone();
             tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
                 into_value_result(crate::commands::timeline::move_song_region(arg(&args, "regionId")?, arg(&args, "deltaSeconds")?, app.state()))
+            })
+            .await
+            .map_err(|error| error.to_string())?
+        }
+        "trim_song_region" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
+                into_value_result(crate::commands::timeline::trim_song_region(arg(&args, "regionId")?, arg(&args, "startSeconds")?, arg(&args, "endSeconds")?, app.state()))
             })
             .await
             .map_err(|error| error.to_string())?

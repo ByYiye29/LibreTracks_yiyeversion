@@ -16,6 +16,8 @@ const api = vi.hoisted(() => ({
   playTransport: vi.fn(),
   reorderSongRegion: vi.fn(),
   setSongRegionChart: vi.fn(),
+  trimSongRegion: vi.fn(),
+  updateSongRegion: vi.fn(),
   updateSongRegionMasterGain: vi.fn(),
 }));
 const dialog = vi.hoisted(() => ({ open: vi.fn() }));
@@ -277,5 +279,25 @@ describe("one-line actions", () => {
     expect(deps.toggleVamp).toHaveBeenCalled();
     expect(deps.markerPrimaryAction).toHaveBeenCalledWith(marker);
     expect(deps.runAction).toHaveBeenCalledTimes(5);
+  });
+});
+
+describe("borde de la barra de la canción en la DAW", () => {
+  it("encoger recorta (corta los clips y cierra el hueco)", async () => {
+    const { handlers } = setup();
+    api.trimSongRegion.mockResolvedValue(snapshot(9));
+    handlers.trimOrResizeSong("r1", 4, 30);
+    await flush();
+    expect(api.trimSongRegion).toHaveBeenCalledWith("r1", 4, 30);
+    expect(api.updateSongRegion).not.toHaveBeenCalled();
+  });
+
+  it("agrandar solo mueve el borde", async () => {
+    const { handlers } = setup();
+    api.updateSongRegion.mockResolvedValue(snapshot(9));
+    handlers.trimOrResizeSong("r1", 0, 34);
+    await flush();
+    expect(api.updateSongRegion).toHaveBeenCalledWith("r1", "Canción 1", 0, 34);
+    expect(api.trimSongRegion).not.toHaveBeenCalled();
   });
 });

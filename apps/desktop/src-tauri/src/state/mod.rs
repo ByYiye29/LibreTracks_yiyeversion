@@ -103,6 +103,7 @@ mod song_templates;
 mod template_catalog;
 pub(crate) use template_catalog::import_template_into_catalog;
 mod song_reorder;
+mod song_trim;
 mod song_structure;
 mod structure_guard;
 mod song_info;

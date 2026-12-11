@@ -2644,6 +2644,16 @@ export async function updateSongRegion(
  * transaction (one snapshot, one undo entry). Backend rejects the move
  * if the new range would collide with a neighbouring region.
  */
+/** Recorta la canción desde el borde de su barra (DAW): corta sus clips en
+ * los bordes nuevos (segundos de vista), quita lo de fuera y cierra el hueco. */
+export async function trimSongRegion(
+  regionId: string,
+  startSeconds: number,
+  endSeconds: number,
+): Promise<TransportSnapshot> {
+  return invokeCommand<TransportSnapshot>("trim_song_region", { regionId, startSeconds, endSeconds });
+}
+
 export async function moveSongRegion(
   regionId: string,
   deltaSeconds: number,

@@ -7503,7 +7503,7 @@ export function TransportPanelContent() {
                               },
                             ]);
                           }}
-                          onRegionResizeCommit={songViewHandlers.resizeSong}
+                          onRegionResizeCommit={songViewHandlers.trimOrResizeSong}
                           onRegionMoveCommit={songViewHandlers.moveSong}
                           onRegionReorderCommit={songViewHandlers.reorderSong}
                           onMarkerMoveCommit={handleMarkerMoveCommit}

@@ -19,6 +19,7 @@ import {
   moveLibraryAsset,
   pickLibraryFiles,
   moveSongRegion,
+  trimSongRegion,
   playTransport,
   reorderSongRegion,
   setSongRegionChart,
@@ -368,6 +369,25 @@ export function createSongViewHandlers(getDeps: () => SongViewHandlerDeps) {
     );
   }
 
+  /** The DAW's song-bar edge. Shrinking CUTS: the song's clips are cut at
+   * the new edge, what falls outside goes, and the gap closes (the song and
+   * the following ones move up). Growing only moves the edge. */
+  function trimOrResizeSong(regionId: string, startSeconds: number, endSeconds: number) {
+    const region = findRegion(regionId);
+    if (!region) return;
+    const shrinks =
+      startSeconds > region.startSeconds + 1e-6 || endSeconds < region.endSeconds - 1e-6;
+    const grows = startSeconds < region.startSeconds - 1e-6 || endSeconds > region.endSeconds + 1e-6;
+    if (!shrinks || grows) {
+      resizeSong(regionId, startSeconds, endSeconds);
+      return;
+    }
+    const deps = getDeps();
+    void deps.runAction(async () =>
+      deps.applyPlaybackSnapshot(await trimSongRegion(regionId, startSeconds, endSeconds)),
+    );
+  }
+
   /** Translates the whole song — region, clips and every marker inside —
    * by `deltaSeconds` in one atomic snapshot and one undo entry. */
   function moveSong(regionId: string, deltaSeconds: number) {
@@ -440,6 +460,7 @@ export function createSongViewHandlers(getDeps: () => SongViewHandlerDeps) {
     cueSong,
     seekTo,
     resizeSong,
+    trimOrResizeSong,
     moveSong,
     reorderSong,
     setSongChart,

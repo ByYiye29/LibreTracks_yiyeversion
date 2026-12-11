@@ -207,14 +207,20 @@ export function useRegionDrag({
     event.preventDefault();
     event.stopPropagation();
 
-    // Neighbours are hard walls and the song can't be trimmed past its own
-    // audio. See ./regionResize, shared with Setlist's song settings.
-    const bounds = regionResizeBounds(
-      song.regions,
-      region,
-      Object.values(clipsByTrack).flat(),
-      getTimelineWorkspaceEndSeconds(song.durationSeconds),
-    );
+    // Neighbours are hard walls. Here, unlike Setlist's song settings, the
+    // edge may go past the song's own audio: shrinking CUTS the song (its
+    // clips are cut there and the gap closes — trimOrResizeSong), to drop the
+    // silence of a multitrack. See ./regionResize.
+    const bounds = {
+      ...regionResizeBounds(
+        song.regions,
+        region,
+        Object.values(clipsByTrack).flat(),
+        getTimelineWorkspaceEndSeconds(song.durationSeconds),
+      ),
+      clipFloorEndSeconds: null,
+      clipCeilStartSeconds: null,
+    };
 
     regionResizeDragRef.current = {
       regionId: region.id,

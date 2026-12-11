@@ -541,6 +541,25 @@ pub fn move_song_region(
         .map_err(|error| error.to_string())
 }
 
+/// Recorta la canción desde el borde de su barra (DAW): corta sus clips en
+/// los bordes nuevos, quita lo de fuera y cierra el hueco.
+#[tauri::command(async)]
+pub fn trim_song_region(
+    region_id: String,
+    start_seconds: f64,
+    end_seconds: f64,
+    state: State<'_, DesktopState>,
+) -> Result<TransportSnapshot, String> {
+    let mut session = state
+        .session
+        .lock()
+        .map_err(|_| DesktopError::StatePoisoned.to_string())?;
+
+    session
+        .trim_song_region(&region_id, start_seconds, end_seconds, &state.audio)
+        .map_err(|error| error.to_string())
+}
+
 /// Reordena la canción como en una lista: la lleva a `target_index`
 /// (0 = primera). Lo usan las vistas compacta y live, que no tienen eje de
 /// tiempo con el que hablar en segundos.
